@@ -280,5 +280,7 @@ pub async fn restore_backup(
     let mut decoder = ZstdDecoder::new(BufReader::new(file));
     instance
         .import(Some(&database.name), true, &mut decoder)
-        .await
+        .await?;
+
+    instance.reapply_grants(database).await
 }
