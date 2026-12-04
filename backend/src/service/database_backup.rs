@@ -113,7 +113,7 @@ pub(crate) struct DatabaseBackupJobRequest {
     pub(crate) retention: BackupRetention,
 }
 
-const fn dump_extension(kind: DatabaseType) -> &'static str {
+pub(crate) const fn dump_extension(kind: DatabaseType) -> &'static str {
     match kind {
         DatabaseType::Postgres | DatabaseType::Mariadb => "sql",
         DatabaseType::Mongodb => "archive",
@@ -121,12 +121,14 @@ const fn dump_extension(kind: DatabaseType) -> &'static str {
     }
 }
 
-fn attachment(file_name: &str) -> Option<ContentDisposition> {
+pub(crate) fn attachment(file_name: &str) -> Option<ContentDisposition> {
     let value = HeaderValue::from_str(&format!("attachment; filename=\"{file_name}\"")).ok()?;
     ContentDisposition::decode(&mut core::iter::once(&value)).ok()
 }
 
-fn require_backups<E: FromDatabaseBackupUnsupported>(instance: &ProjectInstance) -> Result<(), E> {
+pub(crate) fn require_backups<E: FromDatabaseBackupUnsupported>(
+    instance: &ProjectInstance,
+) -> Result<(), E> {
     if instance.kind.has_named_databases() {
         Ok(())
     } else {
