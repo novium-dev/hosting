@@ -94,7 +94,8 @@
       "count_other": "{{count}} databases",
       "createdAt": "Created {{date}}",
       "noUsers": "No users",
-      "users": "Users: {{names}}"
+      "users": "Users: {{names}}",
+      "export": "Export"
     },
     "usersCard": {
       "description": "Each one connects with the name shown, which carries its own id.",

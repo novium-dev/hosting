@@ -42,10 +42,11 @@ import {
   useInstanceDatabases,
   useInstanceUsers,
 } from "@/hooks/use-shared-queries";
+import { client } from "@/lib/api/client.gen";
 import { cn } from "@/lib/utils";
 import { useAction } from "@/lib/action-hooks";
 import { type ListInstanceDatabasesResponses } from "@/lib/api";
-import { Plus, Table2, Trash2Icon } from "lucide-react";
+import { Download, Plus, Table2, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -92,6 +93,17 @@ export function InstanceDatabases({
           names: granted.map((user) => user.username).join(", "),
         });
   };
+
+  const exportUrl = (databaseId: string) =>
+    client.buildUrl({
+      baseUrl: client.getConfig().baseUrl,
+      url: "/project/{project_id}/instance/{instance_id}/database/{database_id}/export",
+      path: {
+        project_id: projectId,
+        instance_id: instanceId,
+        database_id: databaseId,
+      },
+    });
 
   const refresh = () => {
     void mutate();
@@ -222,6 +234,16 @@ export function InstanceDatabases({
                       ].join(" · ")}
                     </p>
                   </div>
+                  {canManage ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      render={<a href={exportUrl(selected.uuid)} download />}
+                    >
+                      <Download className="size-4" />
+                      {t("project:databases.databasesCard.export")}
+                    </Button>
+                  ) : null}
                   {canManage ? (
                     <Button
                       variant="ghost"

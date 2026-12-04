@@ -17573,6 +17573,136 @@ export type DeleteInstanceDatabaseResponses = {
 
 export type DeleteInstanceDatabaseResponse = DeleteInstanceDatabaseResponses[keyof DeleteInstanceDatabaseResponses];
 
+export type ExportInstanceDatabaseData = {
+    body?: never;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The project ID
+         */
+        project_id: NanoId;
+        /**
+         * The database instance ID
+         */
+        instance_id: string;
+        /**
+         * The database ID
+         */
+        database_id: string;
+    };
+    query?: never;
+    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/export';
+};
+
+export type ExportInstanceDatabaseErrors = {
+    /**
+     * This database type does not support backups
+     */
+    '400‪': {
+        error?: {
+            id?: 'database/backup_unsupported';
+            msg?: 'This database type does not support backups';
+        };
+    };
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Project not found
+     */
+    '404‌': {
+        error?: {
+            id?: 'project/not_found';
+            msg?: 'Project not found';
+        };
+    };
+    /**
+     * The specified database instance was not found
+     */
+    '404‍': {
+        error?: {
+            id?: 'database/instance_not_found';
+            msg?: 'The specified database instance was not found';
+        };
+    };
+    /**
+     * The specified database was not found
+     */
+    '404‎': {
+        error?: {
+            id?: 'database/not_found';
+            msg?: 'The specified database was not found';
+        };
+    };
+    /**
+     * The database instance must be running for this operation
+     */
+    '409‏': {
+        error?: {
+            id?: 'database/offline';
+            msg?: 'The database instance must be running for this operation';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‬': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+    /**
+     * The database agent rejected the request
+     */
+    '502‫': {
+        error?: {
+            id?: 'database/agent_error';
+            msg?: 'The database agent rejected the request';
+        };
+    };
+};
+
+export type ExportInstanceDatabaseError = ExportInstanceDatabaseErrors[keyof ExportInstanceDatabaseErrors];
+
+export type ExportInstanceDatabaseResponses = {
+    /**
+     * Success
+     */
+    200: Blob | File;
+};
+
+export type ExportInstanceDatabaseResponse = ExportInstanceDatabaseResponses[keyof ExportInstanceDatabaseResponses];
+
 export type ListInstanceUsersData = {
     body?: never;
     headers?: {
