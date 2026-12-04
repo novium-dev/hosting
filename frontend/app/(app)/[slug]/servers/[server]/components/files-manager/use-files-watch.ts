@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useSWRConfig } from "swr";
 
 import { watchUser } from "@/lib/api";
 import { normalizePath } from "@/lib/files";
-import { filesKey, type FileRow } from "./utils";
+import type { FileRow } from "./utils";
 
-// Live directory listing over the daemon's files watch websocket. Updates are
-// written into the SWR cache of the watched directory, so the regular listing
-// stays the single source the files manager renders from.
+// Live directory listing over the daemon's files watch websocket. The daemon
+// owns the work directory: navigation is sent as a command, and the path it
+// reports (after symlinks, renames or deletions) is written back to the URL.
 
 type WatchEntry =
   | {
@@ -19,42 +18,28 @@ type WatchEntry =
   | { type: "add"; index: number; entry: FileRow }
   | { type: "remove"; index: number }
   | { type: "modify"; index: number; entry: FileRow }
-  | { type: "move"; index: number; offset: number };
+  | { type: "move"; index: number; offset: number }
+  | { type: "not_found"; path: string }
+  | { type: "error" };
 
 type WatchMessage = {
   token: string;
   data: WatchEntry[];
 };
 
+type WatchCommand =
+  | { type: "reload" }
+  | { type: "workdirectory"; path: string };
+
+type WatchState = {
+  serverId: string;
+  files: FileRow[] | null;
+  path: string | null;
+  token: string | null;
+};
+
 const AUTO_RETRY_LIMIT = 5;
 const AUTO_RETRY_BASE_DELAY = 2000;
-// The daemon does not answer a work directory change to a missing directory,
-// and a late answer cannot be told apart from the next command's, so an
-// unanswered command reopens the socket on the current path instead.
-const COMMAND_TIMEOUT = 5000;
-
-// Work directory commands resolve against the watched directory, so absolute
-// targets are expressed through "..".
-function relativePath(from: string, to: string) {
-  const fromParts = from.split("/").filter(Boolean);
-  const toParts = to.split("/").filter(Boolean);
-
-  let common = 0;
-  while (
-    common < fromParts.length &&
-    common < toParts.length &&
-    fromParts[common] === toParts[common]
-  ) {
-    common += 1;
-  }
-
-  const segments = [
-    ...fromParts.slice(common).map(() => ".."),
-    ...toParts.slice(common),
-  ];
-
-  return segments.length > 0 ? segments.join("/") : ".";
-}
 
 function applyEntry(list: FileRow[], entry: WatchEntry) {
   switch (entry.type) {
@@ -86,6 +71,7 @@ type FilesWatchOptions = {
   path: string;
   enabled: boolean;
   onPathChange: (path: string) => void;
+  onNotFound: () => void;
 };
 
 export function useFilesWatch({
@@ -93,36 +79,52 @@ export function useFilesWatch({
   path,
   enabled,
   onPathChange,
+  onNotFound,
 }: FilesWatchOptions) {
-  const { mutate } = useSWRConfig();
+  const [state, setState] = useState<WatchState>({
+    serverId,
+    files: null,
+    path: null,
+    token: null,
+  });
   const [attempt, setAttempt] = useState(0);
+
+  if (state.serverId !== serverId) {
+    setState({ serverId, files: null, path: null, token: null });
+  }
 
   const autoRetriesRef = useRef(0);
   const syncRef = useRef<(() => void) | null>(null);
+  const sendRef = useRef<((command: WatchCommand) => boolean) | null>(null);
   const pathRef = useRef(path);
-  const handlersRef = useRef({ mutate, onPathChange });
+  const handlersRef = useRef({ onPathChange, onNotFound });
 
   useLayoutEffect(() => {
     pathRef.current = path;
-    handlersRef.current = { mutate, onPathChange };
-  }, [path, mutate, onPathChange]);
+    handlersRef.current = { onPathChange, onNotFound };
+  }, [path, onPathChange, onNotFound]);
 
   useEffect(() => {
     if (!enabled) return;
 
     let disposed = false;
-    let abandoned = false;
     let socket: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let commandTimer: ReturnType<typeof setTimeout> | undefined;
-    let list: FileRow[] | null = null;
-    // Canonical directory the daemon watches, used to build relative commands.
+    let list: FileRow[] = [];
     let daemonPath: string | null = null;
-    // Path as the files manager names it, which differs from daemonPath when
-    // it was reached through a symlink.
-    let viewPath: string | null = null;
-    let pendingPath: string | null = null;
-    const initialPath = pathRef.current;
+    let token: string | null = null;
+    // Path last asked of the daemon, or accepted from it.
+    let target = pathRef.current;
+    let pending = 0;
+
+    const publish = () => {
+      setState({
+        serverId,
+        files: daemonPath === null ? null : [...list],
+        path: daemonPath,
+        token,
+      });
+    };
 
     const scheduleRetry = () => {
       if (autoRetriesRef.current >= AUTO_RETRY_LIMIT) return;
@@ -132,72 +134,79 @@ export function useFilesWatch({
       retryTimer = setTimeout(() => setAttempt((value) => value + 1), delay);
     };
 
+    const send = (command: WatchCommand) => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+
+      socket.send(JSON.stringify(command));
+      return true;
+    };
+
+    const request = (next: string) => {
+      if (send({ type: "workdirectory", path: next })) {
+        target = next;
+        pending += 1;
+      }
+    };
+
     const sync = () => {
-      const target = pathRef.current;
-      if (
-        !socket ||
-        socket.readyState !== WebSocket.OPEN ||
-        daemonPath === null ||
-        pendingPath !== null ||
-        target === viewPath
-      ) {
+      if (daemonPath === null) return;
+
+      const requested = pathRef.current;
+      if (requested !== target) {
+        request(requested);
         return;
       }
 
-      socket.send(
-        JSON.stringify({
-          type: "workdirectory",
-          path: relativePath(daemonPath, target),
-        }),
-      );
-      pendingPath = target;
-      commandTimer = setTimeout(() => {
-        abandoned = true;
-        socket?.close();
-        setAttempt((value) => value + 1);
-      }, COMMAND_TIMEOUT);
+      if (pending === 0 && daemonPath !== requested) {
+        target = daemonPath;
+        handlersRef.current.onPathChange(daemonPath);
+      }
     };
 
     const handleMessage = (message: WatchMessage) => {
+      token = message.token;
+      let notFound = false;
+
       for (const entry of message.data) {
-        if (entry.type !== "work_directory_changed") {
-          list = applyEntry(list ?? [], entry);
-          continue;
-        }
-
-        const reported = normalizePath(entry.path);
-        const initial = daemonPath === null;
-        daemonPath = reported;
-
-        if (entry.reason === "changed") {
-          viewPath = pendingPath ?? reported;
-          pendingPath = null;
-          clearTimeout(commandTimer);
-        } else if (initial && entry.reason === "update") {
-          viewPath = initialPath;
-        } else {
-          viewPath = reported;
-          if (pendingPath === null && reported !== pathRef.current) {
-            handlersRef.current.onPathChange(reported);
-          }
+        switch (entry.type) {
+          case "work_directory_changed":
+            if (
+              daemonPath === null &&
+              entry.reason === "delete" &&
+              target !== "/"
+            ) {
+              notFound = true;
+            }
+            daemonPath = normalizePath(entry.path);
+            if (entry.reason === "changed") {
+              pending = Math.max(0, pending - 1);
+            }
+            break;
+          case "not_found":
+            pending = Math.max(0, pending - 1);
+            notFound = true;
+            break;
+          case "error":
+            break;
+          default:
+            list = applyEntry(list, entry);
         }
       }
 
-      if (list && viewPath !== null) {
-        void handlersRef.current.mutate(
-          filesKey(serverId, viewPath),
-          [...list],
-          { revalidate: false },
-        );
+      publish();
+
+      if (notFound && pending === 0) {
+        handlersRef.current.onNotFound();
       }
 
       sync();
     };
 
     const connect = async () => {
+      const initialPath = target;
       const response = await watchUser({
         path: { server_id: serverId },
-        query: initialPath === "/" ? undefined : { file: initialPath.slice(1) },
+        query: initialPath === "/" ? undefined : { file: initialPath },
       });
       if (disposed) return;
 
@@ -216,14 +225,15 @@ export function useFilesWatch({
       };
 
       current.onclose = () => {
-        if (disposed || abandoned) return;
+        if (disposed) return;
         socket = null;
-        syncRef.current = null;
+        token = null;
+        publish();
         scheduleRetry();
       };
 
       current.onmessage = (event) => {
-        if (disposed || abandoned || typeof event.data !== "string") return;
+        if (disposed || typeof event.data !== "string") return;
 
         let message: WatchMessage;
         try {
@@ -233,17 +243,17 @@ export function useFilesWatch({
         }
         handleMessage(message);
       };
-
-      syncRef.current = sync;
     };
 
+    syncRef.current = sync;
+    sendRef.current = send;
     void connect();
 
     return () => {
       disposed = true;
       clearTimeout(retryTimer);
-      clearTimeout(commandTimer);
       syncRef.current = null;
+      sendRef.current = null;
       socket?.close();
     };
   }, [serverId, enabled, attempt]);
@@ -251,4 +261,20 @@ export function useFilesWatch({
   useEffect(() => {
     syncRef.current?.();
   }, [path]);
+
+  const reload = () => {
+    if (sendRef.current?.({ type: "reload" })) return;
+
+    autoRetriesRef.current = 0;
+    setAttempt((value) => value + 1);
+  };
+
+  const current = state.serverId === serverId ? state : null;
+
+  return {
+    files: current?.files ?? null,
+    path: current?.path ?? null,
+    token: current?.token ?? null,
+    reload,
+  };
 }

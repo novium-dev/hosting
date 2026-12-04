@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import useSWR, { useSWRConfig } from "swr";
 import { useTranslation } from "react-i18next";
 
 import { TaskLockNotice } from "@/components/server/task-lock-notice";
@@ -59,10 +58,8 @@ import { useFileOperations } from "./use-file-operations";
 import { useFilesWatch } from "./use-files-watch";
 import {
   DEFAULT_FILE_SORT,
-  filesKey,
   getFullPath,
   isDirectory,
-  loadDirectory,
   sortFiles,
   stripArchiveExtension,
   type FileRow,
@@ -160,7 +157,6 @@ export function FilesManager({
   modpackInstalling = false,
 }: FilesManagerProps) {
   const { t } = useTranslation();
-  const { mutate } = useSWRConfig();
   const storageLock = useServerTaskLock(serverId, "storage", "read");
   const filesBlocked = storageLock.locked || modpackInstalling;
   const diskUsagePercent = useDiskUsage(serverId);
@@ -182,28 +178,6 @@ export function FilesManager({
     setSelectedNames([]);
   }
 
-  const { data: files = NO_FILES, isLoading } = useSWR(
-    filesKey(serverId, currentPath),
-    () => loadDirectory(serverId, currentPath),
-    {
-      onError: () => {
-        toast.error(t("servers-management:filesManager.toasts.loadFailed"));
-      },
-    },
-  );
-
-  const query = searchQuery.trim().toLowerCase();
-  const visibleFiles = sortFiles(
-    query
-      ? files.filter((entry) => entry.name.toLowerCase().includes(query))
-      : files,
-    sort,
-  );
-  const selectedEntries = files.filter((entry) =>
-    selectedNames.includes(entry.name),
-  );
-  const dialogEntry = dialog && "entry" in dialog ? dialog.entry : null;
-
   const navigate = (path: string, replace = false) => {
     const normalized = normalizePath(path);
     if (normalized === currentPath) {
@@ -224,18 +198,36 @@ export function FilesManager({
     );
   };
 
-  useFilesWatch({
+  const watch = useFilesWatch({
     serverId,
     path: currentPath,
     enabled: !filesBlocked,
     onPathChange: (path) => navigate(path, true),
+    onNotFound: () => {
+      toast.error(t("servers-management:filesManager.toasts.loadFailed"));
+    },
   });
+  const listed = watch.path === currentPath && watch.files !== null;
+  const files = listed ? (watch.files ?? NO_FILES) : NO_FILES;
+  const isLoading = !listed;
 
-  const reload = async (path = currentPath) => {
+  const query = searchQuery.trim().toLowerCase();
+  const visibleFiles = sortFiles(
+    query
+      ? files.filter((entry) => entry.name.toLowerCase().includes(query))
+      : files,
+    sort,
+  );
+  const selectedEntries = files.filter((entry) =>
+    selectedNames.includes(entry.name),
+  );
+  const dialogEntry = dialog && "entry" in dialog ? dialog.entry : null;
+
+  const reload = async () => {
     const scroller = document.querySelector('[data-slot="sidebar-inset"]');
     const scrollTop = scroller?.scrollTop ?? 0;
 
-    await mutate(filesKey(serverId, path));
+    watch.reload();
     setSelectedNames([]);
 
     requestAnimationFrame(() => {
@@ -249,6 +241,7 @@ export function FilesManager({
     serverId,
     slug,
     currentPath,
+    token: listed ? watch.token : null,
     files,
     selectedEntries,
     canWriteFiles,

@@ -1,4 +1,4 @@
-import { listFiles, type ListFilesResponses } from "@/lib/api";
+import type { ListFilesResponses } from "@/lib/api";
 import { FileMode, modeToType, normalizePath } from "@/lib/files";
 
 export type FileRow = ListFilesResponses[200][number];
@@ -29,23 +29,6 @@ export const ARCHIVE_COMPRESSIONS = Object.keys(
 const ARCHIVE_SUFFIX = /\.(tar\.(gz|zst|xz|zlib|lz4|bz2)|tgz|tbz2|zip)$/i;
 
 const PERMISSION_BITS = 0o7777;
-
-export function filesKey(serverId: string, path: string) {
-  return ["server-files", serverId, path] as const;
-}
-
-export async function loadDirectory(serverId: string, path: string) {
-  const response = await listFiles({
-    path: { server_id: serverId },
-    query: { file: path },
-  });
-
-  if (response.error || !response.data) {
-    throw new Error("Failed to load files");
-  }
-
-  return response.data;
-}
 
 export type FileSortColumn = "name" | "size" | "mode";
 
@@ -110,6 +93,17 @@ export function joinPath(basePath: string, childName: string) {
 export function getFullPath(currentPath: string, entry: FileRow) {
   return joinPath(currentPath, entry.name);
 }
+
+// Paths inside the watched directory go through the daemon's watch token, so
+// they keep pointing at the same directory while it is renamed or moved.
+export function createPathResolver(currentPath: string, token: string | null) {
+  return (directory: string, name: string) =>
+    token && normalizePath(directory) === currentPath
+      ? `${token}${name}`
+      : joinPath(directory, name);
+}
+
+export type PathResolver = ReturnType<typeof createPathResolver>;
 
 export function isDirectory(row: FileRow) {
   return modeToType(row.mode) === FileMode.DIR;

@@ -25,6 +25,7 @@ import { useFileHistory } from "./use-file-history";
 import { useFileUploads } from "./use-file-uploads";
 import {
   archiveSelfExclusions,
+  createPathResolver,
   getFullPath,
   isDirectory,
   isInside,
@@ -38,6 +39,7 @@ export function useFileOperations({
   serverId,
   slug,
   currentPath,
+  token,
   files,
   selectedEntries,
   canWriteFiles,
@@ -49,12 +51,13 @@ export function useFileOperations({
   serverId: string;
   slug: string;
   currentPath: string;
+  token: string | null;
   files: FileRow[];
   selectedEntries: FileRow[];
   canWriteFiles: boolean;
   modpackInstalling: boolean;
   storageLock: ReturnType<typeof useServerTaskLock>;
-  reload: (path?: string) => Promise<void>;
+  reload: () => Promise<void>;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -120,6 +123,8 @@ export function useFileOperations({
   };
 
   const server = { server_id: serverId };
+  const resolvePath = createPathResolver(currentPath, token);
+  const entryPath = (entry: FileRow) => resolvePath(currentPath, entry.name);
 
   const uploadFiles = async (incoming: File[], directory = currentPath) => {
     if (
@@ -130,7 +135,7 @@ export function useFileOperations({
       return;
     }
 
-    await uploads.upload(incoming, directory);
+    await uploads.upload(incoming, directory, resolvePath);
   };
 
   const moveEntry = async (entry: FileRow, directory: string) => {
@@ -154,7 +159,10 @@ export function useFileOperations({
     }
 
     await runAction(async () => {
-      const { error } = await renameFile({ path: server, query: { from, to } });
+      const { error } = await renameFile({
+        path: server,
+        query: { from: entryPath(entry), to },
+      });
       if (failed(error, "moveFailed")) {
         return false;
       }
@@ -196,7 +204,10 @@ export function useFileOperations({
     const to = joinPath(currentPath, name);
 
     await runAction(async () => {
-      const { error } = await renameFile({ path: server, query: { from, to } });
+      const { error } = await renameFile({
+        path: server,
+        query: { from: entryPath(entry), to: resolvePath(currentPath, name) },
+      });
       if (failed(error, "renameFailed")) {
         return false;
       }
@@ -223,7 +234,10 @@ export function useFileOperations({
     const to = joinPath(currentPath, name);
 
     await runAction(async () => {
-      const { error } = await copyFile({ path: server, query: { from, to } });
+      const { error } = await copyFile({
+        path: server,
+        query: { from: entryPath(entry), to: resolvePath(currentPath, name) },
+      });
       if (failed(error, "copyFailed")) {
         return false;
       }
@@ -249,7 +263,7 @@ export function useFileOperations({
       const { error } = await deleteFile({
         path: server,
         query: {
-          file: getFullPath(currentPath, entry),
+          file: entryPath(entry),
           recursive: isDirectory(entry),
         },
       });
@@ -339,7 +353,7 @@ export function useFileOperations({
       return;
     }
 
-    const file = getFullPath(currentPath, entry);
+    const file = entryPath(entry);
 
     await runAction(async () => {
       if (mode !== permissionBits(entry.mode)) {
@@ -380,7 +394,7 @@ export function useFileOperations({
         const { error } = await deleteFile({
           path: server,
           query: {
-            file: getFullPath(currentPath, entry),
+            file: entryPath(entry),
             recursive: isDirectory(entry),
           },
         });
@@ -436,7 +450,7 @@ export function useFileOperations({
 
         const { error } = await renameFile({
           path: server,
-          query: { from, to },
+          query: { from: entryPath(entry), to },
         });
         if (error) {
           failures += 1;
@@ -473,7 +487,7 @@ export function useFileOperations({
     await runAction(async () => {
       const { error } = await createDirectory({
         path: server,
-        query: { file: directory, recursive: false },
+        query: { file: resolvePath(currentPath, name), recursive: false },
       });
       if (failed(error, "createDirectoryFailed")) {
         return false;
@@ -512,7 +526,10 @@ export function useFileOperations({
     setIsActionLoading(true);
 
     try {
-      const urlResponse = await uploadUser({ path: server, query: { file } });
+      const urlResponse = await uploadUser({
+        path: server,
+        query: { file: resolvePath(currentPath, fileName) },
+      });
 
       if (urlResponse.error || !urlResponse.data?.url) {
         toast.error(
@@ -557,7 +574,7 @@ export function useFileOperations({
     try {
       const response = await downloadUser({
         path: server,
-        query: { file: getFullPath(currentPath, entry) },
+        query: { file: entryPath(entry) },
       });
 
       if (response.error || !response.data?.url) {
