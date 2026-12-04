@@ -6761,6 +6761,15 @@ export type UpdatePortErrors = {
         };
     };
     /**
+     * Ports defined by the template cannot be renamed
+     */
+    '400⁠': {
+        error?: {
+            id?: 'port/name_locked';
+            msg?: 'Ports defined by the template cannot be renamed';
+        };
+    };
+    /**
      * Invalid authentication credentials
      */
     '401؜': {
