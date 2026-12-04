@@ -109,6 +109,7 @@ fn to_agent_config(remote: &SetupAgentConfig, port: u16) -> AgentConfig {
         mariadb: subsystem(DatabaseType::Mariadb),
         mongodb: subsystem(DatabaseType::Mongodb),
         redis: subsystem(DatabaseType::Redis),
+        tls: None,
     }
 }
 

@@ -7,6 +7,7 @@ mod protocol;
 mod scram;
 
 use crate::state::Agent;
+use crate::tls;
 use crate::utils::{accept_loop, bad, generate_password};
 use bson::doc;
 use core::net::SocketAddr;
@@ -39,7 +40,13 @@ pub async fn run(agent: Agent) -> anyhow::Result<()> {
     .await
 }
 
-async fn session(mut stream: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+    let mut stream = tls::open(agent.tls.as_deref(), tcp, KIND).await?;
+    if agent.tls.as_ref().is_some_and(|tls| tls.required()) && !stream.is_tls() {
+        tracing::debug!("[{peer}] rejected: tls is required");
+        return Ok(());
+    }
+
     let mut session: Option<(Session, bool, bool)> = None;
 
     loop {
