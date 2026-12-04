@@ -6,11 +6,13 @@ mod setup;
 mod state;
 mod store;
 mod subsystems;
+mod tls;
 mod utils;
 
 use crate::config::AgentConfig;
 use crate::state::Agent;
 use crate::store::Store;
+use crate::tls::Tls;
 use anyhow::Context as _;
 use axum_server::Handle;
 use clap::{Arg, ArgAction, ArgMatches, command, value_parser};
@@ -134,7 +136,19 @@ async fn run(matches: ArgMatches) -> anyhow::Result<()> {
     let store = Store::open(&config).await?;
     let docker = instance::docker::connect(&config).await?;
 
-    let agent = Agent::new(config, store, docker, root, key);
+    let tls = match config.tls.clone() {
+        Some(tls) => Some(
+            Tls::load(tls)
+                .await
+                .context("failed to load the tls certificate")?,
+        ),
+        None => None,
+    };
+    if let Some(tls) = tls.as_ref() {
+        tls.spawn_reload();
+    }
+
+    let agent = Agent::new(config, store, docker, root, key, tls);
     agent.load_instances().await?;
 
     subsystems::spawn_all(&agent);

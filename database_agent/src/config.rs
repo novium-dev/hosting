@@ -87,6 +87,9 @@ pub struct AgentConfig {
     pub mongodb: SubsystemConfig,
     #[serde(default = "SubsystemConfig::redis")]
     pub redis: SubsystemConfig,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls: Option<TlsConfig>,
 }
 
 impl AgentConfig {
@@ -174,6 +177,14 @@ impl SubsystemConfig {
     fn redis() -> Self {
         Self::new(DatabaseType::Redis)
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TlsConfig {
+    pub cert: PathBuf,
+    pub key: PathBuf,
+    #[serde(default)]
+    pub required: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -7,6 +7,7 @@ mod protocol;
 mod scram;
 
 use crate::state::Agent;
+use crate::tls::{self, ClientStream};
 use crate::utils::{SafeSliceExt as _, accept_loop, bad};
 use core::net::SocketAddr;
 use core::str::FromStr as _;
@@ -19,6 +20,7 @@ use tokio::net::{TcpListener, TcpStream, UnixStream};
 
 const KIND: DatabaseType = DatabaseType::Postgres;
 const INVALID_AUTHORIZATION: &str = "28P01";
+const INVALID_AUTHORIZATION_SPECIFICATION: &str = "28000";
 
 pub async fn run(agent: Agent) -> anyhow::Result<()> {
     let bind = agent.config.subsystem(KIND).bind;
@@ -34,19 +36,39 @@ pub async fn run(agent: Agent) -> anyhow::Result<()> {
     .await
 }
 
-async fn negotiate(tcp: &mut TcpStream) -> io::Result<Params> {
+async fn negotiate(mut stream: ClientStream, agent: &Agent) -> io::Result<(ClientStream, Params)> {
     loop {
-        let body = protocol::read_startup_body(tcp).await?;
+        let body = protocol::read_startup_body(&mut stream).await?;
         match protocol::startup_code(&body) {
-            protocol::SSL_REQUEST | protocol::GSS_REQUEST => tcp.write_all(b"N").await?,
-            protocol::PROTOCOL_30 => return Ok(protocol::parse_params(body.get_slice(4..)?)),
+            protocol::SSL_REQUEST => match agent.tls.as_deref() {
+                Some(tls) if !stream.is_tls() => {
+                    stream.write_all(b"S").await?;
+                    stream = stream.upgrade(tls, KIND).await?;
+                }
+                _ => stream.write_all(b"N").await?,
+            },
+            protocol::GSS_REQUEST => stream.write_all(b"N").await?,
+            protocol::PROTOCOL_30 => {
+                return Ok((stream, protocol::parse_params(body.get_slice(4..)?)));
+            }
             other => return Err(bad(&format!("unsupported startup code {other}"))),
         }
     }
 }
 
-async fn session(mut stream: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
-    let params = negotiate(&mut stream).await?;
+async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+    let stream = tls::open(agent.tls.as_deref(), tcp, KIND).await?;
+    let (mut stream, params) = negotiate(stream, agent).await?;
+
+    if agent.tls.as_ref().is_some_and(|tls| tls.required()) && !stream.is_tls() {
+        tracing::debug!("[{peer}] rejected: tls is required");
+        return protocol::send_error(
+            &mut stream,
+            INVALID_AUTHORIZATION_SPECIFICATION,
+            "tls is required",
+        )
+        .await;
+    }
 
     let user = params.get("user").cloned().unwrap_or_default();
     let database = params

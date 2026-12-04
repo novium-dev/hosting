@@ -3,6 +3,7 @@ use crate::instance::Instance;
 use crate::instance::manager::DatabaseRouteManager;
 use crate::store::{Store, data};
 use crate::subsystems::SubsystemRegistry;
+use crate::tls::Tls;
 use bollard::Docker;
 use core::ops::Deref;
 use core::time::Duration;
@@ -25,6 +26,7 @@ pub struct AgentInner {
 
     pub root: Arc<DaemonRootKey>,
     pub key: Arc<DaemonKey>,
+    pub tls: Option<Arc<Tls>>,
 
     pub instances: RwLock<Vec<Instance>>,
     pub routes: Arc<DatabaseRouteManager>,
@@ -52,6 +54,7 @@ impl Agent {
         docker: Docker,
         root: Arc<DaemonRootKey>,
         key: Arc<DaemonKey>,
+        tls: Option<Arc<Tls>>,
     ) -> Self {
         Self(Arc::new(AgentInner {
             disk_check_semaphore: Semaphore::new(config.disk_check_concurrency.max(1)),
@@ -60,6 +63,7 @@ impl Agent {
             docker,
             root,
             key,
+            tls,
             instances: RwLock::new(Vec::new()),
             routes: Arc::default(),
             subsystems: Arc::default(),
