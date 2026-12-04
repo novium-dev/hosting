@@ -15,10 +15,10 @@ pub trait DatabaseAgentSDKBuilderState: DatabaseAgentSdkSealed {
 
 pub(crate) trait DatabaseAgentSdkSealed {}
 
-pub enum RequiresIdentifier {}
-pub enum RequiresRootKey {}
-pub enum RequiresBackendKey {}
-pub enum RequiresBaseURL {}
+pub struct RequiresIdentifier;
+pub struct RequiresRootKey;
+pub struct RequiresBackendKey;
+pub struct RequiresBaseURL;
 
 impl DatabaseAgentSdkSealed for RequiresIdentifier {}
 impl DatabaseAgentSdkSealed for RequiresRootKey {}
