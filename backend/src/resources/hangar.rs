@@ -143,10 +143,7 @@ fn to_version(project: &str, version: Version) -> ResourceVersion {
             .cloned()
             .unwrap_or_default(),
         loaders: vec!["paper".to_owned()],
-        downloads: version
-            .stats
-            .map(|stats| stats.total_downloads)
-            .unwrap_or_default(),
+        downloads: version.stats.map_or_default(|stats| stats.total_downloads),
         published_at: version.created_at,
         changelog: None,
         file_name,

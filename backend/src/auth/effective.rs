@@ -50,13 +50,11 @@ impl EffectivePermissions {
         id: i32,
         role: Option<Role>,
     ) -> Result<Self, sqlx::Error> {
-        let permissions = role
-            .map(|role| {
-                role.management_permissions().bits()
-                    | role.project_permissions().bits()
-                    | role.server_permissions().bits()
-            })
-            .unwrap_or_default();
+        let permissions = role.map_or_default(|role| {
+            role.management_permissions().bits()
+                | role.project_permissions().bits()
+                | role.server_permissions().bits()
+        });
 
         let owned_projects: HashMap<_, _> = query_scalar!(
             r#"SELECT id AS "id: ProjectId" FROM projects WHERE owner = $1"#,

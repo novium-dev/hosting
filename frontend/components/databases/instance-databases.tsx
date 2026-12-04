@@ -34,14 +34,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { useInstanceDatabases } from "@/hooks/use-shared-queries";
+  DatabaseBackupSummary,
+  DatabaseBackups,
+  formatDate,
+} from "@/components/databases/database-backups";
+import {
+  useInstanceDatabases,
+  useInstanceUsers,
+} from "@/hooks/use-shared-queries";
+import { cn } from "@/lib/utils";
 import { useAction } from "@/lib/action-hooks";
 import { type ListInstanceDatabasesResponses } from "@/lib/api";
 import { Plus, Table2, Trash2Icon } from "lucide-react";
@@ -68,14 +69,33 @@ export function InstanceDatabases({
   const [pendingDelete, setPendingDelete] = useState<ProjectDatabase | null>(
     null,
   );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { data, error, isLoading, mutate } = useInstanceDatabases(
     projectId,
     instanceId,
   );
 
+  const { data: users, mutate: mutateUsers } = useInstanceUsers(
+    projectId,
+    instanceId,
+  );
+
+  const accessSummary = (databaseId: string) => {
+    const granted = (users ?? []).filter((user) =>
+      user.grants.some((grant) => grant.database_uuid === databaseId),
+    );
+    return granted.length === 0
+      ? t("project:databases.databasesCard.noUsers")
+      : t("project:databases.databasesCard.users", {
+          count: granted.length,
+          names: granted.map((user) => user.username).join(", "),
+        });
+  };
+
   const refresh = () => {
     void mutate();
+    void mutateUsers();
     onChanged?.();
   };
 
@@ -108,74 +128,122 @@ export function InstanceDatabases({
     },
   });
 
+  const selected =
+    data?.find((database) => database.uuid === selectedId) ?? data?.[0] ?? null;
+
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="space-y-4">
-          <div>
-            <CardTitle>{t("common:nav.databases")}</CardTitle>
-            <CardDescription>
-              {t("project:databases.databasesCard.description")}
-            </CardDescription>
-          </div>
-
-          {canManage ? (
-            <div>
-              <Button type="button" onClick={() => setCreating(true)}>
-                <Plus className="size-4" />
-                {t("project:databases.databasesCard.createTrigger")}
-              </Button>
-            </div>
-          ) : null}
+        <CardHeader>
+          <CardTitle>{t("common:nav.databases")}</CardTitle>
+          <CardDescription>
+            {t("project:databases.databasesCard.description")}
+          </CardDescription>
         </CardHeader>
 
         <CardContent>
           {isLoading ? (
-            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-64 w-full" />
           ) : error ? (
             <p className="text-sm text-destructive">
               {t("project:databases.databasesCard.loadError")}
             </p>
-          ) : !data?.length ? (
-            <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center">
+          ) : !data?.length || !selected ? (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
               <Table2 className="size-5 text-muted-foreground" />
               <p className="text-sm font-medium">
                 {t("project:databases.databasesCard.emptyTitle")}
               </p>
+              {canManage ? (
+                <Button type="button" onClick={() => setCreating(true)}>
+                  <Plus className="size-4" />
+                  {t("project:databases.databasesCard.createTrigger")}
+                </Button>
+              ) : null}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("common:labels.name")}</TableHead>
-                    <TableHead className="w-0" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.map((database) => (
-                    <TableRow key={database.uuid}>
-                      <TableCell className="font-mono text-sm">
-                        {database.name}
-                      </TableCell>
-                      <TableCell>
-                        {canManage ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setPendingDelete(database)}
-                            aria-label={t(
-                              "project:databases.databasesCard.deleteAriaLabel",
-                            )}
-                          >
-                            <Trash2Icon className="size-4" />
-                          </Button>
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+            <div className="grid overflow-hidden rounded-lg border md:grid-cols-[14rem_minmax(0,1fr)]">
+              <div className="flex flex-col gap-1 border-b p-2 md:border-r md:border-b-0">
+                <div className="flex items-center justify-between px-2 pb-1">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {t("project:databases.databasesCard.count", {
+                      count: data.length,
+                    })}
+                  </span>
+                  {canManage ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => setCreating(true)}
+                      aria-label={t(
+                        "project:databases.databasesCard.createTrigger",
+                      )}
+                    >
+                      <Plus className="size-4" />
+                    </Button>
+                  ) : null}
+                </div>
+                {data.map((database) => (
+                  <button
+                    key={database.uuid}
+                    type="button"
+                    onClick={() => setSelectedId(database.uuid)}
+                    aria-current={database.uuid === selected.uuid}
+                    className={cn(
+                      "flex min-w-0 flex-col items-start rounded-md px-2.5 py-2 text-left transition-colors hover:bg-muted/60",
+                      database.uuid === selected.uuid && "bg-muted",
+                    )}
+                  >
+                    <span className="w-full truncate font-mono text-sm">
+                      {database.name}
+                    </span>
+                    <DatabaseBackupSummary
+                      projectId={projectId}
+                      instanceId={instanceId}
+                      databaseId={database.uuid}
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-5 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-mono text-base font-medium">
+                      {selected.name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {[
+                        t("project:databases.databasesCard.createdAt", {
+                          date: formatDate(selected.created),
+                        }),
+                        accessSummary(selected.uuid),
+                      ].join(" · ")}
+                    </p>
+                  </div>
+                  {canManage ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setPendingDelete(selected)}
+                      aria-label={t(
+                        "project:databases.databasesCard.deleteAriaLabel",
+                      )}
+                    >
+                      <Trash2Icon className="size-4" />
+                    </Button>
+                  ) : null}
+                </div>
+
+                <DatabaseBackups
+                  key={selected.uuid}
+                  projectId={projectId}
+                  instanceId={instanceId}
+                  database={selected}
+                  canManage={canManage}
+                />
+              </div>
             </div>
           )}
         </CardContent>

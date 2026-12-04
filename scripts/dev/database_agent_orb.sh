@@ -73,10 +73,11 @@ seed_cargo_cache() {
 localize_config() {
     guest "
         set -eu
-        mkdir -p ${AGENT_DIR}/data ${AGENT_DIR}/sock
+        mkdir -p ${AGENT_DIR}/data ${AGENT_DIR}/sock ${AGENT_DIR}/backups
         sed -i \
             -e \"s|^data_dir = .*|data_dir = '${AGENT_DIR}/data'|\" \
             -e \"s|^socket_dir = .*|socket_dir = '${AGENT_DIR}/sock'|\" \
+            -e \"s|^backup_dir = .*|backup_dir = '${AGENT_DIR}/backups'|\" \
             -e \"s|^url = .*|url = 'sqlite://${AGENT_DIR}/data/agent.db?mode=rwc'|\" \
             -e \"s|^socket = .*|socket = '/run/user/\$(id -u)/docker.sock'|\" \
             -e \"s|^rootless = .*|rootless = true|\" \
