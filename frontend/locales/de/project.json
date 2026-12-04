@@ -89,7 +89,12 @@
       "created": "Datenbank erstellt",
       "createError": "Datenbank konnte nicht erstellt werden",
       "deleted": "Datenbank gelöscht",
-      "deleteError": "Datenbank konnte nicht gelöscht werden"
+      "deleteError": "Datenbank konnte nicht gelöscht werden",
+      "count_one": "{{count}} Datenbank",
+      "count_other": "{{count}} Datenbanken",
+      "createdAt": "Erstellt {{date}}",
+      "noUsers": "Keine Benutzer",
+      "users": "Benutzer: {{names}}"
     },
     "usersCard": {
       "description": "Jeder verbindet sich mit dem angezeigten Namen, der seine eigene ID trägt.",
@@ -162,9 +167,6 @@
       "openInstance": "Instanz öffnen"
     },
     "backups": {
-      "openAriaLabel": "Backups",
-      "title": "Backups von {{name}}",
-      "description": "Backups sind komprimierte Dumps auf dem Datenbank-Host. Beim Wiederherstellen wird die Datenbank zuerst geleert.",
       "loadError": "Die Backups konnten nicht geladen werden.",
       "usage": "{{count}} von {{limit}} Backups",
       "running": {
@@ -176,8 +178,6 @@
       "created": "Backup gestartet",
       "createError": "Das Backup konnte nicht erstellt werden",
       "empty": "Noch keine Backups",
-      "created_at": "Erstellt",
-      "size": "Größe",
       "protectedBadge": "Geschützt",
       "protect": "Backup schützen",
       "unprotect": "Schutz aufheben",
@@ -210,7 +210,22 @@
           "offline": "Der letzte Lauf ist fehlgeschlagen, weil die Instanz nicht lief.",
           "database_missing": "Der letzte Lauf ist fehlgeschlagen, weil die Datenbank nicht mehr existiert.",
           "agent": "Der letzte Lauf ist fehlgeschlagen, weil der Datenbank-Host das Backup abgelehnt hat."
-        }
+        },
+        "active": "Automatische Backups aktiv",
+        "paused": "Automatische Backups pausiert",
+        "none": "Keine automatischen Backups",
+        "setUp": "Einrichten"
+      },
+      "heading": "Backups",
+      "unnamed": "Ohne Namen",
+      "more": "Weitere Aktionen",
+      "rename": "Backup umbenennen",
+      "renamed": "Backup umbenannt",
+      "summary": {
+        "none": "Keine Backups",
+        "count_one": "{{count}} Backup",
+        "count_other": "{{count}} Backups",
+        "scheduled": "geplant"
       }
     }
   },

@@ -89,7 +89,12 @@
       "created": "Database created",
       "createError": "Failed to create the database",
       "deleted": "Database deleted",
-      "deleteError": "Failed to delete the database"
+      "deleteError": "Failed to delete the database",
+      "count_one": "{{count}} database",
+      "count_other": "{{count}} databases",
+      "createdAt": "Created {{date}}",
+      "noUsers": "No users",
+      "users": "Users: {{names}}"
     },
     "usersCard": {
       "description": "Each one connects with the name shown, which carries its own id.",
@@ -162,9 +167,6 @@
       "openInstance": "Open instance"
     },
     "backups": {
-      "openAriaLabel": "Backups",
-      "title": "Backups of {{name}}",
-      "description": "Backups are compressed dumps stored on the database host. Restoring one wipes the database first.",
       "loadError": "Failed to load the backups.",
       "usage": "{{count}} of {{limit}} backups",
       "running": {
@@ -176,8 +178,6 @@
       "created": "Backup started",
       "createError": "Failed to create the backup",
       "empty": "No backups yet",
-      "created_at": "Created",
-      "size": "Size",
       "protectedBadge": "Protected",
       "protect": "Protect backup",
       "unprotect": "Unprotect backup",
@@ -210,7 +210,22 @@
           "offline": "The last run failed because the instance was not running.",
           "database_missing": "The last run failed because the database no longer exists.",
           "agent": "The last run failed because the database host rejected the backup."
-        }
+        },
+        "active": "Automatic backups on",
+        "paused": "Automatic backups paused",
+        "none": "No automatic backups",
+        "setUp": "Set up"
+      },
+      "heading": "Backups",
+      "unnamed": "Unnamed",
+      "more": "More actions",
+      "rename": "Rename backup",
+      "renamed": "Backup renamed",
+      "summary": {
+        "none": "No backups",
+        "count_one": "{{count}} backup",
+        "count_other": "{{count}} backups",
+        "scheduled": "scheduled"
       }
     }
   },
