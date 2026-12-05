@@ -62,14 +62,12 @@ impl Authentication {
 
     pub fn visible_projects(&self, members_only: bool) -> Visibility {
         self.access()
-            .map(|access| access.visible_projects(members_only))
-            .unwrap_or_default()
+            .map_or_default(|access| access.visible_projects(members_only))
     }
 
     pub fn visible_servers(&self) -> Visibility {
         self.access()
-            .map(EffectivePermissions::visible_servers)
-            .unwrap_or_default()
+            .map_or_default(EffectivePermissions::visible_servers)
     }
 
     pub const fn user_id(&self) -> Option<i32> {
