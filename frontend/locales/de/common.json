@@ -144,8 +144,7 @@
     "goToPreviousPage": "Zur vorherigen Seite",
     "goToNextPage": "Zur nächsten Seite",
     "morePages": "Weitere Seiten",
-    "summary": "{{from}}-{{to}} von {{total}}",
-    "pageOf": "Seite {{page}} von {{pages}}"
+    "summary": "{{from}}-{{to}} von {{total}}"
   },
   "table": {
     "noResultsFound": "Keine Ergebnisse gefunden."
