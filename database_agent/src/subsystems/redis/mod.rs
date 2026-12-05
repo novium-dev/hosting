@@ -1,6 +1,7 @@
 mod resp;
 
 use crate::state::Agent;
+use crate::tls;
 use crate::utils::{accept_loop, constant_time_eq};
 use core::net::SocketAddr;
 use core::str::FromStr as _;
@@ -75,7 +76,13 @@ async fn identify<S: tokio::io::AsyncWrite + Unpin>(
     }
 }
 
-async fn session(mut stream: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+    let mut stream = tls::open(agent.tls.as_deref(), tcp, KIND).await?;
+    if agent.tls.as_ref().is_some_and(|tls| tls.required()) && !stream.is_tls() {
+        tracing::debug!("[{peer}] rejected: tls is required");
+        return stream.write_all(b"-ERR tls is required\r\n").await;
+    }
+
     let Some(arguments) = resp::read_command(&mut stream)
         .await?
         .filter(|arguments| !arguments.is_empty())

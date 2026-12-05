@@ -1,4 +1,4 @@
-import { listFiles, type ListFilesResponses } from "@/lib/api";
+import type { ListFilesResponses } from "@/lib/api";
 import { FileMode, modeToType, normalizePath } from "@/lib/files";
 
 export type FileRow = ListFilesResponses[200][number];
@@ -30,24 +30,26 @@ const ARCHIVE_SUFFIX = /\.(tar\.(gz|zst|xz|zlib|lz4|bz2)|tgz|tbz2|zip)$/i;
 
 const PERMISSION_BITS = 0o7777;
 
-export function filesKey(serverId: string, path: string) {
-  return ["server-files", serverId, path] as const;
-}
+export type FileSortColumn = "name" | "size" | "mode";
 
-export async function loadDirectory(serverId: string, path: string) {
-  const response = await listFiles({
-    path: { server_id: serverId },
-    query: { file: path },
-  });
+export type FileSort = {
+  column: FileSortColumn;
+  direction: "asc" | "desc";
+};
 
-  if (response.error || !response.data) {
-    throw new Error("Failed to load files");
-  }
+export const DEFAULT_FILE_SORT: FileSort = { column: "name", direction: "asc" };
 
-  return sortFiles(response.data);
-}
+const nameCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
 
-export function sortFiles(files: FileRow[]) {
+export function sortFiles(
+  files: FileRow[],
+  sort: FileSort = DEFAULT_FILE_SORT,
+) {
+  const factor = sort.direction === "asc" ? 1 : -1;
+
   return [...files].sort((a, b) => {
     const aDir = isDirectory(a);
     const bDir = isDirectory(b);
@@ -56,8 +58,30 @@ export function sortFiles(files: FileRow[]) {
       return aDir ? -1 : 1;
     }
 
-    return a.name.localeCompare(b.name);
+    const byName = nameCollator.compare(a.name, b.name);
+    const primary =
+      sort.column === "size" && !aDir
+        ? a.size - b.size
+        : sort.column === "mode"
+          ? permissionBits(a.mode) - permissionBits(b.mode)
+          : byName;
+
+    return factor * (primary || byName);
   });
+}
+
+export function parentPath(path: string) {
+  const parts = normalizePath(path).split("/").filter(Boolean);
+  return `/${parts.slice(0, -1).join("/")}`;
+}
+
+export function filesHref(slug: string, serverId: string, path: string) {
+  const normalized = normalizePath(path);
+  const base = `/${slug}/servers/${serverId}/files`;
+
+  return normalized === "/"
+    ? base
+    : `${base}?path=${encodeURIComponent(normalized)}`;
 }
 
 export function joinPath(basePath: string, childName: string) {
@@ -69,6 +93,17 @@ export function joinPath(basePath: string, childName: string) {
 export function getFullPath(currentPath: string, entry: FileRow) {
   return joinPath(currentPath, entry.name);
 }
+
+// Paths inside the watched directory go through the daemon's watch token, so
+// they keep pointing at the same directory while it is renamed or moved.
+export function createPathResolver(currentPath: string, token: string | null) {
+  return (directory: string, name: string) =>
+    token && normalizePath(directory) === currentPath
+      ? `${token}${name}`
+      : joinPath(directory, name);
+}
+
+export type PathResolver = ReturnType<typeof createPathResolver>;
 
 export function isDirectory(row: FileRow) {
   return modeToType(row.mode) === FileMode.DIR;

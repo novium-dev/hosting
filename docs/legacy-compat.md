@@ -68,19 +68,18 @@ Where:
 Remove once every server has been resynced at least once. After that, make the
 column `NOT NULL` and drop the optional handling.
 
-## Pterodactyl nginx configs in web servers
+## Web server listen ports outside the server's ports
 
-Web servers moved over from Pterodactyl keep their `nginx/conf.d/*.conf`,
-which point at `/home/container` and a php-fpm unix socket. On every start the
-web entrypoint rewrites `/home/container` to `/work` and the socket to
-`127.0.0.1:9000`.
+The web entrypoint used to rewrite every nginx `listen` to the HTTP port, so
+existing configs may still listen on ports the server does not have (Pterodactyl
+ports, `80`). The rendered copy moves those to the HTTP port.
 
 Where:
 
-- `backend/src/templates/generic/web/entrypoint.sh` - the `/home/container`
-  check in the nginx branch
+- `backend/src/templates/generic/web/entrypoint.sh` - the `awk` listen rewrite
+  in the nginx branch
 
-Remove once no web server has a config mentioning `/home/container`, then bump
+Remove once no web server config listens on a port it does not have, then bump
 `REL` in `backend/src/templates/generic/web.rs`.
 
 ## Several database instances per engine
@@ -88,13 +87,13 @@ Remove once no web server has a config mentioning `/home/container`, then bump
 Projects used to create database instances themselves, so some own more than
 one instance of the same engine. New databases go to one instance per engine
 (`Provision::Reuse` picks the oldest), while the database list still reads
-every instance and shows its name next to each database.
+every instance and the page shows each instance's name when an engine has more than one.
 
 Where:
 
 - `backend/src/service/project_database.rs` - `list_project_databases` walking all instances, `instance_display` on `ProjectDatabaseInfo`
 - `backend/src/service/database.rs` - `create_project_instance` and `MAX_PROJECT_INSTANCES`
-- `frontend/components/databases/project-databases-table.tsx` - the instance name under a database
+- `frontend/components/databases/project-databases-table.tsx` - `showDisplay` on the instance rows
 
 Remove once no project holds more than one instance per engine. After that,
 drop `create_project_instance`, the instance limit and `instance_display`.

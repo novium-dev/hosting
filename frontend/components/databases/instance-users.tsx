@@ -1,8 +1,5 @@
 "use client";
 
-import { apiErrorMessage } from "@/lib/api-error";
-import useSWR from "swr";
-
 import {
   createUserAction,
   deleteUserAction,
@@ -59,9 +56,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useInstanceDatabases } from "@/hooks/use-shared-queries";
+import {
+  useInstanceDatabases,
+  useInstanceUsers,
+} from "@/hooks/use-shared-queries";
 import { useAction } from "@/lib/action-hooks";
-import { listInstanceUsers, type ListInstanceUsersResponses } from "@/lib/api";
+import { type ListInstanceUsersResponses } from "@/lib/api";
 import {
   Copy,
   Eye,
@@ -183,19 +183,9 @@ export function InstanceUsers({
   const [editingAccess, setEditingAccess] = useState<AccessMap>({});
   const [pendingDelete, setPendingDelete] = useState<ProjectUser | null>(null);
 
-  const { data, error, isLoading, mutate } = useSWR(
-    ["instance-users", projectId, instanceId],
-    async () => {
-      const response = await listInstanceUsers({
-        path: { project_id: projectId, instance_id: instanceId },
-      });
-      if (response.error) {
-        throw new Error(
-          apiErrorMessage(response.error, "Failed to load users"),
-        );
-      }
-      return response.data ?? [];
-    },
+  const { data, error, isLoading, mutate } = useInstanceUsers(
+    projectId,
+    instanceId,
   );
 
   const { data: databases } = useInstanceDatabases(projectId, instanceId);

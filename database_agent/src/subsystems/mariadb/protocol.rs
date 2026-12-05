@@ -13,6 +13,7 @@ pub const CLIENT_LONG_PASSWORD: u32 = 0x0000_0001;
 pub const CLIENT_LONG_FLAG: u32 = 0x0000_0004;
 pub const CLIENT_CONNECT_WITH_DB: u32 = 0x0000_0008;
 pub const CLIENT_PROTOCOL_41: u32 = 0x0000_0200;
+pub const CLIENT_SSL: u32 = 0x0000_0800;
 pub const CLIENT_TRANSACTIONS: u32 = 0x0000_2000;
 pub const CLIENT_SECURE_CONNECTION: u32 = 0x0000_8000;
 pub const CLIENT_MULTI_STATEMENTS: u32 = 0x0001_0000;
@@ -43,6 +44,7 @@ const BACKEND_FORWARDABLE_CAPS: u32 = CLIENT_LONG_PASSWORD
     | CLIENT_MULTI_RESULTS;
 
 const CHARSET_UTF8MB4: u8 = 45;
+const SSL_REQUEST_LENGTH: usize = 32;
 const STATUS_AUTOCOMMIT: u16 = 0x0002;
 const MAX_PACKET: u32 = 16 * 1024 * 1024;
 
@@ -55,17 +57,19 @@ pub fn server_handshake(
     version: &str,
     scramble: &[u8; 20],
     connection_id: u32,
+    tls: bool,
 ) -> io::Result<Vec<u8>> {
+    let caps = if tls { CAPS | CLIENT_SSL } else { CAPS };
     let mut packet = vec![10];
     packet.extend_from_slice(version.as_bytes());
     packet.push(0);
     packet.extend_from_slice(&connection_id.to_le_bytes());
     packet.extend_from_slice(scramble.get_slice(..8)?);
     packet.push(0);
-    packet.extend_from_slice(&(CAPS as u16).to_le_bytes());
+    packet.extend_from_slice(&(caps as u16).to_le_bytes());
     packet.push(CHARSET_UTF8MB4);
     packet.extend_from_slice(&STATUS_AUTOCOMMIT.to_le_bytes());
-    packet.extend_from_slice(&((CAPS >> 16) as u16).to_le_bytes());
+    packet.extend_from_slice(&((caps >> 16) as u16).to_le_bytes());
     packet.push(21);
     packet.extend_from_slice(&[0; 10]);
     packet.extend_from_slice(scramble.get_slice(8..20)?);
@@ -117,6 +121,14 @@ pub fn err_packet(code: u16, sqlstate: &str, message: &str) -> Vec<u8> {
     packet.extend_from_slice(sqlstate.as_bytes());
     packet.extend_from_slice(message.as_bytes());
     packet
+}
+
+pub fn is_ssl_request(packet: &[u8]) -> io::Result<bool> {
+    if packet.len() != SSL_REQUEST_LENGTH {
+        return Ok(false);
+    }
+
+    Ok(u32::from_le_bytes(packet.get_array(0)?) & CLIENT_SSL != 0)
 }
 
 pub struct HandshakeResponse {

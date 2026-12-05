@@ -3,10 +3,11 @@ use crate::instance::Instance;
 use crate::instance::manager::DatabaseRouteManager;
 use crate::store::{Store, data};
 use crate::subsystems::SubsystemRegistry;
+use crate::tls::Tls;
 use bollard::Docker;
 use core::ops::Deref;
 use core::time::Duration;
-use database_agent_common::types::{ContainerState, StoredInstanceCreate};
+use database_agent_common::types::{BackupOperation, ContainerState, StoredInstanceCreate};
 use sqlx::Connection as _;
 use std::collections::HashMap;
 use std::io;
@@ -25,12 +26,14 @@ pub struct AgentInner {
 
     pub root: Arc<DaemonRootKey>,
     pub key: Arc<DaemonKey>,
+    pub tls: Option<Arc<Tls>>,
 
     pub instances: RwLock<Vec<Instance>>,
     pub routes: Arc<DatabaseRouteManager>,
     pub subsystems: Arc<SubsystemRegistry>,
 
     pub disk_check_semaphore: Semaphore,
+    pub backup_operations: parking_lot::Mutex<HashMap<Uuid, BackupOperation>>,
     pub started: Instant,
 }
 
@@ -52,6 +55,7 @@ impl Agent {
         docker: Docker,
         root: Arc<DaemonRootKey>,
         key: Arc<DaemonKey>,
+        tls: Option<Arc<Tls>>,
     ) -> Self {
         Self(Arc::new(AgentInner {
             disk_check_semaphore: Semaphore::new(config.disk_check_concurrency.max(1)),
@@ -60,9 +64,11 @@ impl Agent {
             docker,
             root,
             key,
+            tls,
             instances: RwLock::new(Vec::new()),
             routes: Arc::default(),
             subsystems: Arc::default(),
+            backup_operations: parking_lot::Mutex::default(),
             started: Instant::now(),
         }))
     }
@@ -186,6 +192,7 @@ impl Agent {
         for directory in [
             self.config.socket_dir(instance.uuid),
             self.config.data_dir(instance.uuid),
+            self.config.backup_dir(instance.uuid),
         ] {
             if let Err(err) = tokio::fs::remove_dir_all(&directory).await
                 && err.kind() != io::ErrorKind::NotFound

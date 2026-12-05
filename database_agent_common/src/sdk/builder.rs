@@ -15,10 +15,10 @@ pub trait DatabaseAgentSDKBuilderState: DatabaseAgentSdkSealed {
 
 pub(crate) trait DatabaseAgentSdkSealed {}
 
-pub enum RequiresIdentifier {}
-pub enum RequiresRootKey {}
-pub enum RequiresBackendKey {}
-pub enum RequiresBaseURL {}
+pub struct RequiresIdentifier;
+pub struct RequiresRootKey;
+pub struct RequiresBackendKey;
+pub struct RequiresBaseURL;
 
 impl DatabaseAgentSdkSealed for RequiresIdentifier {}
 impl DatabaseAgentSdkSealed for RequiresRootKey {}
@@ -140,7 +140,8 @@ impl DatabaseAgentSDKBuilder<()> {
                 .zstd(true)
                 .https_only(true)
                 .http2_prior_knowledge()
-                .timeout(Duration::from_mins(2))
+                .connect_timeout(Duration::from_secs(10))
+                .read_timeout(Duration::from_mins(2))
                 .tls_backend_rustls()
                 .tls_certs_only([])
                 .tls_version_min(zelus::reqwest::tls::Version::TLS_1_3)

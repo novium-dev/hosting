@@ -34,7 +34,9 @@
       "swapLabel": "Swap (MiB)",
       "diskLabel": "Speicherplatz (MiB)",
       "cpuLabel": "CPU (Kerne)",
-      "suspendedDescription": "Weist jede Client-Verbindung am Proxy zurück."
+      "suspendedDescription": "Weist jede Client-Verbindung am Proxy zurück.",
+      "backupLimitLabel": "Backups pro Datenbank",
+      "backupLimitHint": "Leer lassen für den Standardwert {{limit}}. 0 deaktiviert Backups."
     },
     "hostDialog": {
       "saveError": "Datenbank-Host konnte nicht gespeichert werden",
@@ -300,6 +302,7 @@
       "removeDialogDefaultName": "den ausgewählten Port",
       "form": {
         "namePlaceholder": "Name",
+        "nameLockedHint": "Vom Template vorgegebene Ports können nicht umbenannt werden.",
         "httpHint": "HTTP ist ein TCP-Port, der HTTP bereitstellt — nur solche können eine Subdomain-Route erhalten.",
         "internalPortPlaceholder": "Interner Port",
         "externalPortPlaceholder": "Externer Port",

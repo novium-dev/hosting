@@ -21,7 +21,7 @@ const PHP_DISABLED: &str = "Disabled";
 const PHP_VERSIONS: [&str; 5] = ["8.5", "8.4", "8.3", "8.2", "8.1"];
 const STATIC_BASE_IMAGE: &str = "debian:trixie-slim";
 const ENTRYPOINT_PATH: &str = "/usr/local/bin/web-entrypoint";
-const REL: u32 = 3;
+const REL: u32 = 5;
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -117,7 +117,11 @@ impl Template for WebTemplate {
             stop_timeout: 30,
             uid: None,
             gid: None,
-            backup_exclude: HashSet::from([".git/".to_owned(), ".composer/".to_owned()]),
+            backup_exclude: HashSet::from([
+                ".git/".to_owned(),
+                ".composer/".to_owned(),
+                "tmp/".to_owned(),
+            ]),
             environment: git_environment(GitFields {
                 url: extra.repository_url,
                 branch: extra.repository_branch,

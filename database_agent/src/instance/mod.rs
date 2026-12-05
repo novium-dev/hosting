@@ -325,6 +325,17 @@ impl Instance {
             .await
     }
 
+    pub async fn reapply_grants(&self, database: &StoredDatabase) -> anyhow::Result<()> {
+        let grants = self
+            .database_grants(&mut *self.agent.store.read().acquire().await?, database)
+            .await?;
+
+        self.connection()
+            .await?
+            .sync_grants(&database.name, &grants, &[])
+            .await
+    }
+
     async fn database_grants(
         &self,
         store: &mut SqliteConnection,

@@ -18,8 +18,8 @@
         "description": "Manage backup creation, download, restore, and deletion."
       },
       "mods": {
-        "label": "Mods",
-        "description": "Browse and install Minecraft mods or plugins."
+        "label": "Content",
+        "description": "Browse and install Minecraft mods, plugins or modpacks."
       },
       "players": {
         "label": "Players",
@@ -177,7 +177,6 @@
   "fileEditor": {
     "loadingEditor": "Loading editor...",
     "defaultTitle": "File editor",
-    "defaultDescription": "Choose a file from the Files tab to open it here.",
     "backToFiles": "Back to files",
     "loadingFile": "Loading file...",
     "readOnlyNotice": "You have read-only file access for this server.",
@@ -228,6 +227,7 @@
     "privateLabel": "private",
     "subdomainInvalid": "Only lowercase letters, digits and dashes are allowed.",
     "subdomainTooShort": "Subdomains need at least {{min}} characters.",
+    "apexHelp": "Leave the subdomain empty to use the domain itself. At the top of a zone your DNS provider needs ALIAS, ANAME or CNAME flattening for the CNAME record, otherwise use a subdomain.",
     "empty": {
       "noDomains": "No domains are available for this project yet.",
       "noRoutablePorts": "None of this server's ports can be routed yet.",

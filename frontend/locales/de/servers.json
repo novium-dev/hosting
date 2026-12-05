@@ -18,8 +18,8 @@
         "description": "Erstellung, Download, Wiederherstellung und Löschung von Backups verwalten."
       },
       "mods": {
-        "label": "Mods",
-        "description": "Minecraft-Mods oder -Plugins durchsuchen und installieren."
+        "label": "Inhalte",
+        "description": "Minecraft-Mods, -Plugins oder -Modpacks durchsuchen und installieren."
       },
       "players": {
         "label": "Spieler",
@@ -177,7 +177,6 @@
   "fileEditor": {
     "loadingEditor": "Editor wird geladen...",
     "defaultTitle": "Datei-Editor",
-    "defaultDescription": "Wähle eine Datei im Tab „Dateien“ aus, um sie hier zu öffnen.",
     "backToFiles": "Zurück zu den Dateien",
     "loadingFile": "Datei wird geladen...",
     "readOnlyNotice": "Du hast für diesen Server nur Lesezugriff auf Dateien.",
@@ -228,6 +227,7 @@
     "privateLabel": "privat",
     "subdomainInvalid": "Nur Kleinbuchstaben, Ziffern und Bindestriche sind erlaubt.",
     "subdomainTooShort": "Subdomains brauchen mindestens {{min}} Zeichen.",
+    "apexHelp": "Lass die Subdomain leer, um die Domain selbst zu nutzen. Ganz oben in einer Zone braucht dein DNS-Anbieter dafür ALIAS, ANAME oder CNAME-Flattening, sonst nutze eine Subdomain.",
     "empty": {
       "noDomains": "Für dieses Projekt sind noch keine Domains verfügbar.",
       "noRoutablePorts": "Keiner der Ports dieses Servers kann derzeit geroutet werden.",

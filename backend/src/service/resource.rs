@@ -1039,16 +1039,13 @@ pub(crate) impl ResourceService for Backend {
 
         let modpack = get_modpack(&self.database, server_id).await?;
 
-        let pack_files: HashSet<(ResourceType, String)> = modpack
-            .as_ref()
-            .map(|pack| {
-                pack.files
-                    .iter()
-                    .filter_map(|file| split_resource_path(&file.path))
-                    .map(|(resource_type, name)| (resource_type, name.to_owned()))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let pack_files: HashSet<(ResourceType, String)> = modpack.as_ref().map_or_default(|pack| {
+            pack.files
+                .iter()
+                .filter_map(|file| split_resource_path(&file.path))
+                .map(|(resource_type, name)| (resource_type, name.to_owned()))
+                .collect()
+        });
 
         let server = self
             .resolve_server(&*self.database, server_id)

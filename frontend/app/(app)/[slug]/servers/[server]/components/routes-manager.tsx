@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { ExternalLink, Globe, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Trans, useTranslation } from "react-i18next";
@@ -62,6 +62,7 @@ import {
   type NetworkPort,
 } from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
+import { serverRoutesKey } from "@/hooks/use-shared-queries";
 import { DnsRecordsTable } from "@/components/routes/dns-records-table";
 
 type RoutesManagerProps = {
@@ -151,9 +152,10 @@ export function RoutesManager({
   const [portId, setPortId] = useState<string>("");
   const [https, setHttps] = useState(true);
 
+  const { mutate: globalMutate } = useSWRConfig();
   const refresh = useCallback(async () => {
-    await mutate();
-  }, [mutate]);
+    await Promise.all([mutate(), globalMutate(serverRoutesKey(serverId))]);
+  }, [mutate, globalMutate, serverId]);
 
   const selectedDomain = useMemo(
     () => domains.find((domain) => String(domain.id) === domainId),
@@ -164,12 +166,13 @@ export function RoutesManager({
     () =>
       ports.filter(
         (port) =>
-          !routes.some((route) => route.port === port.id) &&
+          (canBypassLimits ||
+            !routes.some((route) => route.port === port.id)) &&
           (port.http
             ? domains.some((domain) => domain.http_available)
             : domains.some((domain) => domain.tcp_available)),
       ),
-    [ports, domains, routes],
+    [ports, domains, routes, canBypassLimits],
   );
 
   const selectablePorts = useMemo(
@@ -206,10 +209,13 @@ export function RoutesManager({
   const srvProtocol = String(selectedPort?.protocol ?? "tcp").toLowerCase();
   const httpsAvailable = isHttpRoute && (selectedDomain?.https ?? true);
 
-  const subdomainValid =
-    subdomain.length > 0 && SUBDOMAIN_PATTERN.test(subdomain);
+  const apexAllowed = selectedDomain?.custom === true;
+  const isApex = subdomain.length === 0;
+  const subdomainValid = isApex
+    ? apexAllowed
+    : SUBDOMAIN_PATTERN.test(subdomain);
   const subdomainTooShort =
-    !canBypassLimits && subdomain.length < MIN_SUBDOMAIN_LENGTH;
+    !isApex && !canBypassLimits && subdomain.length < MIN_SUBDOMAIN_LENGTH;
 
   const openCreate = () => {
     setSubdomain("");
@@ -533,6 +539,10 @@ export function RoutesManager({
                     min: MIN_SUBDOMAIN_LENGTH,
                   })}
                 </p>
+              ) : apexAllowed ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("servers:routes.apexHelp")}
+                </p>
               ) : null}
             </div>
 
@@ -614,9 +624,13 @@ export function RoutesManager({
                   }
                   values={{
                     record: `_${srvService}._${srvProtocol}.${
-                      subdomain ||
-                      t("servers:routes.dialog.yourNamePlaceholder")
-                    }.${
+                      isApex && apexAllowed
+                        ? ""
+                        : `${
+                            subdomain ||
+                            t("servers:routes.dialog.yourNamePlaceholder")
+                          }.`
+                    }${
                       selectedDomain?.domain ??
                       t("servers:routes.dialog.theDomainPlaceholder")
                     }`,

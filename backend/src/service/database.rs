@@ -7,9 +7,11 @@ use crate::db::project::ProjectId;
 use crate::service::database::database_service_error::{
     CreateInstanceDatabaseError, CreateInstanceUserError, CreateProjectInstanceError,
     DeleteInstanceDatabaseError, DeleteInstanceUserError, DeleteProjectInstanceError,
-    ListInstanceDatabasesError, ListInstanceUsersError, ListProjectInstancesError,
-    PowerProjectInstanceError, RotateInstanceUserPasswordError, SetInstanceUserGrantsError,
+    ExportInstanceDatabaseError, ListInstanceDatabasesError, ListInstanceUsersError,
+    ListProjectInstancesError, PowerProjectInstanceError, RotateInstanceUserPasswordError,
+    SetInstanceUserGrantsError,
 };
+use crate::service::database_backup::{attachment, dump_extension, require_backups};
 use crate::service::error_database_agent_error::FromDatabaseAgentError;
 use crate::service::error_database_instance_not_found::FromDatabaseInstanceNotFound;
 use crate::service::error_database_limit_exceeded::FromDatabaseLimitExceeded;
@@ -18,8 +20,10 @@ use crate::service::error_project_not_found::FromProjectNotFound;
 use crate::utils::name::display_name;
 use crate::utils::task::detached;
 use database_agent_common::identifier::{LABEL_MAX_LENGTH, LABEL_MIN_LENGTH};
+use database_agent_common::service::FileResponse;
 use database_agent_common::service::database::DatabaseService as _;
 use database_agent_common::service::instance::InstanceService as _;
+use database_agent_common::service::instance::instance_service_error::ExportInstanceError as AgentExportError;
 use database_agent_common::service::user::UserService as _;
 use database_agent_common::types::{
     ApiInstance, ContainerState, DatabaseType, PowerAction, ResourceUsage, StoredDatabase,
@@ -301,6 +305,7 @@ impl Backend {
                         kind,
                         display,
                         created,
+                        backup_limit: None,
                         host,
                     },
                     Some(*remote),
@@ -609,7 +614,76 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .delete_database(instance.id, database_id)
             .await
-            .map_err(|err| agent_failure::<DeleteInstanceDatabaseError>(&err))
+            .map_err(|err| agent_failure::<DeleteInstanceDatabaseError>(&err))?;
+
+        self.delete_backup_job(instance.id, database_id).await?;
+        Ok(())
+    }
+
+    /// Downloads a dump of a database without storing it as a backup.
+    ///
+    /// # Permissions
+    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    #[route("/{instance_id}/database/{database_id}/export", method = GET, raw)]
+    #[error(auth::{permission_denied, unreachable}, project::not_found,
+        database::{instance_not_found, not_found, offline, backup_unsupported, agent_error},
+        db::failure <- [sql:*])]
+    async fn export_instance_database(
+        &self,
+        #[special] auth: Authentication,
+        project_id: ProjectId,
+        instance_id: Uuid,
+        database_id: Uuid,
+    ) -> Result<FileResponse, _> {
+        auth.require::<_, _, ExportInstanceDatabaseError>(
+            project_id,
+            ProjectPermissions::DATABASE_MANAGE,
+        )?;
+
+        let instance = self
+            .require_instance::<ExportInstanceDatabaseError>(project_id, instance_id)
+            .await?;
+        require_backups::<ExportInstanceDatabaseError>(&instance)?;
+
+        let database = instance
+            .host
+            .sdk
+            .get_database(instance.id, database_id)
+            .await
+            .map_err(|err| {
+                debug!("Unable to read the database {database_id}: {err:?}");
+                ExportInstanceDatabaseError::DatabaseNotFound
+            })?;
+
+        let response = instance
+            .host
+            .sdk
+            .export_instance(instance.id, Some(database.name.clone()))
+            .await
+            .map_err(|err| match err {
+                AgentExportError::InstanceNotFound => {
+                    ExportInstanceDatabaseError::DatabaseInstanceNotFound
+                }
+                AgentExportError::InstanceOffline => ExportInstanceDatabaseError::DatabaseOffline,
+                other => agent_failure(&other),
+            })?;
+
+        let FileResponse::Header { stream, .. } = response else {
+            return Err(agent_failure(&"the agent sent an unexpected response"));
+        };
+
+        let file_name = format!(
+            "{}-{}.{}",
+            database.name,
+            chrono::Utc::now().format("%Y%m%d-%H%M%S"),
+            dump_extension(instance.kind)
+        );
+
+        Ok(FileResponse::Header {
+            stream,
+            disposition: attachment(&file_name),
+            r#type: None,
+        })
     }
 
     /// Lists the users on one of the project's instances, with the connection

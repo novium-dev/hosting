@@ -1,5 +1,6 @@
 data_dir = "/var/lib/novium-database-agent/data"
 socket_dir = "/run/novium-database-agent"
+backup_dir = "/var/lib/novium-database-agent/backups"
 
 # Disk usage is rescanned per instance on this interval (seconds); an instance
 # over its limit is stopped. `disk_check_concurrency` caps parallel scans.
@@ -54,3 +55,13 @@ bind = "0.0.0.0:27017"
 [redis]
 enabled = true
 bind = "0.0.0.0:6379"
+
+# Optional TLS on the shared listeners above. Without this section every
+# engine is plaintext only. With it, clients can opt in (postgres `sslmode`,
+# mariadb `--ssl`, mongodb `tls=true`, redis `rediss://`); `required = true`
+# rejects plaintext clients. The files are PEM (full chain and private key) and
+# are reloaded when they change, so a renewed certificate needs no restart.
+# [tls]
+# cert = "/etc/novium-database-agent/tls/fullchain.pem"
+# key = "/etc/novium-database-agent/tls/privkey.pem"
+# required = false

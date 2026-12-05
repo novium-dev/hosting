@@ -961,16 +961,14 @@ impl Backend {
                 .is_some_and(|names| names.contains(&disabled_name(name)))
         };
 
-        let disabled_projects: HashSet<&str> = previous
-            .map(|previous| {
-                previous
-                    .files
-                    .iter()
-                    .filter(|file| is_disabled(&file.path))
-                    .filter_map(|file| file.project.as_deref())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let disabled_projects: HashSet<&str> = previous.map_or_default(|previous| {
+            previous
+                .files
+                .iter()
+                .filter(|file| is_disabled(&file.path))
+                .filter_map(|file| file.project.as_deref())
+                .collect()
+        });
 
         if let Some(previous) = previous {
             for file in &previous.files {
@@ -1024,8 +1022,7 @@ impl Backend {
             let names: Vec<String> = listings
                 .get(mods_dir)
                 .and_then(Option::as_ref)
-                .map(|names| names.iter().cloned().collect())
-                .unwrap_or_default();
+                .map_or_default(|names| names.iter().cloned().collect());
             let mut cleared = Vec::new();
             for name in names {
                 if !super::resource::is_resource_file(ResourceType::Modification, &name) {

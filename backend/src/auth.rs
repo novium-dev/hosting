@@ -57,8 +57,7 @@ impl Authentication {
 
     pub fn permissions<P: Resolve<S>, S>(&self, scope: S) -> P {
         self.access()
-            .map(|access| access.permissions(scope))
-            .unwrap_or_default()
+            .map_or_default(|access| access.permissions(scope))
     }
 
     pub fn visible_projects(&self, members_only: bool) -> Visibility {

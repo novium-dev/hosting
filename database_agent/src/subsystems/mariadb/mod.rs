@@ -2,6 +2,7 @@ mod auth;
 mod protocol;
 
 use crate::state::Agent;
+use crate::tls::{ClientStream, Sniffed};
 use crate::utils::{SafeSliceExt as _, accept_loop, bad, constant_time_eq};
 use core::net::SocketAddr;
 use core::str::FromStr as _;
@@ -32,7 +33,8 @@ pub async fn run(agent: Agent) -> anyhow::Result<()> {
     .await
 }
 
-async fn session(mut stream: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+    let mut stream = ClientStream::Plain(Sniffed::new(tcp));
     let mut scramble = [0; 20];
     rand::rng().fill_bytes(&mut scramble);
     let connection_id = protocol::next_connection_id();
@@ -46,11 +48,33 @@ async fn session(mut stream: TcpStream, agent: &Agent, peer: SocketAddr) -> io::
                 .unwrap_or(protocol::FALLBACK_SERVER_VERSION),
             &scramble,
             connection_id,
+            agent.tls.is_some(),
         )?,
     )
     .await?;
 
-    let (client_sequence, packet) = read_packet(&mut stream).await?;
+    let (mut client_sequence, mut packet) = read_packet(&mut stream).await?;
+    if let Some(tls) = agent.tls.as_deref()
+        && protocol::is_ssl_request(&packet)?
+    {
+        stream = stream.upgrade(tls, KIND).await?;
+        (client_sequence, packet) = read_packet(&mut stream).await?;
+    }
+
+    if agent.tls.as_ref().is_some_and(|tls| tls.required()) && !stream.is_tls() {
+        tracing::debug!("[{peer}] rejected: tls is required");
+        return write_packet(
+            &mut stream,
+            client_sequence.wrapping_add(1),
+            &protocol::err_packet(
+                ACCESS_DENIED,
+                SQLSTATE_INVALID_AUTHORIZATION,
+                "tls is required",
+            ),
+        )
+        .await;
+    }
+
     let handshake = protocol::parse_handshake_response(&packet)?;
     tracing::debug!(
         "[{peer}] handshake: user={:?} database={:?} plugin={:?}",
@@ -171,7 +195,7 @@ pub async fn read_server_version(socket: &Path) -> io::Result<String> {
 }
 
 async fn native_auth_response(
-    stream: &mut TcpStream,
+    stream: &mut ClientStream,
     plugin: &str,
     token: Vec<u8>,
     sequence: u8,

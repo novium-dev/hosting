@@ -7,7 +7,7 @@ import { uploadUser } from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
 import { isUploadAborted, uploadToSignedUrl } from "@/lib/file-upload";
 import { isUploadTaskActive, type UploadTask } from "./upload-progress";
-import { formatBytes, joinPath } from "./utils";
+import { formatBytes, joinPath, type PathResolver } from "./utils";
 
 const DISMISS_DELAY = 2500;
 
@@ -86,6 +86,7 @@ export function useFileUploads(
     id: string,
     controller: AbortController,
     directory: string,
+    resolvePath: PathResolver,
   ): Promise<"done" | "cancelled" | "error"> => {
     if (controller.signal.aborted) {
       return "cancelled";
@@ -95,7 +96,7 @@ export function useFileUploads(
 
     const urlResponse = await uploadUser({
       path: { server_id: serverId },
-      query: { file: joinPath(directory, file.name) },
+      query: { file: resolvePath(directory, file.name) },
     });
 
     if (controller.signal.aborted) {
@@ -140,7 +141,11 @@ export function useFileUploads(
     return "error";
   };
 
-  const upload = async (incoming: File[], directory: string) => {
+  const upload = async (
+    incoming: File[],
+    directory: string,
+    resolvePath: PathResolver = joinPath,
+  ) => {
     const { maxFileSize } = appConfig.uploads;
     const accepted =
       maxFileSize === null
@@ -193,7 +198,13 @@ export function useFileUploads(
 
     try {
       for (const { file, id, controller } of queue) {
-        const status = await uploadOne(file, id, controller, directory);
+        const status = await uploadOne(
+          file,
+          id,
+          controller,
+          directory,
+          resolvePath,
+        );
         counts[status] += 1;
         updateTask(
           id,

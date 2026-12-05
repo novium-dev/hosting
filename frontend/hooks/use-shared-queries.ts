@@ -4,11 +4,14 @@ import {
   availablePorts,
   listDatabaseHosts,
   listGroups,
+  listDatabaseBackups,
   listInstanceDatabases,
+  listInstanceUsers,
   listNodeGroups,
   listProjectDatabases,
   listProjectInstances,
   listRouteDomainsAdmin,
+  listRoutes,
   serverInfo,
   templateInfo,
 } from "@/lib/api";
@@ -17,6 +20,20 @@ export function useServerInfo(serverId: string | null | undefined) {
   return useSWR(serverId ? ["server-info", serverId] : null, ([, id]) =>
     serverInfo({ path: { server_id: id } }),
   );
+}
+
+export function serverRoutesKey(serverId: string) {
+  return ["server-routes-list", serverId] as const;
+}
+
+export function useServerRoutes(serverId: string | null | undefined) {
+  return useSWR(serverId ? serverRoutesKey(serverId) : null, async ([, id]) => {
+    const response = await listRoutes({ path: { server_id: id } });
+    if (response.error) {
+      throw new Error(apiErrorMessage(response.error, "Failed to load routes"));
+    }
+    return response.data ?? [];
+  });
 }
 
 export function useProjectInstances(
@@ -71,6 +88,54 @@ export function useInstanceDatabases(projectId: string, instanceId: string) {
       if (response.error) {
         throw new Error(
           apiErrorMessage(response.error, "Failed to load databases"),
+        );
+      }
+      return response.data ?? [];
+    },
+  );
+}
+
+const BACKUP_RUNNING_REFRESH = 3000;
+
+export function useDatabaseBackups(
+  projectId: string,
+  instanceId: string,
+  databaseId: string,
+) {
+  return useSWR(
+    ["database-backups", projectId, instanceId, databaseId],
+    async ([, project, instance, database]) => {
+      const response = await listDatabaseBackups({
+        path: {
+          project_id: project,
+          instance_id: instance,
+          database_id: database,
+        },
+      });
+      if (response.error || !response.data) {
+        throw new Error(
+          apiErrorMessage(response.error, "Failed to load backups"),
+        );
+      }
+      return response.data;
+    },
+    {
+      refreshInterval: (latest) =>
+        latest?.running ? BACKUP_RUNNING_REFRESH : 0,
+    },
+  );
+}
+
+export function useInstanceUsers(projectId: string, instanceId: string) {
+  return useSWR(
+    ["instance-users", projectId, instanceId],
+    async ([, project, instance]) => {
+      const response = await listInstanceUsers({
+        path: { project_id: project, instance_id: instance },
+      });
+      if (response.error) {
+        throw new Error(
+          apiErrorMessage(response.error, "Failed to load users"),
         );
       }
       return response.data ?? [];
