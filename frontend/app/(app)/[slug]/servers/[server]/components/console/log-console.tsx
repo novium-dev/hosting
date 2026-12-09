@@ -73,6 +73,7 @@ const COMMAND_HISTORY_STORAGE_KEY = "console-command-history-v1";
 const COMMAND_HISTORY_LIMIT = 25;
 const COLLAPSIBLE_LINES = 2;
 const AUTO_COLLAPSE_LINES = 4;
+const ECHO_WINDOW = 5000;
 
 const LEVEL_TEXT: Record<ConsoleLevel, string> = {
   error: "text-red-600 dark:text-red-400",
@@ -252,6 +253,7 @@ export default function LogConsole({ serverId }: { serverId: string }) {
   const anySourceRef = useRef(false);
   const userScrollAtRef = useRef(0);
   const pointerDownRef = useRef(false);
+  const sentCommandsRef = useRef<{ value: string; at: number }[]>([]);
 
   pinnedRef.current = pinnedToBottom;
 
@@ -303,6 +305,24 @@ export default function LogConsole({ serverId }: { serverId: string }) {
     [scheduleFlush],
   );
 
+  // Servers that echo typed input repeat the command we already show as a
+  // local command line, so a plain line matching a just-sent command is
+  // dropped once.
+  const consumeEcho = useCallback((line: ConsoleLine) => {
+    if (line.timestamp !== null || line.continuation) return false;
+
+    const now = Date.now();
+    const sent = sentCommandsRef.current.filter(
+      (entry) => now - entry.at < ECHO_WINDOW,
+    );
+    const index = sent.findIndex((entry) => entry.value === line.raw.trim());
+
+    if (index !== -1) sent.splice(index, 1);
+    sentCommandsRef.current = sent;
+
+    return index !== -1;
+  }, []);
+
   const handleChunk = useCallback(
     (chunk: string) => {
       const { lines: parts, rest } = splitChunk(partialRef.current, chunk);
@@ -315,6 +335,7 @@ export default function LogConsole({ serverId }: { serverId: string }) {
         });
 
         if (line.raw.length === 0 && part.trim().length > 0) continue;
+        if (consumeEcho(line)) continue;
 
         previousLineRef.current = line;
         bufferRef.current.push(line);
@@ -327,7 +348,7 @@ export default function LogConsole({ serverId }: { serverId: string }) {
 
       if (parts.length > 0) scheduleFlush();
     },
-    [scheduleFlush],
+    [scheduleFlush, consumeEcho],
   );
 
   const handleClose = useCallback(
@@ -605,6 +626,7 @@ export default function LogConsole({ serverId }: { serverId: string }) {
       return;
     }
 
+    sentCommandsRef.current.push({ value, at: Date.now() });
     pushCommandLine(value);
     rememberCommand(value);
     setCommand("");

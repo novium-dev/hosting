@@ -72,7 +72,7 @@ export type ConsoleLine = {
 const ANSI_TOKEN_PATTERN =
   /\u001B\][\s\S]*?(?:\u0007|\u001B\\)|\u001B\[([0-?]*)[ -/]*([@-~])|\u001B[@-Z\\-_]/g;
 const SECTION_COLOR_PATTERN = /\u00A7[0-9A-FK-ORa-fk-orXx]/g;
-const CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const CONTROL_PATTERN = /[\u0000-\u001F\u007F]/;
 
 const DEFAULT_STYLE: ConsoleStyle = {
   color: null,
@@ -270,30 +270,40 @@ function sameStyle(left: ConsoleStyle, right: ConsoleStyle) {
   );
 }
 
-function pushText(
-  segments: ConsoleSegment[],
-  text: string,
-  style: ConsoleStyle,
-) {
-  const clean = text.replace(CONTROL_PATTERN, "");
-  if (clean.length === 0) return;
+type Cell = { char: string; style: ConsoleStyle };
 
-  const last = segments[segments.length - 1];
+type LineState = {
+  cells: Cell[];
+  cursor: number;
+  style: ConsoleStyle;
+};
 
-  if (last && sameStyle(last, style)) {
-    last.text += clean;
-    return;
-  }
+const TAB_WIDTH = 8;
+const BLANK: Cell = { char: " ", style: DEFAULT_STYLE };
 
-  segments.push({ ...style, text: clean });
+function padTo(state: LineState, column: number) {
+  while (state.cells.length < column) state.cells.push(BLANK);
 }
 
-function appendText(
-  segments: ConsoleSegment[],
-  text: string,
-  style: ConsoleStyle,
-) {
-  let current = style;
+function writeChar(state: LineState, char: string) {
+  if (char === "\r") {
+    state.cursor = 0;
+  } else if (char === "\b") {
+    state.cursor = Math.max(0, state.cursor - 1);
+  } else if (char === "\t") {
+    state.cursor = (Math.floor(state.cursor / TAB_WIDTH) + 1) * TAB_WIDTH;
+  } else if (!CONTROL_PATTERN.test(char)) {
+    padTo(state, state.cursor);
+    state.cells[state.cursor] = { char, style: state.style };
+    state.cursor += 1;
+  }
+}
+
+function writeText(state: LineState, text: string) {
+  for (const char of text) writeChar(state, char);
+}
+
+function appendText(state: LineState, text: string) {
   let cursor = 0;
 
   SECTION_COLOR_PATTERN.lastIndex = 0;
@@ -301,21 +311,84 @@ function appendText(
   let match = SECTION_COLOR_PATTERN.exec(text);
 
   while (match) {
-    pushText(segments, text.slice(cursor, match.index), current);
-    current = applySectionCode(current, match[0].slice(1));
+    writeText(state, text.slice(cursor, match.index));
+    state.style = applySectionCode(state.style, match[0].slice(1));
     cursor = match.index + match[0].length;
     match = SECTION_COLOR_PATTERN.exec(text);
   }
 
-  pushText(segments, text.slice(cursor), current);
-
-  return current;
+  writeText(state, text.slice(cursor));
 }
 
-export function parseAnsi(input: string): ConsoleSegment[] {
+function csiCount(params: string) {
+  const value = Number.parseInt(params.split(";")[0] ?? "", 10);
+  return Number.isNaN(value) || value < 1 ? 1 : value;
+}
+
+function blankRange(state: LineState, from: number, to: number) {
+  const end = Math.min(to, state.cells.length);
+  for (let index = Math.max(0, from); index < end; index += 1) {
+    state.cells[index] = BLANK;
+  }
+}
+
+function applyCsi(state: LineState, final: string, params: string) {
+  if (final === "m") {
+    state.style = applySgr(state.style, params);
+  } else if (final === "D") {
+    state.cursor = Math.max(0, state.cursor - csiCount(params));
+  } else if (final === "C" || final === "a") {
+    state.cursor += csiCount(params);
+  } else if (final === "G" || final === "`") {
+    state.cursor = csiCount(params) - 1;
+  } else if (final === "K") {
+    if (params === "1") {
+      blankRange(state, 0, state.cursor + 1);
+    } else if (params === "2") {
+      blankRange(state, 0, state.cells.length);
+    } else {
+      state.cells.length = Math.min(state.cells.length, state.cursor);
+    }
+  } else if (final === "P") {
+    state.cells.splice(state.cursor, csiCount(params));
+  } else if (final === "@") {
+    if (state.cursor < state.cells.length) {
+      state.cells.splice(
+        state.cursor,
+        0,
+        ...Array.from({ length: csiCount(params) }, () => BLANK),
+      );
+    }
+  } else if (final === "X") {
+    blankRange(state, state.cursor, state.cursor + csiCount(params));
+  }
+}
+
+function cellsToSegments(cells: Cell[]) {
   const segments: ConsoleSegment[] = [];
 
-  let style = DEFAULT_STYLE;
+  for (const cell of cells) {
+    const last = segments[segments.length - 1];
+
+    if (last && sameStyle(last, cell.style)) {
+      last.text += cell.char;
+    } else {
+      segments.push({ ...cell.style, text: cell.char });
+    }
+  }
+
+  return segments;
+}
+
+/**
+ * Renders one line the way a terminal would: text is written at a cursor, so
+ * carriage returns, backspaces and cursor movement (CSI D/C/G) overwrite what
+ * is already there instead of being appended, and erase / insert / delete
+ * sequences (CSI K/P/@/X) edit the line in place.
+ */
+export function parseAnsi(input: string): ConsoleSegment[] {
+  const state: LineState = { cells: [], cursor: 0, style: DEFAULT_STYLE };
+
   let cursor = 0;
 
   ANSI_TOKEN_PATTERN.lastIndex = 0;
@@ -323,28 +396,18 @@ export function parseAnsi(input: string): ConsoleSegment[] {
   let match = ANSI_TOKEN_PATTERN.exec(input);
 
   while (match) {
-    style = appendText(segments, input.slice(cursor, match.index), style);
+    appendText(state, input.slice(cursor, match.index));
 
     const final = match[2];
-    const params = match[1] ?? "";
-
-    if (final === "m") {
-      style = applySgr(style, params);
-    } else if (final === "K") {
-      if (params === "1" || params === "2") segments.length = 0;
-    } else if (final === "G" || final === "`") {
-      if (params === "" || params === "0" || params === "1") {
-        segments.length = 0;
-      }
-    }
+    if (final !== undefined) applyCsi(state, final, match[1] ?? "");
 
     cursor = match.index + match[0].length;
     match = ANSI_TOKEN_PATTERN.exec(input);
   }
 
-  appendText(segments, input.slice(cursor), style);
+  appendText(state, input.slice(cursor));
 
-  return segments;
+  return cellsToSegments(state.cells);
 }
 
 function segmentsToText(segments: ConsoleSegment[]) {
@@ -659,10 +722,9 @@ export function systemConsoleLine(
 }
 
 /**
- * Locally echoed line for a command the user submitted. The daemon does not
- * send typed input back on the log stream (JLine repaints its prompt with a
- * bare carriage return, which the splitter drops), so the console would
- * otherwise only show the server's answer and never the question.
+ * Locally echoed line for a command the user submitted. Not every server
+ * echoes typed input back on the log stream, so the console would otherwise
+ * only show the server's answer and never the question.
  */
 export function commandConsoleLine(
   id: number,
@@ -702,49 +764,20 @@ export function consoleLineToText(
  * Splits an incoming websocket chunk into complete lines, returning the
  * trailing partial line so it can be prepended to the next chunk.
  *
- * A lone carriage return is a cursor return, not a line break: line editors
- * such as JLine (which the Minecraft server console uses) repaint their `> `
- * prompt with one, and progress bars overwrite themselves the same way.
- * Treating those as newlines would emit a phantom line per repaint, so a bare
- * `\r` discards the partial line instead. Only LF ends a line, optionally
- * preceded by any number of `\r` (the daemon turns CRLF into CR CR LF).
+ * Only LF ends a line. Carriage returns stay in the line, so `parseAnsi` can
+ * replay them as cursor returns: line editors such as JLine repaint their
+ * `> ` prompt with one, and progress bars overwrite themselves the same way.
+ * Carriage returns right before the LF are dropped (the daemon turns CRLF into
+ * CR CR LF).
  */
+const MAX_PENDING = 16_384;
+
 export function splitChunk(pending: string, chunk: string) {
-  const buffer = pending + chunk;
-  const lines: string[] = [];
+  const parts = (pending + chunk).split("\n");
+  const tail = parts.pop() ?? "";
+  const repaint = tail.lastIndexOf("\r");
+  const rest =
+    tail.length > MAX_PENDING && repaint > 0 ? tail.slice(repaint) : tail;
 
-  let current = "";
-
-  for (let index = 0; index < buffer.length; index += 1) {
-    const char = buffer[index];
-
-    if (char === "\n") {
-      lines.push(current);
-      current = "";
-      continue;
-    }
-
-    if (char === "\r") {
-      let next = index + 1;
-      while (buffer[next] === "\r") next += 1;
-
-      if (next === buffer.length) {
-        return { lines, rest: current + buffer.slice(index) };
-      }
-
-      if (buffer[next] === "\n") {
-        lines.push(current);
-        current = "";
-        index = next;
-        continue;
-      }
-
-      current = "";
-      continue;
-    }
-
-    current += char;
-  }
-
-  return { lines, rest: current };
+  return { lines: parts.map((part) => part.replace(/\r+$/, "")), rest };
 }
