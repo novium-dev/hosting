@@ -125,6 +125,10 @@ export function useFileOperations({
   const server = { server_id: serverId };
   const resolvePath = createPathResolver(currentPath, token);
   const entryPath = (entry: FileRow) => resolvePath(currentPath, entry.name);
+  const tokenPath = (path: string) => {
+    const split = path.lastIndexOf("/");
+    return resolvePath(path.slice(0, split) || "/", path.slice(split + 1));
+  };
 
   const uploadFiles = async (incoming: File[], directory = currentPath) => {
     if (
@@ -294,8 +298,11 @@ export function useFileOperations({
     await runAction(async () => {
       const { error } = await archiveFile({
         path: server,
-        query: { to, compression },
-        body: { sources, exclude: archiveSelfExclusions(sources, to) },
+        query: { to: resolvePath(currentPath, name), compression },
+        body: {
+          sources: sources.map(tokenPath),
+          exclude: archiveSelfExclusions(sources, to),
+        },
       });
       if (failed(error, "archiveFailed")) {
         return false;
@@ -315,8 +322,8 @@ export function useFileOperations({
       const { error } = await unarchiveFile({
         path: server,
         query: {
-          from: getFullPath(currentPath, entry),
-          to: joinPath(currentPath, name),
+          from: entryPath(entry),
+          to: resolvePath(currentPath, name),
         },
       });
       if (failed(error, "unarchiveFailed")) {

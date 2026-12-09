@@ -19,9 +19,9 @@ tracing-subscriber.workspace = true
 futures.workspace = true
 ed25519-dalek = "3.0.0"
 rustls.workspace = true
-rustls-webpki = "0.103.16"
+rustls-webpki = "0.103.17"
 indexmap = "2.14.2"
-regex = "1.13.1"
+regex = "1.13.2"
 async-trait.workspace = true
 anyhow.workspace = true
 tokio-util.workspace = true
@@ -56,8 +56,8 @@ http.workspace = true
 url.workspace = true
 lazy-regex.workspace = true
 oauth2 = "5.0.0"
-jsonwebtoken = { version = "11.1.0", default-features = false, features = ["aws_lc_rs"] }
-ssh-key = "0.6.7"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
+ssh-key = "0.7.0"
 either = "1.19.0"
 bytes.workspace = true
 
@@ -65,9 +65,9 @@ redis.workspace = true
 utoipa.workspace = true
 utoipa-swagger-ui.workspace = true
 tower-http.workspace = true
-hickory-resolver = "0.26.3"
-rusty-s3 = { version = "0.11.0", default-features = false, features = ["rustcrypto"] }
-instant-acme = { version = "0.8.5", features = ["rcgen"] }
+hickory-resolver = "0.26.4"
+rusty-s3 = { version = "0.12.0", default-features = false, features = ["rustcrypto"] }
+instant-acme = { version = "0.8.6", features = ["rcgen"] }
 x509-parser = "0.18.1"
 
 [dependencies.sqlx]
@@ -90,7 +90,7 @@ workspace = true
 features = ["error", "io", "sqlx", "redis"]
 
 [dependencies.sentry]
-version = "0.49.5"
+version = "0.49.6"
 default-features = false
 features = [
     "backtrace",
