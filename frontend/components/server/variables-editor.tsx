@@ -112,9 +112,27 @@ function isBuildRangeConfig(value: unknown): value is BuildRangeConfig {
   );
 }
 
+function isStringSetConfig(value: unknown): value is { content: string[] } {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+
+  return (
+    Object.keys(candidate).length === 1 &&
+    Array.isArray(candidate.content) &&
+    candidate.content.every((entry) => typeof entry === "string")
+  );
+}
+
 function getEntriesForNode(node: unknown): string[] {
   if (Array.isArray(node)) {
     return node.map((entry) => String(entry));
+  }
+
+  if (isStringSetConfig(node)) {
+    return node.content;
   }
 
   if (isBuildRangeConfig(node)) {
