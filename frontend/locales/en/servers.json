@@ -40,6 +40,10 @@
       "startup": {
         "label": "Startup",
         "description": "Startup command and variables."
+      },
+      "activity": {
+        "label": "Activity",
+        "description": "Who did what on this server."
       }
     },
     "noPermissions": {

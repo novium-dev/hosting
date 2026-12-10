@@ -41,6 +41,7 @@ import { StartupConfiguration } from "../components/startup-configuration";
 import { StartupVariables } from "../components/startup-variables";
 import { ModPluginBrowser } from "../components/mods/mod-plugin-browser";
 import { MinecraftPlayerManager } from "../components/minecraft-player-manager";
+import { ActivityLog } from "@/components/activity/activity-log";
 
 export default function ClientServerSectionPage() {
   const { t } = useTranslation();
@@ -281,6 +282,14 @@ export default function ClientServerSectionPage() {
           sshPort={serverData?.node.ssh_port ?? null}
           canWriteFiles={canWriteFiles}
           canCreateBackup={canCreateBackup}
+        />
+      ) : activeSection.key === "activity" ? (
+        <ActivityLog
+          scope={{ kind: "server", id: server }}
+          canManage={hasManagementPermission(
+            effectivePermissions,
+            ManagementPermission.ACTIVITY_MANAGE,
+          )}
         />
       ) : activeSection.key === "startup" ? (
         <div className="space-y-4">

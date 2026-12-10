@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Database,
   Globe,
+  History,
   KeyRound,
   Server,
   Settings,
@@ -98,6 +99,12 @@ export function ProjectSidebar() {
       title: t("common:nav.apiKeys"),
       href: `/${slug}/api-keys`,
       icon: KeyRound,
+    },
+    {
+      title: t("activity:title"),
+      href: `/${slug}/activity`,
+      icon: History,
+      permission: ServerPermission.PROJECT_ACTIVITY_VIEW,
     },
     {
       title: t("common:nav.settings"),

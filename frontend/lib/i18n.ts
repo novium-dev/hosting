@@ -11,6 +11,7 @@ import enServersManagement from "@/locales/en/servers-management.json";
 import enAdminCore from "@/locales/en/admin-core.json";
 import enAdminInfra from "@/locales/en/admin-infra.json";
 import enAdminIntegrity from "@/locales/en/admin-integrity.json";
+import enActivity from "@/locales/en/activity.json";
 import deCommon from "@/locales/de/common.json";
 import deApp from "@/locales/de/app.json";
 import deProject from "@/locales/de/project.json";
@@ -21,6 +22,7 @@ import deServersManagement from "@/locales/de/servers-management.json";
 import deAdminCore from "@/locales/de/admin-core.json";
 import deAdminInfra from "@/locales/de/admin-infra.json";
 import deAdminIntegrity from "@/locales/de/admin-integrity.json";
+import deActivity from "@/locales/de/activity.json";
 
 export const defaultNamespace = "common";
 export const namespaces = [
@@ -34,6 +36,7 @@ export const namespaces = [
   "admin-core",
   "admin-infra",
   "admin-integrity",
+  "activity",
 ] as const;
 export const supportedLanguages = ["en", "de"] as const;
 export type SupportedLanguage = (typeof supportedLanguages)[number];
@@ -58,6 +61,7 @@ void i18next
         "admin-core": enAdminCore,
         "admin-infra": enAdminInfra,
         "admin-integrity": enAdminIntegrity,
+        activity: enActivity,
       },
       de: {
         common: deCommon,
@@ -70,6 +74,7 @@ void i18next
         "admin-core": deAdminCore,
         "admin-infra": deAdminInfra,
         "admin-integrity": deAdminIntegrity,
+        activity: deActivity,
       },
     },
     fallbackLng: "en",

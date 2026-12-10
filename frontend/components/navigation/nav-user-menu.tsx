@@ -28,6 +28,7 @@ import { useTheme } from "@/components/theme-provider";
 import { useRouter } from "@/lib/navigation";
 import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { IncognitoMenuItem } from "@/components/incognito/incognito";
 
 export function NavUserMenu({
   variant = "default",
@@ -129,6 +130,7 @@ export function NavUserMenu({
             <Bell className="size-4" />
             {t("navigation:userMenu.notifications")}
           </DropdownMenuItem>
+          <IncognitoMenuItem />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
