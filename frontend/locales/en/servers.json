@@ -588,7 +588,8 @@
     "selectPlaceholder": "Select value",
     "secretHidden": "Secret value hidden",
     "valuePlaceholder": "Enter value",
-    "invalidFormat": "Value does not match the required format."
+    "invalidFormat": "Value does not match the required format.",
+    "searchAll": "Search all {{count}}"
   },
   "licenses": {
     "title": "Licenses",

@@ -588,7 +588,8 @@
     "selectPlaceholder": "Wert auswählen",
     "secretHidden": "Geheimer Wert ausgeblendet",
     "valuePlaceholder": "Wert eingeben",
-    "invalidFormat": "Der Wert entspricht nicht dem erforderlichen Format."
+    "invalidFormat": "Der Wert entspricht nicht dem erforderlichen Format.",
+    "searchAll": "Alle {{count}} durchsuchen"
   },
   "licenses": {
     "title": "Lizenzen",

@@ -7,6 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/searchable-select";
 import {
+  SoftwareStepper,
+  type SoftwareStep,
+} from "@/components/server/software-stepper";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -278,6 +282,33 @@ export function getVariableErrors(
   return errors;
 }
 
+// A group whose fields all walk one nested data source starting at a
+// "software" field is shown as a step-by-step software picker.
+function getSoftwareStepperFields(group: VariableGroup) {
+  const fields = group.variables.flatMap((variable) =>
+    isNestedPointer(variable.data)
+      ? [{ pointer: variable.data, variable }]
+      : [],
+  );
+  const first = fields[0];
+
+  if (
+    !first ||
+    fields.length !== group.variables.length ||
+    first.variable.id !== "software" ||
+    first.pointer.field_index !== 0 ||
+    fields.some(
+      (field, index) =>
+        field.pointer.data_index !== first.pointer.data_index ||
+        field.pointer.field_index !== index,
+    )
+  ) {
+    return null;
+  }
+
+  return fields;
+}
+
 type NestedFieldRef = {
   fieldIndex: number;
   key: string;
@@ -544,191 +575,244 @@ export function VariableFields({
   const { t } = useTranslation();
   const nestedIndex = buildNestedVariableIndex(payload);
 
+  const selectedPathFor = (pointer: NestedVariablePointer) =>
+    Array.from({ length: pointer.field_index }, (_, depth) => {
+      const pathKey = `${pointer.data_index}:${depth}`;
+      const fallbackVariable = nestedIndex[pathKey];
+      const fallbackValue = fallbackVariable
+        ? String(variables[fallbackVariable.id] ?? "")
+        : "";
+
+      return nestedPath[pathKey] ?? fallbackValue;
+    });
+
+  const renderSoftwareStepper = (group: VariableGroup, groupIndex: number) => {
+    const fields = getSoftwareStepperFields(group);
+    if (!fields) {
+      return null;
+    }
+
+    const steps: SoftwareStep[] = fields.map(({ pointer, variable }) => ({
+      dirty: Boolean(isFieldDirty?.(variable.id)),
+      entries: getNestedEntries(
+        payload.data[pointer.data_index],
+        pointer,
+        selectedPathFor(pointer),
+      ),
+      id: variable.id,
+      label: variable.name || variable.id,
+      value: String(variables[variable.id] ?? ""),
+    }));
+
+    if ((steps[0]?.entries.length ?? 0) < 2) {
+      return null;
+    }
+
+    return (
+      <SoftwareStepper
+        key={`${group.name ?? "group"}-${groupIndex}`}
+        title={
+          group.name ||
+          t("servers:variablesEditor.groupFallback", { index: groupIndex + 1 })
+        }
+        steps={steps}
+        onSelect={(stepIndex, value) => {
+          const field = fields[stepIndex];
+          if (field) {
+            onNestedChange(field.variable, field.pointer, value);
+          }
+        }}
+      />
+    );
+  };
+
   return (
     <div className="space-y-4">
-      {payload.groups.map((group, groupIndex) => (
-        <div
-          key={`${group.name ?? "group"}-${groupIndex}`}
-          className="space-y-3 rounded-md border p-3"
-        >
-          <h3 className="text-sm font-semibold">
-            {group.name ||
-              t("servers:variablesEditor.groupFallback", {
-                index: groupIndex + 1,
+      {payload.groups.map(
+        (group, groupIndex) =>
+          renderSoftwareStepper(group, groupIndex) ?? (
+            <div
+              key={`${group.name ?? "group"}-${groupIndex}`}
+              className="space-y-3 rounded-md border p-3"
+            >
+              <h3 className="text-sm font-semibold">
+                {group.name ||
+                  t("servers:variablesEditor.groupFallback", {
+                    index: groupIndex + 1,
+                  })}
+              </h3>
+
+              {group.variables.map((variable) => {
+                const dirty = isFieldDirty?.(variable.id);
+                const error = errors?.[variable.id];
+                const label = (
+                  <div className="flex items-center gap-2">
+                    <Label>{variable.name || variable.id}</Label>
+                    {dirty && (
+                      <span className="text-xs font-medium text-amber-600">
+                        {t("servers:shared.edited")}
+                      </span>
+                    )}
+                  </div>
+                );
+
+                if (Array.isArray(variable.data) && variable.data.length > 0) {
+                  const currentValue = String(variables[variable.id] ?? "");
+                  const onSelect = (value: string) =>
+                    setVariables((prev) => ({ ...prev, [variable.id]: value }));
+
+                  return (
+                    <div key={variable.id} className="space-y-2">
+                      {label}
+                      {variable.data.length > SEARCHABLE_OPTION_THRESHOLD ? (
+                        <SearchableSelect
+                          value={currentValue}
+                          onChange={onSelect}
+                          options={variable.data.map((entry) => ({
+                            value: String(entry),
+                          }))}
+                        />
+                      ) : (
+                        <Select
+                          value={currentValue}
+                          onValueChange={(value) => onSelect(value ?? "")}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue
+                              placeholder={t(
+                                "servers:variablesEditor.selectPlaceholder",
+                              )}
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {variable.data.map((entry) => (
+                              <SelectItem
+                                key={String(entry)}
+                                value={String(entry)}
+                              >
+                                {String(entry)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (isCheckboxConfig(variable.data)) {
+                  return (
+                    <label
+                      key={variable.id}
+                      className="flex items-center gap-3 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={variables[variable.id] === true}
+                        onChange={(event) =>
+                          setVariables((prev) => ({
+                            ...prev,
+                            [variable.id]: event.target.checked,
+                          }))
+                        }
+                      />
+                      {variable.data.label}
+                      {dirty && (
+                        <span className="text-xs font-medium text-amber-600">
+                          {t("servers:shared.edited")}
+                        </span>
+                      )}
+                    </label>
+                  );
+                }
+
+                if (isNestedPointer(variable.data) && payload.data.length > 0) {
+                  const pointer = variable.data;
+                  const rootData = payload.data[pointer.data_index];
+                  const entries = getNestedEntries(
+                    rootData,
+                    pointer,
+                    selectedPathFor(pointer),
+                  );
+
+                  const currentValue = String(variables[variable.id] ?? "");
+                  const onSelect = (value: string) =>
+                    onNestedChange(variable, pointer, value);
+
+                  return (
+                    <div key={variable.id} className="space-y-2">
+                      {label}
+                      {entries.length > SEARCHABLE_OPTION_THRESHOLD ? (
+                        <SearchableSelect
+                          value={currentValue}
+                          onChange={onSelect}
+                          options={entries.map((entry) => ({ value: entry }))}
+                        />
+                      ) : (
+                        <Select
+                          value={currentValue}
+                          onValueChange={(value) => onSelect(value ?? "")}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue
+                              placeholder={t(
+                                "servers:variablesEditor.selectPlaceholder",
+                              )}
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {entries.map((entry) => (
+                              <SelectItem key={entry} value={entry}>
+                                {entry}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                  );
+                }
+
+                const regexConfig = isRegexTextConfig(variable.data)
+                  ? variable.data
+                  : null;
+                const isSecret = Boolean(regexConfig?.secret);
+                const canEditSecret = !isSecret || canViewSecrets;
+
+                return (
+                  <div key={variable.id} className="space-y-2">
+                    {label}
+                    <Input
+                      aria-invalid={Boolean(error)}
+                      disabled={!canEditSecret}
+                      placeholder={
+                        !canEditSecret
+                          ? t("servers:variablesEditor.secretHidden")
+                          : (regexConfig?.placeholder ??
+                            t("servers:variablesEditor.valuePlaceholder"))
+                      }
+                      type={isSecret ? "password" : "text"}
+                      value={
+                        canEditSecret
+                          ? String(variables[variable.id] ?? "")
+                          : ""
+                      }
+                      onChange={(event) =>
+                        setVariables((prev) => ({
+                          ...prev,
+                          [variable.id]: event.target.value,
+                        }))
+                      }
+                    />
+                    {error && (
+                      <p className="text-sm text-destructive">{error}</p>
+                    )}
+                  </div>
+                );
               })}
-          </h3>
-
-          {group.variables.map((variable) => {
-            const dirty = isFieldDirty?.(variable.id);
-            const error = errors?.[variable.id];
-            const label = (
-              <div className="flex items-center gap-2">
-                <Label>{variable.name || variable.id}</Label>
-                {dirty && (
-                  <span className="text-xs font-medium text-amber-600">
-                    {t("servers:shared.edited")}
-                  </span>
-                )}
-              </div>
-            );
-
-            if (Array.isArray(variable.data) && variable.data.length > 0) {
-              const currentValue = String(variables[variable.id] ?? "");
-              const onSelect = (value: string) =>
-                setVariables((prev) => ({ ...prev, [variable.id]: value }));
-
-              return (
-                <div key={variable.id} className="space-y-2">
-                  {label}
-                  {variable.data.length > SEARCHABLE_OPTION_THRESHOLD ? (
-                    <SearchableSelect
-                      value={currentValue}
-                      onChange={onSelect}
-                      options={variable.data.map((entry) => ({
-                        value: String(entry),
-                      }))}
-                    />
-                  ) : (
-                    <Select
-                      value={currentValue}
-                      onValueChange={(value) => onSelect(value ?? "")}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue
-                          placeholder={t(
-                            "servers:variablesEditor.selectPlaceholder",
-                          )}
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {variable.data.map((entry) => (
-                          <SelectItem key={String(entry)} value={String(entry)}>
-                            {String(entry)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              );
-            }
-
-            if (isCheckboxConfig(variable.data)) {
-              return (
-                <label
-                  key={variable.id}
-                  className="flex items-center gap-3 text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    checked={variables[variable.id] === true}
-                    onChange={(event) =>
-                      setVariables((prev) => ({
-                        ...prev,
-                        [variable.id]: event.target.checked,
-                      }))
-                    }
-                  />
-                  {variable.data.label}
-                  {dirty && (
-                    <span className="text-xs font-medium text-amber-600">
-                      {t("servers:shared.edited")}
-                    </span>
-                  )}
-                </label>
-              );
-            }
-
-            if (isNestedPointer(variable.data) && payload.data.length > 0) {
-              const pointer = variable.data;
-              const rootData = payload.data[pointer.data_index];
-              const selectedPath = Array.from(
-                { length: pointer.field_index },
-                (_, depth) => {
-                  const pathKey = `${pointer.data_index}:${depth}`;
-                  const fallbackVariable = nestedIndex[pathKey];
-                  const fallbackValue = fallbackVariable
-                    ? String(variables[fallbackVariable.id] ?? "")
-                    : "";
-
-                  return nestedPath[pathKey] ?? fallbackValue;
-                },
-              );
-              const entries = getNestedEntries(rootData, pointer, selectedPath);
-
-              const currentValue = String(variables[variable.id] ?? "");
-              const onSelect = (value: string) =>
-                onNestedChange(variable, pointer, value);
-
-              return (
-                <div key={variable.id} className="space-y-2">
-                  {label}
-                  {entries.length > SEARCHABLE_OPTION_THRESHOLD ? (
-                    <SearchableSelect
-                      value={currentValue}
-                      onChange={onSelect}
-                      options={entries.map((entry) => ({ value: entry }))}
-                    />
-                  ) : (
-                    <Select
-                      value={currentValue}
-                      onValueChange={(value) => onSelect(value ?? "")}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue
-                          placeholder={t(
-                            "servers:variablesEditor.selectPlaceholder",
-                          )}
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {entries.map((entry) => (
-                          <SelectItem key={entry} value={entry}>
-                            {entry}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              );
-            }
-
-            const regexConfig = isRegexTextConfig(variable.data)
-              ? variable.data
-              : null;
-            const isSecret = Boolean(regexConfig?.secret);
-            const canEditSecret = !isSecret || canViewSecrets;
-
-            return (
-              <div key={variable.id} className="space-y-2">
-                {label}
-                <Input
-                  aria-invalid={Boolean(error)}
-                  disabled={!canEditSecret}
-                  placeholder={
-                    !canEditSecret
-                      ? t("servers:variablesEditor.secretHidden")
-                      : (regexConfig?.placeholder ??
-                        t("servers:variablesEditor.valuePlaceholder"))
-                  }
-                  type={isSecret ? "password" : "text"}
-                  value={
-                    canEditSecret ? String(variables[variable.id] ?? "") : ""
-                  }
-                  onChange={(event) =>
-                    setVariables((prev) => ({
-                      ...prev,
-                      [variable.id]: event.target.value,
-                    }))
-                  }
-                />
-                {error && <p className="text-sm text-destructive">{error}</p>}
-              </div>
-            );
-          })}
-        </div>
-      ))}
+            </div>
+          ),
+      )}
     </div>
   );
 }
