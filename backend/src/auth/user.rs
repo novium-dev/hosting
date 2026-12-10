@@ -39,6 +39,7 @@ pub struct UserAuthentication {
     avatar_url: String,
     first_name: Option<String>,
     last_name: Option<String>,
+    incognito: bool,
     access: EffectivePermissions,
 }
 
@@ -60,6 +61,7 @@ pub struct SerializedUser {
     pub avatar_url: String,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
+    pub incognito: bool,
 }
 
 impl UserAuthentication {
@@ -73,6 +75,7 @@ impl UserAuthentication {
             avatar_url: self.avatar_url.clone(),
             first_name: self.first_name.clone(),
             last_name: self.last_name.clone(),
+            incognito: self.incognito,
         }
     }
 }
@@ -113,7 +116,7 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
             .inspect_err(|err| error!("Unable to acquire database connection: {err:?}"))?;
 
         let Some(user) = query!(
-            r#"SELECT username, role AS "role: i32", email, avatar_url, first_name, last_name
+            r#"SELECT username, role AS "role: i32", email, avatar_url, first_name, last_name, incognito
              FROM users
              WHERE id = $1"#,
             &id
@@ -141,6 +144,7 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
             avatar_url: user.avatar_url.unwrap_or_default(),
             first_name: user.first_name,
             last_name: user.last_name,
+            incognito: user.incognito,
             access,
         }))
     }

@@ -1,4 +1,5 @@
 use crate::auth::api_key::ApiKeyAuthentication;
+use crate::auth::client::ClientInfo;
 use crate::auth::effective::{EffectivePermissions, UserAccess, Visibility};
 use crate::auth::permissions::{Resolve, Scope};
 use crate::auth::user::UserAuthentication;
@@ -22,20 +23,33 @@ pub mod trusted_token;
 pub mod user;
 
 #[derive(Debug)]
-pub enum Authentication {
+pub enum Principal {
     User(UserAuthentication),
     ApiKey(ApiKeyAuthentication),
     TrustedToken(UserAccess),
     None,
 }
 
+#[derive(Debug)]
+pub struct Authentication {
+    pub principal: Principal,
+    pub client: ClientInfo,
+}
+
 impl Authentication {
     pub(crate) fn access(&self) -> Option<&EffectivePermissions> {
-        match self {
-            Self::User(auth) => Some(auth),
-            Self::ApiKey(auth) => Some(auth),
-            Self::TrustedToken(auth) => Some(auth),
-            Self::None => None,
+        match self.principal {
+            Principal::User(ref auth) => Some(auth),
+            Principal::ApiKey(ref auth) => Some(auth),
+            Principal::TrustedToken(ref auth) => Some(auth),
+            Principal::None => None,
+        }
+    }
+
+    pub const fn api_key_id(&self) -> Option<i32> {
+        match self.principal {
+            Principal::ApiKey(ref auth) => Some(auth.1),
+            Principal::User(_) | Principal::TrustedToken(_) | Principal::None => None,
         }
     }
 
@@ -71,11 +85,11 @@ impl Authentication {
     }
 
     pub const fn user_id(&self) -> Option<i32> {
-        match *self {
-            Self::User(ref auth) => Some(auth.id),
-            Self::ApiKey(ref auth) => Some(auth.0.user),
-            Self::TrustedToken(ref auth) => Some(auth.user),
-            Self::None => None,
+        match self.principal {
+            Principal::User(ref auth) => Some(auth.id),
+            Principal::ApiKey(ref auth) => Some(auth.0.user),
+            Principal::TrustedToken(ref auth) => Some(auth.user),
+            Principal::None => None,
         }
     }
 }
@@ -84,21 +98,19 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
     for Authentication
 {
     async fn from_request_parts(parts: &mut Parts) -> Result<Self, E> {
-        if let Some(auth) =
+        let principal = if let Some(auth) =
             <UserAuthentication as OptionalFromRequestParts<E>>::from_request_parts(parts).await?
         {
-            return Ok(Self::User(auth));
-        }
-
-        if let Some(auth) = trusted_token::authenticate::<E>(parts).await? {
-            return Ok(Self::TrustedToken(auth));
-        }
-
-        Ok(
+            Principal::User(auth)
+        } else if let Some(auth) = trusted_token::authenticate::<E>(parts).await? {
+            Principal::TrustedToken(auth)
+        } else {
             <ApiKeyAuthentication as OptionalFromRequestParts<E>>::from_request_parts(parts)
                 .await?
-                .map_or_else(|| Self::None, Self::ApiKey),
-        )
+                .map_or_else(|| Principal::None, Principal::ApiKey)
+        };
+        let client = <ClientInfo as FromRequestParts<E>>::from_request_parts(parts).await?;
+        Ok(Self { principal, client })
     }
 }
 

@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::ServerPermissions;
 use crate::cluster::{JOB_LOCK_TTL, JOB_RETENTION};
@@ -1348,6 +1349,7 @@ pub(crate) impl ModpackService for Backend {
         payload: InstallModpackPayload,
     ) -> Result<ModpackJob, _> {
         auth.require::<_, _, InstallModpackError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:modpack.install");
         if payload.sync_platform {
             auth.require::<_, _, InstallModpackError>(server_id, ServerPermissions::BUILD_EDIT)?;
         }
@@ -1405,7 +1407,7 @@ pub(crate) impl ModpackService for Backend {
             backend.modpack_jobs.write().await.remove(&server_id);
             backend.release_lock(&lock).await;
         });
-
+        auth.log(self, activity).await;
         Ok(job)
     }
 
@@ -1426,13 +1428,14 @@ pub(crate) impl ModpackService for Backend {
         server_id: ServerId,
     ) -> Result<(), _> {
         auth.require::<_, _, UnlinkModpackError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:modpack.unlink");
 
         if self.modpack_installing(server_id).await {
             return Err(UnlinkModpackError::ModpackAlreadyRunning);
         }
 
         delete_modpack(&self.database, server_id).await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 

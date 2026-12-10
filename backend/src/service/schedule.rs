@@ -1,4 +1,5 @@
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
 use crate::db::server::schedule::{
@@ -296,6 +297,7 @@ pub(crate) impl ScheduleService for Backend {
         payload: SchedulePayloadRequest,
     ) -> Result<i32, _> {
         auth.require::<_, _, CreateScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
+        let activity = Activity::server(server_id, "server:schedule.create");
 
         require_task_permissions::<CreateScheduleError>(&auth, server_id, &payload.tasks)?;
 
@@ -316,7 +318,7 @@ pub(crate) impl ScheduleService for Backend {
 
         let backend = self.clone();
         let mut conn = self.database.acquire().await?;
-        detached(async move {
+        let result = detached(async move {
             conn.transaction(|tx| {
                 Box::pin(async move {
                     if !bypasses_limits {
@@ -377,7 +379,11 @@ pub(crate) impl ScheduleService for Backend {
             })
             .await
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Replaces a schedule's configuration and steps.
@@ -408,6 +414,8 @@ pub(crate) impl ScheduleService for Backend {
         payload: SchedulePayloadRequest,
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
+        let activity =
+            Activity::server(server_id, "server:schedule.update").with("schedule", schedule_id);
 
         require_task_permissions::<UpdateScheduleError>(&auth, server_id, &payload.tasks)?;
 
@@ -428,7 +436,7 @@ pub(crate) impl ScheduleService for Backend {
 
         let backend = self.clone();
         let mut conn = self.database.acquire().await?;
-        detached(async move {
+        let result = detached(async move {
             conn.transaction(|tx| {
                 Box::pin(async move {
                     let tasks = serde_json::to_value(&valid.tasks).unwrap_or_default();
@@ -472,7 +480,11 @@ pub(crate) impl ScheduleService for Backend {
             })
             .await
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Runs a schedule's steps on the node right now, whatever its cron says.
@@ -499,6 +511,8 @@ pub(crate) impl ScheduleService for Backend {
         schedule_id: i32,
     ) -> Result<(), _> {
         auth.require::<_, _, RunScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
+        let activity =
+            Activity::server(server_id, "server:schedule.run").with("schedule", schedule_id);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -521,8 +535,7 @@ pub(crate) impl ScheduleService for Backend {
         let node_schedule_id = schedule
             .node_schedule_id
             .ok_or(RunScheduleError::ScheduleNotSynchronized)?;
-
-        server
+        let result = server
             .node
             .run_schedule(server.node_server_id, node_schedule_id.cast_unsigned())
             .await
@@ -535,7 +548,11 @@ pub(crate) impl ScheduleService for Backend {
                     error!("The node refused to run schedule {schedule_id}: {err:?}");
                     RunScheduleError::NodeFailure
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Deletes a schedule and stops the node from running it.
@@ -557,6 +574,8 @@ pub(crate) impl ScheduleService for Backend {
         schedule_id: i32,
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
+        let activity =
+            Activity::server(server_id, "server:schedule.delete").with("schedule", schedule_id);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -564,7 +583,7 @@ pub(crate) impl ScheduleService for Backend {
             .ok_or(DeleteScheduleError::ServerNotFound)?;
 
         let mut conn = self.database.acquire().await?;
-        detached(async move {
+        let result = detached(async move {
             conn.transaction(|tx| {
                 Box::pin(async move {
                     let node_schedule_id = query_scalar!(
@@ -595,7 +614,11 @@ pub(crate) impl ScheduleService for Backend {
             })
             .await
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 }
 

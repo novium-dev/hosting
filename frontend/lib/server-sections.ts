@@ -3,6 +3,7 @@ import {
   Archive,
   CalendarClock,
   FolderTree,
+  History,
   Network,
   PackageSearch,
   Settings,
@@ -71,6 +72,11 @@ export const SERVER_SECTIONS: ServerSection[] = [
     key: "startup",
     icon: Wrench,
     permission: ServerPermission.BUILD_VIEW,
+  },
+  {
+    key: "activity",
+    icon: History,
+    permission: ServerPermission.ACTIVITY_VIEW,
   },
 ];
 

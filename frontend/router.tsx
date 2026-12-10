@@ -20,6 +20,7 @@ import AdminOverviewPage from "@/app/(app)/admin/page";
 import AdminApiKeysPage from "@/app/(app)/admin/api-keys/page";
 import AdminTemplatesPage from "@/app/(app)/admin/templates/page";
 import AdminIntegrityPage from "@/app/(app)/admin/integrity/page";
+import AdminActivityPage from "@/app/(app)/admin/activity/page";
 import AdminNodesPage from "@/app/(app)/admin/nodes/page";
 import AdminNodePage from "@/app/(app)/admin/nodes/[node]/page";
 import AdminGroupsPage from "@/app/(app)/admin/groups/page";
@@ -39,6 +40,7 @@ import SlugLayout from "@/app/(app)/[slug]/layout";
 import ProjectPage from "@/app/(app)/[slug]/page";
 import SettingsPage from "@/app/(app)/[slug]/settings/page";
 import MembersPage from "@/app/(app)/[slug]/members/page";
+import ProjectActivityPage from "@/app/(app)/[slug]/activity/page";
 import ApiKeysPage from "@/app/(app)/[slug]/api-keys/page";
 import DatabasesPage from "@/app/(app)/[slug]/databases/page";
 import DomainsPage from "@/app/(app)/[slug]/domains/page";
@@ -90,6 +92,7 @@ export const router = createBrowserRouter([
               { path: "servers/:server", element: <AdminServerPage /> },
               { path: "templates", element: <AdminTemplatesPage /> },
               { path: "integrity", element: <AdminIntegrityPage /> },
+              { path: "activity", element: <AdminActivityPage /> },
             ],
           },
 
@@ -100,6 +103,7 @@ export const router = createBrowserRouter([
               { index: true, element: <ProjectPage /> },
               { path: "settings", element: <SettingsPage /> },
               { path: "members", element: <MembersPage /> },
+              { path: "activity", element: <ProjectActivityPage /> },
               { path: "api-keys", element: <ApiKeysPage /> },
               { path: "databases", element: <DatabasesPage /> },
               { path: "domains", element: <DomainsPage /> },

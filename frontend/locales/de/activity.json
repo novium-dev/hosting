@@ -1,0 +1,167 @@
+{
+  "title": "Aktivität",
+  "projectDescription": "Änderungen an diesem Projekt. Aktionen auf seinen Servern stehen in der Aktivität des jeweiligen Servers.",
+  "adminDescription": "Alle Aktionen auf dieser Instanz, auch versteckte Einträge.",
+  "table": {
+    "event": "Aktion",
+    "target": "Ziel",
+    "user": "Benutzer",
+    "time": "Zeit",
+    "emptyTitle": "Noch keine Aktivität",
+    "emptyDescription": "Aktionen erscheinen hier, sobald jemand sie ausführt.",
+    "deletedUser": "Gelöschter Benutzer",
+    "viaApiKey": "Über einen API-Schlüssel",
+    "hidden": "Versteckt",
+    "hide": "Vor Benutzern verstecken",
+    "show": "Für Benutzer anzeigen",
+    "hiddenSuccess": "Eintrag versteckt",
+    "shownSuccess": "Eintrag wieder sichtbar"
+  },
+  "incognito": {
+    "menuItem": "Inkognito-Modus",
+    "banner": "Inkognito: deine Aktionen werden nicht protokolliert",
+    "turnOff": "Inkognito-Modus ausschalten",
+    "enabled": "Inkognito-Modus an",
+    "disabled": "Inkognito-Modus aus"
+  },
+  "events": {
+    "server": {
+      "power": {
+        "start": "Server gestartet",
+        "stop": "Server gestoppt",
+        "restart": "Server neu gestartet",
+        "kill": "Server beendet"
+      },
+      "console": {
+        "command": "Befehl {{command}} ausgeführt",
+        "exec": "Shell mit {{command}} geöffnet"
+      },
+      "file": {
+        "download": "{{file}} heruntergeladen",
+        "upload": "{{file}} hochgeladen",
+        "rename": "{{from}} in {{to}} umbenannt",
+        "copy": "{{from}} nach {{to}} kopiert",
+        "delete": "{{file}} gelöscht",
+        "create-directory": "Ordner {{directory}} erstellt",
+        "symlink": "{{link}} mit {{target}} verknüpft",
+        "chmod": "Modus von {{file}} auf {{mode}} geändert",
+        "chown": "Besitzer von {{file}} geändert",
+        "compress": "{{sources}} in {{to}} komprimiert",
+        "decompress": "{{from}} nach {{to}} entpackt",
+        "write": "{{file}} bearbeitet"
+      },
+      "files": {
+        "wipe": "Alle Dateien gelöscht"
+      },
+      "sftp": {
+        "write": "{{file}} über SFTP geschrieben",
+        "create-directory": "Ordner {{directory}} über SFTP erstellt",
+        "rename": "{{from}} über SFTP in {{to}} umbenannt",
+        "delete": "{{path}} über SFTP gelöscht",
+        "symlink": "{{link}} über SFTP mit {{target}} verknüpft"
+      },
+      "backup": {
+        "create": "Backup erstellt",
+        "delete": "Backup {{backup}} gelöscht",
+        "restore": "Backup {{backup}} wiederhergestellt",
+        "update": "Backup {{backup}} aktualisiert",
+        "download": "Backup {{backup}} heruntergeladen",
+        "download-realtime": "Archiv der Serverdateien heruntergeladen"
+      },
+      "schedule": {
+        "create": "Zeitplan erstellt",
+        "update": "Zeitplan {{schedule}} aktualisiert",
+        "run": "Zeitplan {{schedule}} ausgeführt",
+        "delete": "Zeitplan {{schedule}} gelöscht"
+      },
+      "settings": {
+        "update": "Servereinstellungen aktualisiert"
+      },
+      "startup": {
+        "variables": "Variablen {{variables}} geändert",
+        "update": "Startkonfiguration geändert"
+      },
+      "license": {
+        "accept": "Lizenz {{license}} akzeptiert"
+      },
+      "route": {
+        "create": "Route erstellt",
+        "delete": "Route {{route}} gelöscht"
+      },
+      "resource": {
+        "install": "Ressource installiert",
+        "update": "{{project}} aktualisiert",
+        "update-all": "Alle Ressourcen aktualisiert",
+        "uninstall": "{{project}} entfernt",
+        "state": "Aktivierung von {{file}} geändert"
+      },
+      "modpack": {
+        "install": "Modpack installiert",
+        "unlink": "Modpack-Verknüpfung entfernt"
+      },
+      "minecraft": {
+        "ban": "{{player}} gebannt",
+        "pardon": "{{player}} entbannt",
+        "op": "{{player}} zum Operator gemacht",
+        "deop": "{{player}} den Operator entzogen"
+      },
+      "template": {
+        "change": "Vorlage auf {{template}} geändert"
+      },
+      "project": {
+        "move": "Server in Projekt {{project}} verschoben"
+      },
+      "port": {
+        "create": "Port {{name}} hinzugefügt",
+        "update": "Port {{port}} aktualisiert",
+        "delete": "Port {{port}} entfernt"
+      }
+    },
+    "project": {
+      "create": "Projekt erstellt",
+      "settings": {
+        "update": "Projekteinstellungen aktualisiert"
+      },
+      "logo": {
+        "update": "Logo geändert",
+        "delete": "Logo entfernt"
+      },
+      "user": {
+        "set": "Zugriff von {{email}} geändert",
+        "remove": "Mitglied entfernt"
+      },
+      "domain": {
+        "create": "Domain hinzugefügt",
+        "verify": "Domain {{domain}} verifiziert",
+        "delete": "Domain {{domain}} entfernt"
+      },
+      "database-instance": {
+        "create": "Datenbankinstanz erstellt",
+        "delete": "Datenbankinstanz gelöscht",
+        "power": "Energiezustand einer Datenbankinstanz geändert"
+      },
+      "database": {
+        "create": "Datenbank erstellt",
+        "delete": "Datenbank gelöscht"
+      },
+      "database-user": {
+        "create": "Datenbankbenutzer erstellt",
+        "grants": "Rechte eines Datenbankbenutzers geändert",
+        "delete": "Datenbankbenutzer gelöscht",
+        "rotate": "Passwort eines Datenbankbenutzers erneuert"
+      },
+      "database-backup": {
+        "create": "Datenbank-Backup erstellt",
+        "update": "Datenbank-Backup aktualisiert",
+        "delete": "Datenbank-Backup gelöscht",
+        "restore": "Datenbank-Backup wiederhergestellt",
+        "schedule": "Datenbank-Backups geplant",
+        "unschedule": "Geplante Datenbank-Backups beendet"
+      },
+      "server": {
+        "create": "Server {{name}} erstellt",
+        "delete": "Server {{name}} gelöscht"
+      }
+    }
+  }
+}
