@@ -1,3 +1,4 @@
+mod canvas;
 mod fabric;
 mod forge;
 pub(crate) mod maven;
@@ -36,6 +37,7 @@ pub(crate) const SERVER_PORT: u16 = 25565;
 pub(crate) const SERVER_PORT_NAME: &str = "minecraft";
 pub(crate) const PAPER_URL: &str = "https://fill.papermc.io/";
 pub(crate) const PURPUR_URL: &str = "https://api.purpurmc.org/";
+pub(crate) const CANVAS_URL: &str = "https://canvasmc.io/";
 pub(crate) const FABRIC_URL: &str = "https://meta.fabricmc.net/v2";
 pub(crate) const QUILT_URL: &str = "https://meta.quiltmc.org/v3";
 pub(crate) const NEOFORGE_URL: &str = "https://maven.neoforged.net";
@@ -50,6 +52,8 @@ pub(crate) enum MinecraftServerModification {
     Quilt,
     NeoForge,
     Forge,
+    Folia,
+    Canvas,
 }
 
 impl Display for MinecraftServerModification {
@@ -62,6 +66,7 @@ pub(crate) enum MinecraftDownloadBackend {
     Vanilla,
     Paper(&'static str, &'static str),
     Purpur(&'static str, &'static str),
+    Canvas(&'static str, &'static str),
     Fabric(&'static str),
     NeoForge(&'static str),
     Forge(&'static str),
@@ -94,6 +99,24 @@ pub(crate) enum MinecraftServerExtra {
         java_pinned: Option<bool>,
         minecraft_version: String,
         purpur_build: u16,
+        data_pack: bool,
+    },
+    #[serde(rename = "folia")]
+    Folia {
+        java: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        java_pinned: Option<bool>,
+        minecraft_version: String,
+        folia_build: u16,
+        data_pack: bool,
+    },
+    #[serde(rename = "canvas")]
+    Canvas {
+        java: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        java_pinned: Option<bool>,
+        minecraft_version: String,
+        canvas_build: u16,
         data_pack: bool,
     },
     #[serde(rename = "fabric")]
@@ -140,7 +163,7 @@ impl MinecraftServerModification {
             Self::Vanilla | Self::Fabric | Self::Quilt | Self::NeoForge | Self::Forge => {
                 HashSet::new()
             }
-            Self::Paper | Self::Purpur => HashSet::from([
+            Self::Paper | Self::Purpur | Self::Folia | Self::Canvas => HashSet::from([
                 "cache/".to_owned(),
                 "libraries/".to_owned(),
                 "versions/".to_owned(),
@@ -153,6 +176,8 @@ impl MinecraftServerModification {
             Self::Vanilla => MinecraftDownloadBackend::Vanilla,
             Self::Paper => MinecraftDownloadBackend::Paper("paper", PAPER_URL),
             Self::Purpur => MinecraftDownloadBackend::Purpur("purpur", PURPUR_URL),
+            Self::Folia => MinecraftDownloadBackend::Paper("folia", PAPER_URL),
+            Self::Canvas => MinecraftDownloadBackend::Canvas("canvas", CANVAS_URL),
             Self::Fabric => MinecraftDownloadBackend::Fabric(FABRIC_URL),
             Self::Quilt => MinecraftDownloadBackend::Fabric(QUILT_URL),
             Self::NeoForge => MinecraftDownloadBackend::NeoForge(NEOFORGE_URL),
@@ -161,7 +186,10 @@ impl MinecraftServerModification {
     }
 
     const fn is_paper(self) -> bool {
-        matches!(self, Self::Paper | Self::Purpur)
+        matches!(
+            self,
+            Self::Paper | Self::Purpur | Self::Folia | Self::Canvas
+        )
     }
 
     const fn is_fabric(self) -> bool {
@@ -185,6 +213,8 @@ impl MinecraftServerExtra {
             Self::Vanilla { .. } => MinecraftServerModification::Vanilla,
             Self::Paper { .. } => MinecraftServerModification::Paper,
             Self::Purpur { .. } => MinecraftServerModification::Purpur,
+            Self::Folia { .. } => MinecraftServerModification::Folia,
+            Self::Canvas { .. } => MinecraftServerModification::Canvas,
             Self::Fabric { .. } => MinecraftServerModification::Fabric,
             Self::Quilt { .. } => MinecraftServerModification::Quilt,
             Self::NeoForge { .. } => MinecraftServerModification::NeoForge,
@@ -215,6 +245,8 @@ impl MinecraftServerExtra {
             MinecraftServerModification::Vanilla => include_str!("minecraft/vanilla.Dockerfile"),
             MinecraftServerModification::Paper => include_str!("minecraft/paper.Dockerfile"),
             MinecraftServerModification::Purpur => include_str!("minecraft/purpur.Dockerfile"),
+            MinecraftServerModification::Folia => include_str!("minecraft/folia.Dockerfile"),
+            MinecraftServerModification::Canvas => include_str!("minecraft/canvas.Dockerfile"),
             MinecraftServerModification::Fabric => include_str!("minecraft/fabric.Dockerfile"),
             MinecraftServerModification::Quilt => include_str!("minecraft/quilt.Dockerfile"),
             MinecraftServerModification::NeoForge => include_str!("minecraft/neoforge.Dockerfile"),
@@ -261,6 +293,8 @@ impl MinecraftServerExtra {
             Self::Vanilla { data_pack, .. }
             | Self::Paper { data_pack, .. }
             | Self::Purpur { data_pack, .. }
+            | Self::Folia { data_pack, .. }
+            | Self::Canvas { data_pack, .. }
             | Self::Fabric { data_pack, .. }
             | Self::Quilt { data_pack, .. }
             | Self::NeoForge { data_pack, .. }
@@ -290,21 +324,23 @@ impl MinecraftServerExtra {
             ),
         ]);
         result.extend(match self {
-            Self::Paper { .. } | Self::Purpur { .. } => HashMap::from([(
-                "spigot.yml".to_owned(),
-                ServerFileWrite::Yaml {
-                    set: vec![PatchSet {
-                        condition: Patch(vec![]),
-                        patch: PatchEntry::Merge {
-                            patch: json!({
-                                "settings": {
-                                    "restart-script": "/restart.sh"
-                                }
-                            }),
-                        },
-                    }],
-                },
-            )]),
+            Self::Paper { .. } | Self::Purpur { .. } | Self::Folia { .. } | Self::Canvas { .. } => {
+                HashMap::from([(
+                    "spigot.yml".to_owned(),
+                    ServerFileWrite::Yaml {
+                        set: vec![PatchSet {
+                            condition: Patch(vec![]),
+                            patch: PatchEntry::Merge {
+                                patch: json!({
+                                    "settings": {
+                                        "restart-script": "/restart.sh"
+                                    }
+                                }),
+                            },
+                        }],
+                    },
+                )])
+            }
             _ => HashMap::new(),
         });
         result
@@ -319,6 +355,12 @@ impl MinecraftServerExtra {
                 minecraft_version, ..
             }
             | Self::Purpur {
+                minecraft_version, ..
+            }
+            | Self::Folia {
+                minecraft_version, ..
+            }
+            | Self::Canvas {
                 minecraft_version, ..
             }
             | Self::Fabric {
@@ -341,6 +383,8 @@ impl MinecraftServerExtra {
             Self::Vanilla { java, .. }
             | Self::Paper { java, .. }
             | Self::Purpur { java, .. }
+            | Self::Folia { java, .. }
+            | Self::Canvas { java, .. }
             | Self::Fabric { java, .. }
             | Self::Quilt { java, .. }
             | Self::NeoForge { java, .. }
@@ -353,6 +397,8 @@ impl MinecraftServerExtra {
             Self::Vanilla { java_pinned, .. }
             | Self::Paper { java_pinned, .. }
             | Self::Purpur { java_pinned, .. }
+            | Self::Folia { java_pinned, .. }
+            | Self::Canvas { java_pinned, .. }
             | Self::Fabric { java_pinned, .. }
             | Self::Quilt { java_pinned, .. }
             | Self::NeoForge { java_pinned, .. }
@@ -365,6 +411,8 @@ impl MinecraftServerExtra {
             Self::Vanilla { .. } => None,
             Self::Paper { paper_build, .. } => Some(paper_build.to_string()),
             Self::Purpur { purpur_build, .. } => Some(purpur_build.to_string()),
+            Self::Folia { folia_build, .. } => Some(folia_build.to_string()),
+            Self::Canvas { canvas_build, .. } => Some(canvas_build.to_string()),
             Self::Fabric { loader_version, .. }
             | Self::Quilt { loader_version, .. }
             | Self::NeoForge { loader_version, .. }
@@ -405,6 +453,30 @@ impl MinecraftServerExtra {
                 "minecraft_purpur-{}-{}-jre{}-r{}",
                 minecraft_version,
                 purpur_build,
+                java,
+                Self::REL
+            ),
+            Self::Folia {
+                java,
+                minecraft_version,
+                folia_build,
+                ..
+            } => format!(
+                "minecraft_folia-{}-{}-jre{}-r{}",
+                minecraft_version,
+                folia_build,
+                java,
+                Self::REL
+            ),
+            Self::Canvas {
+                java,
+                minecraft_version,
+                canvas_build,
+                ..
+            } => format!(
+                "minecraft_canvas-{}-{}-jre{}-r{}",
+                minecraft_version,
+                canvas_build,
                 java,
                 Self::REL
             ),
@@ -460,10 +532,12 @@ impl MinecraftServerExtra {
     }
 }
 
-const MODS: [MinecraftServerModification; 7] = [
+const MODS: [MinecraftServerModification; 9] = [
     MinecraftServerModification::Vanilla,
     MinecraftServerModification::Paper,
     MinecraftServerModification::Purpur,
+    MinecraftServerModification::Folia,
+    MinecraftServerModification::Canvas,
     MinecraftServerModification::Fabric,
     MinecraftServerModification::Quilt,
     MinecraftServerModification::NeoForge,
@@ -759,6 +833,20 @@ impl Template for MinecraftTemplate {
                             purpur_build: mod_build,
                             data_pack: *data_pack,
                         }),
+                        MinecraftServerModification::Folia => Some(MinecraftServerExtra::Folia {
+                            java,
+                            java_pinned,
+                            minecraft_version: minecraft_version.clone(),
+                            folia_build: mod_build,
+                            data_pack: *data_pack,
+                        }),
+                        MinecraftServerModification::Canvas => Some(MinecraftServerExtra::Canvas {
+                            java,
+                            java_pinned,
+                            minecraft_version: minecraft_version.clone(),
+                            canvas_build: mod_build,
+                            data_pack: *data_pack,
+                        }),
                         MinecraftServerModification::NeoForge => {
                             Some(MinecraftServerExtra::NeoForge {
                                 java,
@@ -969,6 +1057,9 @@ pub(crate) async fn resolve_cache() -> Result<VersionCache, ()> {
             }
             MinecraftDownloadBackend::Purpur(project_name, url) => {
                 purpur::resolve(&client, modification, &mut cache, url, project_name).await?;
+            }
+            MinecraftDownloadBackend::Canvas(project_name, url) => {
+                canvas::resolve(&client, modification, &mut cache, url, project_name).await?;
             }
             MinecraftDownloadBackend::Fabric(url) => {
                 fabric::resolve(&client, modification, &mut cache, url).await?;
