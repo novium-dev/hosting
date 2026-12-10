@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::ServerPermissions;
 use crate::db::server::ServerId;
@@ -27,10 +28,11 @@ pub(crate) impl MinecraftService for Backend {
         user: String,
     ) -> Result<(), _> {
         auth.require::<_, _, BanUserError>(server_id, ServerPermissions::TERMINAL_WRITE)?;
+        let activity = Activity::server(server_id, "server:minecraft.ban").with("player", &user);
 
         self.execute_rcon::<BanUserError>(server_id, vec!["ban".to_owned(), user])
             .await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -47,10 +49,11 @@ pub(crate) impl MinecraftService for Backend {
         user: String,
     ) -> Result<(), _> {
         auth.require::<_, _, PardonUserError>(server_id, ServerPermissions::TERMINAL_WRITE)?;
+        let activity = Activity::server(server_id, "server:minecraft.pardon").with("player", &user);
 
         self.execute_rcon::<PardonUserError>(server_id, vec!["pardon".to_owned(), user])
             .await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -67,10 +70,11 @@ pub(crate) impl MinecraftService for Backend {
         user: String,
     ) -> Result<(), _> {
         auth.require::<_, _, OpUserError>(server_id, ServerPermissions::TERMINAL_WRITE)?;
+        let activity = Activity::server(server_id, "server:minecraft.op").with("player", &user);
 
         self.execute_rcon::<OpUserError>(server_id, vec!["op".to_owned(), user])
             .await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -87,10 +91,11 @@ pub(crate) impl MinecraftService for Backend {
         user: String,
     ) -> Result<(), _> {
         auth.require::<_, _, DeopUserError>(server_id, ServerPermissions::TERMINAL_WRITE)?;
+        let activity = Activity::server(server_id, "server:minecraft.deop").with("player", &user);
 
         self.execute_rcon::<DeopUserError>(server_id, vec!["deop".to_owned(), user])
             .await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 }

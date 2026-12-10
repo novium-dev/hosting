@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ProjectPermissions};
 use crate::cluster::JOB_LOCK_TTL;
@@ -426,6 +427,10 @@ pub(crate) impl DatabaseBackupService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-backup.create")
+            .with("instance", instance_id)
+            .with("database", database_id)
+            .with("name", &name);
 
         let instance = self
             .require_instance::<CreateDatabaseBackupError>(project_id, instance_id)
@@ -445,8 +450,7 @@ pub(crate) impl DatabaseBackupService for Backend {
                 return Err(CreateDatabaseBackupError::DatabaseBackupLimitExceeded);
             }
         }
-
-        instance
+        let result = instance
             .host
             .sdk
             .create_database_backup(instance.id, database_id, name)
@@ -462,7 +466,11 @@ pub(crate) impl DatabaseBackupService for Backend {
                 AgentCreateError::DatabaseNotFound => CreateDatabaseBackupError::DatabaseNotFound,
                 AgentCreateError::BackupBusy => CreateDatabaseBackupError::DatabaseBackupBusy,
                 other => agent_failure(&other),
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Downloads a backup as a zstd-compressed dump.
@@ -561,13 +569,18 @@ pub(crate) impl DatabaseBackupService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-backup.update")
+            .with("instance", instance_id)
+            .with("database", database_id)
+            .with("backup", backup_id)
+            .with("name", &name)
+            .with("protected", protected);
 
         let instance = self
             .require_instance::<UpdateDatabaseBackupError>(project_id, instance_id)
             .await?;
         require_backups::<UpdateDatabaseBackupError>(&instance)?;
-
-        instance
+        let result = instance
             .host
             .sdk
             .update_database_backup(instance.id, database_id, backup_id, name, protected)
@@ -582,7 +595,11 @@ pub(crate) impl DatabaseBackupService for Backend {
                 AgentUpdateError::DatabaseNotFound => UpdateDatabaseBackupError::DatabaseNotFound,
                 AgentUpdateError::BackupNotFound => UpdateDatabaseBackupError::BackupNotFound,
                 other => agent_failure(&other),
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Deletes a backup.
@@ -605,13 +622,16 @@ pub(crate) impl DatabaseBackupService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-backup.delete")
+            .with("instance", instance_id)
+            .with("database", database_id)
+            .with("backup", backup_id);
 
         let instance = self
             .require_instance::<DeleteDatabaseBackupError>(project_id, instance_id)
             .await?;
         require_backups::<DeleteDatabaseBackupError>(&instance)?;
-
-        instance
+        let result = instance
             .host
             .sdk
             .delete_database_backup(instance.id, database_id, backup_id)
@@ -626,7 +646,11 @@ pub(crate) impl DatabaseBackupService for Backend {
                 AgentDeleteError::DatabaseNotFound => DeleteDatabaseBackupError::DatabaseNotFound,
                 AgentDeleteError::BackupNotFound => DeleteDatabaseBackupError::BackupNotFound,
                 other => agent_failure(&other),
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Wipes the database and restores the backup into it. The restore runs in
@@ -651,13 +675,16 @@ pub(crate) impl DatabaseBackupService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-backup.restore")
+            .with("instance", instance_id)
+            .with("database", database_id)
+            .with("backup", backup_id);
 
         let instance = self
             .require_instance::<RestoreDatabaseBackupError>(project_id, instance_id)
             .await?;
         require_backups::<RestoreDatabaseBackupError>(&instance)?;
-
-        instance
+        let result = instance
             .host
             .sdk
             .restore_database_backup(instance.id, database_id, backup_id)
@@ -674,7 +701,11 @@ pub(crate) impl DatabaseBackupService for Backend {
                 AgentRestoreError::BackupNotFound => RestoreDatabaseBackupError::BackupNotFound,
                 AgentRestoreError::BackupBusy => RestoreDatabaseBackupError::DatabaseBackupBusy,
                 other => agent_failure(&other),
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Creates or replaces the database's automatic backup job.
@@ -703,6 +734,9 @@ pub(crate) impl DatabaseBackupService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-backup.schedule")
+            .with("instance", instance_id)
+            .with("database", database_id);
 
         let cron = normalize_cron(&payload.cron);
         if cron.len() > MAX_CRON_LENGTH || parse_cron(&cron).is_none() {
@@ -761,10 +795,14 @@ pub(crate) impl DatabaseBackupService for Backend {
         )
         .execute(&*self.database)
         .await?;
-
-        self.backup_job(instance.id, database_id)
+        let result = self
+            .backup_job(instance.id, database_id)
             .await?
-            .ok_or_else(|| agent_failure(&"the backup job vanished after saving it"))
+            .ok_or_else(|| agent_failure(&"the backup job vanished after saving it"));
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Removes the database's automatic backup job. Existing backups are kept.
@@ -785,12 +823,16 @@ pub(crate) impl DatabaseBackupService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-backup.unschedule")
+            .with("instance", instance_id)
+            .with("database", database_id);
 
         let instance = self
             .require_instance::<DeleteDatabaseBackupJobError>(project_id, instance_id)
             .await?;
 
         self.delete_backup_job(instance.id, database_id).await?;
+        auth.log(self, activity).await;
         Ok(())
     }
 }

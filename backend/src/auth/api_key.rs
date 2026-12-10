@@ -34,7 +34,7 @@ pub static API_KEY_REGEX: lazy_regex::Lazy<Regex> =
     lazy_regex!("Bearer\\s{1,}nvm_[A-Za-z0-9_-]{48}");
 
 #[derive(Debug)]
-pub struct ApiKeyAuthentication(pub UserAccess);
+pub struct ApiKeyAuthentication(pub UserAccess, pub i32);
 
 impl Deref for ApiKeyAuthentication {
     type Target = UserAccess;
@@ -112,6 +112,7 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
             UserAccess::load(&mut conn, key.user, role.role)
                 .await?
                 .masked(key.permissions, key.project),
+            key.id,
         )))
     }
 }

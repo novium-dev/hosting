@@ -1,4 +1,5 @@
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ProjectPermissions};
 use crate::db::project::ProjectId;
@@ -152,6 +153,7 @@ pub(crate) impl ProjectDomainService for Backend {
             project_id,
             ProjectPermissions::DOMAINS_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:domain.create");
 
         let domain = payload.domain.trim().trim_end_matches('.').to_lowercase();
         if !is_valid_domain(&domain) {
@@ -200,11 +202,15 @@ pub(crate) impl ProjectDomainService for Backend {
         .fetch_optional(&*self.database)
         .await?
         .ok_or(CreateProjectDomainError::RouteDomainExists)?;
-
-        self.project_route_domain(&*self.database, project_id, id)
+        let result = self
+            .project_route_domain(&*self.database, project_id, id)
             .await?
             .map(|domain| self.project_domain_info(domain))
-            .ok_or(CreateProjectDomainError::DbFailure)
+            .ok_or(CreateProjectDomainError::DbFailure);
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Checks the domain's verification record right away instead of waiting for the
@@ -229,6 +235,8 @@ pub(crate) impl ProjectDomainService for Backend {
             project_id,
             ProjectPermissions::DOMAINS_MANAGE,
         )?;
+        let activity =
+            Activity::project(project_id, "project:domain.verify").with("domain", domain_id);
 
         if self
             .project_route_domain(&*self.database, project_id, domain_id)
@@ -246,11 +254,15 @@ pub(crate) impl ProjectDomainService for Backend {
                 VerifyError::Unavailable => VerifyProjectDomainError::RouteBackendUnavailable,
                 VerifyError::Database => VerifyProjectDomainError::DbFailure,
             })?;
-
-        self.project_route_domain(&*self.database, project_id, domain_id)
+        let result = self
+            .project_route_domain(&*self.database, project_id, domain_id)
             .await?
             .map(|domain| self.project_domain_info(domain))
-            .ok_or(VerifyProjectDomainError::RouteDomainNotFound)
+            .ok_or(VerifyProjectDomainError::RouteDomainNotFound);
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Removes one of the project's domains.
@@ -274,6 +286,8 @@ pub(crate) impl ProjectDomainService for Backend {
             project_id,
             ProjectPermissions::DOMAINS_MANAGE,
         )?;
+        let activity =
+            Activity::project(project_id, "project:domain.delete").with("domain", domain_id);
 
         if self
             .project_route_domain(&*self.database, project_id, domain_id)
@@ -303,7 +317,7 @@ pub(crate) impl ProjectDomainService for Backend {
         .await?;
 
         self.sync_edge().await;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 }
