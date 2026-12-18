@@ -114,13 +114,16 @@ impl DatabaseAgentSDKBuilder<()> {
             Either::Right(store) => store,
         };
 
-        let mut tls = ClientConfig::builder()
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let mut tls = ClientConfig::builder_with_provider(Arc::clone(&provider))
+            .with_safe_default_protocol_versions()
+            .expect("the aws-lc-rs provider supports the default protocol versions")
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(
                 DaemonKeyVerifier::new(
                     crate::AGENT_KEY_PREFIX,
                     identifier,
-                    WebPkiServerVerifier::builder(cert_store)
+                    WebPkiServerVerifier::builder_with_provider(cert_store, provider)
                         .build()
                         .expect("Unable to build webpki server verifier"),
                 )

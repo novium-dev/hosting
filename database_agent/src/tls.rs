@@ -50,17 +50,21 @@ impl Tls {
         let modified = modified_times(&config).await?;
         let resolver = Arc::new(Resolver(RwLock::new(Arc::new(load_key(&config).await?))));
 
-        let acceptor = |alpn: &[&[u8]]| {
-            let mut server = ServerConfig::builder()
+        let provider =
+            Arc::clone(CryptoProvider::get_default().context("no crypto provider is installed")?);
+
+        let acceptor = |alpn: &[&[u8]]| -> anyhow::Result<TlsAcceptor> {
+            let mut server = ServerConfig::builder_with_provider(Arc::clone(&provider))
+                .with_safe_default_protocol_versions()?
                 .with_no_client_auth()
                 .with_cert_resolver(Arc::clone(&resolver) as Arc<dyn ResolvesServerCert>);
             server.alpn_protocols = alpn.iter().map(|protocol| protocol.to_vec()).collect();
-            TlsAcceptor::from(Arc::new(server))
+            Ok(TlsAcceptor::from(Arc::new(server)))
         };
 
         Ok(Arc::new(Self {
-            plain: acceptor(&[]),
-            postgres: acceptor(&[POSTGRES_ALPN]),
+            plain: acceptor(&[])?,
+            postgres: acceptor(&[POSTGRES_ALPN])?,
             resolver,
             modified: Mutex::new(modified),
             config,
