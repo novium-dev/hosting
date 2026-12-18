@@ -7,6 +7,7 @@ use crate::db::server::schedule::{
 };
 use crate::db::server::{Server, ServerId};
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
+use crate::service::error_node_failure::FromNodeFailure;
 use crate::service::error_server_not_found::FromServerNotFound;
 use crate::service::schedule::schedule_service_error::{
     CreateScheduleError, DeleteScheduleError, ListSchedulesError, RunScheduleError,
@@ -24,7 +25,7 @@ use daemon_common::service::schedule::schedule_service_error::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::types::JsonValue;
-use sqlx::{Connection as _, query, query_scalar};
+use sqlx::{Connection as _, PgConnection, query, query_scalar};
 use tracing::error;
 use zelus::service;
 
@@ -61,19 +62,34 @@ struct ValidSchedule {
 }
 
 impl ValidSchedule {
-    fn node_payload(&self, payload: &SchedulePayloadRequest) -> Option<SchedulePayload> {
-        Some(SchedulePayload {
-            policy: payload.policy.into(),
-            schedule: parse_cron(&self.cron)?,
-            timezone: Tz::from_str(&self.timezone).ok()?,
-            steps: self
-                .tasks
-                .iter()
-                .cloned()
-                .map(ScheduleTask::compile)
-                .collect(),
-        })
+    fn node_payload(
+        &self,
+        payload: &SchedulePayloadRequest,
+        backup_limit: Option<u32>,
+    ) -> Option<SchedulePayload> {
+        node_schedule_payload(
+            payload.policy,
+            &self.cron,
+            &self.timezone,
+            self.tasks.iter().cloned(),
+            backup_limit,
+        )
     }
+}
+
+fn node_schedule_payload(
+    policy: SchedulePolicy,
+    cron: &str,
+    timezone: &str,
+    tasks: impl Iterator<Item = ScheduleTask>,
+    backup_limit: Option<u32>,
+) -> Option<SchedulePayload> {
+    Some(SchedulePayload {
+        policy: policy.into(),
+        schedule: parse_cron(cron)?,
+        timezone: Tz::from_str(timezone).ok()?,
+        steps: tasks.map(|task| task.compile(backup_limit)).collect(),
+    })
 }
 
 trait FromScheduleValidation: Sized {
@@ -213,6 +229,68 @@ impl Backend {
     }
 }
 
+impl Backend {
+    pub(crate) async fn push_schedule_backup_limit<E: From<sqlx::Error> + FromNodeFailure>(
+        &self,
+        conn: &mut PgConnection,
+        server: &Server,
+        backup_limit: Option<u32>,
+    ) -> Result<(), E> {
+        let schedules = query!(
+            r#"SELECT id, node_schedule_id AS "node_schedule_id!", policy AS "policy: SchedulePolicy",
+                      cron, timezone, tasks AS "tasks: JsonValue"
+               FROM server_schedules
+               WHERE server = $1 AND enabled AND node_schedule_id IS NOT NULL"#,
+            &server.id
+        )
+        .fetch_all(conn)
+        .await?;
+
+        for schedule in schedules {
+            let tasks: Vec<ScheduleTask> =
+                serde_json::from_value(schedule.tasks).unwrap_or_default();
+            if !tasks.iter().any(ScheduleTask::creates_backups) {
+                continue;
+            }
+
+            let Some(payload) = node_schedule_payload(
+                schedule.policy,
+                &schedule.cron,
+                &schedule.timezone,
+                tasks.into_iter(),
+                backup_limit,
+            ) else {
+                error!(
+                    "Schedule {} of server {} no longer compiles",
+                    schedule.id, server.id
+                );
+                continue;
+            };
+
+            match server
+                .node
+                .update_schedule(
+                    server.node_server_id,
+                    schedule.node_schedule_id.cast_unsigned(),
+                    payload,
+                )
+                .await
+            {
+                Ok(()) | Err(NodeUpdateScheduleError::ScheduleNotFound) => {}
+                Err(err) => {
+                    error!(
+                        "The node refused schedule {} of server {}: {err:?}",
+                        schedule.id, server.id
+                    );
+                    return Err(<E as FromNodeFailure>::from());
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
 #[service(path = "/schedule", tag = "schedule", no_sdk)]
 pub(crate) impl ScheduleService for Backend {
     /// Lists the server's schedules, with the next time each enabled one fires.
@@ -311,7 +389,7 @@ pub(crate) impl ScheduleService for Backend {
             .await?;
 
         let node_payload = valid
-            .node_payload(&payload)
+            .node_payload(&payload, server.backup_limit)
             .ok_or(CreateScheduleError::ScheduleCronInvalid)?;
 
         let backend = self.clone();
@@ -423,7 +501,7 @@ pub(crate) impl ScheduleService for Backend {
             .await?;
 
         let node_payload = valid
-            .node_payload(&payload)
+            .node_payload(&payload, server.backup_limit)
             .ok_or(UpdateScheduleError::ScheduleCronInvalid)?;
 
         let backend = self.clone();

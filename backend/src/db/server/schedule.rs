@@ -74,7 +74,7 @@ pub enum ScheduleTask {
 }
 
 impl ScheduleTask {
-    pub fn compile(self) -> ScheduleStep {
+    pub fn compile(self, backup_limit: Option<u32>) -> ScheduleStep {
         match self {
             Self::Start => ScheduleStep::Start,
             Self::Stop => ScheduleStep::Stop,
@@ -92,7 +92,11 @@ impl ScheduleTask {
                         .map(str::to_owned),
                 ),
             },
-            Self::Backup { storage, retention } => ScheduleStep::Backup { storage, retention },
+            Self::Backup { storage, retention } => ScheduleStep::Backup {
+                storage,
+                retention,
+                limit: backup_limit,
+            },
             Self::Prune { storage, retention } => ScheduleStep::Prune { storage, retention },
         }
     }

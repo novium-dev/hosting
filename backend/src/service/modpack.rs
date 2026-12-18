@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ServerPermissions;
+use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
 use crate::cluster::{JOB_LOCK_TTL, JOB_RETENTION};
 use crate::db::server::resources::{
     ModpackFileRecord, ModpackRecord, delete_installed_files, delete_modpack, get_modpack,
@@ -18,6 +18,7 @@ use crate::resources::{
     ProjectDetails, ResourceError, ResourceKind, ResourceLoader, ResourceProvider, ResourceType,
     ResourceVersion, ResourceVersionType, safe_page_url, sanitize_file_name,
 };
+use crate::service::backup::backup_limit_reached;
 use crate::service::modpack::modpack_service_error::{
     InstallModpackError, ModpackStatusError, ModpackVersionsError, UnlinkModpackError,
 };
@@ -27,7 +28,9 @@ use crate::templates::games::minecraft::{
     MinecraftServerExtra, MinecraftServerModification, MinecraftTemplate,
 };
 use crate::utils::FileResponseExtension as _;
-use daemon_common::service::backup::backup_service_error::ServerCreateBackupOrderError;
+use daemon_common::service::backup::backup_service_error::{
+    ServerCreateBackupOrderError, ServerListBackupsError,
+};
 use daemon_common::service::files::files_service_error::{
     ServerCreateDirectoryError, ServerDeleteFileError, ServerDownloadFileError,
     ServerListFilesError, ServerUnpackArchiveError, ServerWriteFileByUrlError,
@@ -1091,12 +1094,13 @@ impl Backend {
         &self,
         server: Server,
         payload: InstallModpackPayload,
+        backup_limit: Option<u32>,
         pack_file: String,
         pack_url: url::Url,
     ) {
         let server_id = server.id;
         let outcome = self
-            .install_pack(&server, &payload, &pack_file, pack_url)
+            .install_pack(&server, &payload, backup_limit, &pack_file, pack_url)
             .await;
 
         if !self.remove_path(&server, STAGING_DIR, true).await {
@@ -1137,6 +1141,7 @@ impl Backend {
         &self,
         server: &Server,
         payload: &InstallModpackPayload,
+        backup_limit: Option<u32>,
         pack_file: &str,
         pack_url: url::Url,
     ) -> Result<(), InstallFailure> {
@@ -1185,6 +1190,17 @@ impl Backend {
 
         if payload.backup {
             self.set_step(server_id, ModpackStep::BackingUp).await;
+            if backup_limit_reached(server, backup_limit)
+                .await
+                .map_err(|err| {
+                    error!("Failed to list backups of server {server_id}: {err:?}");
+                    InstallFailure::from("The backups of the server could not be listed")
+                })?
+            {
+                return Err(InstallFailure::from(
+                    "The server has reached its backup limit, so nothing on it was changed",
+                ));
+            }
             server
                 .node
                 .server_create_backup_order(server.node_server_id, None)
@@ -1340,7 +1356,7 @@ pub(crate) impl ModpackService for Backend {
     /// Requires [`ServerPermissions::FILES_WRITE`], and
     /// [`ServerPermissions::BUILD_EDIT`] when `sync_platform` is set.
     #[route("/install", method = POST)]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::not_found, resource::{invalid_payload, provider_unavailable, provider_disabled, provider_error, download_unavailable, missing, wrong_template}, modpack::{not_confirmed, already_running, server_running})]
+    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::not_found, resource::{invalid_payload, provider_unavailable, provider_disabled, provider_error, download_unavailable, missing, wrong_template}, modpack::{not_confirmed, already_running, server_running}, node::failure, backup::{storage_unavailable, limit_exceeded})]
     async fn install_modpack(
         &self,
         #[special] auth: Authentication,
@@ -1379,6 +1395,31 @@ pub(crate) impl ModpackService for Backend {
             return Err(InstallModpackError::ModpackAlreadyRunning);
         }
 
+        let backup_limit = if auth.has((), ManagementPermissions::LIMITS_BYPASS) {
+            None
+        } else {
+            server.backup_limit
+        };
+        if payload.backup
+            && backup_limit_reached(&server, backup_limit)
+                .await
+                .map_err(|err| match err {
+                    ServerListBackupsError::StorageMutexLocked => {
+                        InstallModpackError::BackupStorageUnavailable
+                    }
+                    err @ (ServerListBackupsError::Communication(_)
+                    | ServerListBackupsError::AuthInvalid
+                    | ServerListBackupsError::StorageNotFound
+                    | ServerListBackupsError::SqlFailure
+                    | ServerListBackupsError::StorageFailure) => {
+                        error!("Failed to list backups of server {server_id}: {err:?}");
+                        InstallModpackError::NodeFailure
+                    }
+                })?
+        {
+            return Err(InstallModpackError::BackupLimitExceeded);
+        }
+
         let resolved = self
             .resource_client()
             .resolve(payload.provider, &payload.project, &payload.version)
@@ -1399,7 +1440,7 @@ pub(crate) impl ModpackService for Backend {
         self.jobs.lock().await.spawn(async move {
             let heartbeat = backend.hold_lock(lock.clone());
             backend
-                .run_modpack_install(server, payload, pack_file, url)
+                .run_modpack_install(server, payload, backup_limit, pack_file, url)
                 .await;
             drop(heartbeat);
             backend.modpack_jobs.write().await.remove(&server_id);

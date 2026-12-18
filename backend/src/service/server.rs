@@ -678,6 +678,7 @@ pub(crate) impl ServerService for Backend {
             .and_then(|resource| resource.disk)
             .map(u64::cast_signed);
 
+        let backend = self.clone();
         let mut conn = self.database.acquire().await?;
         detached(async move {
             conn.transaction(|tx| {
@@ -720,6 +721,16 @@ pub(crate) impl ServerService for Backend {
 
                     if let Some(rel) = rebuilt_rel {
                         store_template_rel(&mut **tx, server_id, rel).await?;
+                    }
+
+                    if backup_limit_changed {
+                        backend
+                            .push_schedule_backup_limit::<UpdateServerError>(
+                                tx,
+                                &server,
+                                backup_limit.map(i32::cast_unsigned),
+                            )
+                            .await?;
                     }
 
                     if updates_daemon {

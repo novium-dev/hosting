@@ -2,7 +2,7 @@ use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
-use crate::db::server::ServerId;
+use crate::db::server::{Server, ServerId};
 use crate::service::backup::backup_service_error::{
     CreateBackupError, CreateBackupWithStorageError, DeleteBackupError, DownloadBackupError,
     ListBackupsError, RealtimeDownloadBackupError, RestoreBackupError, UpdateBackupError,
@@ -22,6 +22,21 @@ define_query_variable!(protected "Whether the backup is exempt from retention po
 fn backup_name(name: Option<String>) -> Option<String> {
     name.map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
+}
+
+pub(crate) async fn backup_limit_reached(
+    server: &Server,
+    limit: Option<u32>,
+) -> Result<bool, ServerListBackupsError> {
+    let Some(limit) = limit else {
+        return Ok(false);
+    };
+    let used = server
+        .node
+        .server_list_backups(server.node_server_id)
+        .await?
+        .len();
+    Ok(used as u64 >= u64::from(limit))
 }
 
 #[service(path = "/backup/{server_id}", tag = "backup", no_sdk)]
