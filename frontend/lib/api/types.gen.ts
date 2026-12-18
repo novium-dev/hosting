@@ -4,6 +4,16 @@ export type ClientOptions = {
     baseUrl: 'http://localhost:8080' | (string & {});
 };
 
+export type ActivityActor = {
+    avatar_url: string;
+    id: number;
+    username: string;
+};
+
+export type ActivityUpdate = {
+    hidden: boolean;
+};
+
 export type AddNodePortPayload = {
     end: number;
     protocol: NetworkProtocol;
@@ -269,6 +279,10 @@ export type HashMap = {
 export type HostAndPort = {
     host: string;
     port: number;
+};
+
+export type IncognitoUpdate = {
+    enabled: boolean;
 };
 
 export type IndexSetString = Array<string>;
@@ -1187,6 +1201,26 @@ export type VariableType = IndexSetString | {
     secret: boolean;
 };
 
+export type Vec = Array<{
+    /**
+     * The backend's id of the user
+     */
+    actor: number;
+    event: string;
+    ip?: string | null;
+    properties: {
+        [key: string]: string;
+    };
+    /**
+     * The daemon's id of the server
+     */
+    server_id: number;
+    /**
+     * Unix timestamp in milliseconds
+     */
+    timestamp: number;
+}>;
+
 export type VolumeMapping = {
     [key: string]: string;
 };
@@ -1194,6 +1228,401 @@ export type VolumeMapping = {
 export type Bool = boolean;
 
 export type U16 = number;
+
+export type ListServerActivityData = {
+    body?: never;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The server ID
+         */
+        server_id: NanoId;
+    };
+    query?: {
+        /**
+         * Only include entries whose event starts with this prefix
+         */
+        event?: string | null;
+        /**
+         * Only include entries of this user
+         */
+        actor?: number | null;
+        /**
+         * The page that should be returned. If missing disables paging.
+         */
+        page?: number;
+        /**
+         * Limits the items pro page.
+         */
+        limit?: number;
+    };
+    url: '/activity/server/{server_id}';
+};
+
+export type ListServerActivityErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Server not found
+     */
+    '404‌': {
+        error?: {
+            id?: 'server/not_found';
+            msg?: 'Server not found';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‍': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type ListServerActivityError = ListServerActivityErrors[keyof ListServerActivityErrors];
+
+export type ListServerActivityResponses = {
+    /**
+     * Success
+     */
+    200: Array<{
+        actor?: ActivityActor | null;
+        api_key: boolean;
+        created_at: string;
+        event: string;
+        hidden: boolean;
+        id: number;
+        ip?: string | null;
+        project?: string | null;
+        properties: {
+            [key: string]: unknown;
+        };
+        server?: string | null;
+        server_name?: string | null;
+    }>;
+};
+
+export type ListServerActivityResponse = ListServerActivityResponses[keyof ListServerActivityResponses];
+
+export type ListProjectActivityData = {
+    body?: never;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The project ID
+         */
+        project_id: NanoId;
+    };
+    query?: {
+        /**
+         * Only include entries whose event starts with this prefix
+         */
+        event?: string | null;
+        /**
+         * Only include entries of this user
+         */
+        actor?: number | null;
+        /**
+         * The page that should be returned. If missing disables paging.
+         */
+        page?: number;
+        /**
+         * Limits the items pro page.
+         */
+        limit?: number;
+    };
+    url: '/activity/project/{project_id}';
+};
+
+export type ListProjectActivityErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Project not found
+     */
+    '404‌': {
+        error?: {
+            id?: 'project/not_found';
+            msg?: 'Project not found';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‍': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type ListProjectActivityError = ListProjectActivityErrors[keyof ListProjectActivityErrors];
+
+export type ListProjectActivityResponses = {
+    /**
+     * Success
+     */
+    200: Array<{
+        actor?: ActivityActor | null;
+        api_key: boolean;
+        created_at: string;
+        event: string;
+        hidden: boolean;
+        id: number;
+        ip?: string | null;
+        project?: string | null;
+        properties: {
+            [key: string]: unknown;
+        };
+        server?: string | null;
+        server_name?: string | null;
+    }>;
+};
+
+export type ListProjectActivityResponse = ListProjectActivityResponses[keyof ListProjectActivityResponses];
+
+export type ListActivityData = {
+    body?: never;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Only include entries whose event starts with this prefix
+         */
+        event?: string | null;
+        /**
+         * Only include entries of this user
+         */
+        actor?: number | null;
+        /**
+         * Only include entries of this server
+         */
+        server?: NanoId | null;
+        /**
+         * Only include entries of this project that do not belong to one of its servers
+         */
+        project?: NanoId | null;
+        /**
+         * The page that should be returned. If missing disables paging.
+         */
+        page?: number;
+        /**
+         * Limits the items pro page.
+         */
+        limit?: number;
+    };
+    url: '/admin/activity';
+};
+
+export type ListActivityErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‌': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type ListActivityError = ListActivityErrors[keyof ListActivityErrors];
+
+export type ListActivityResponses = {
+    /**
+     * Success
+     */
+    200: Array<{
+        actor?: ActivityActor | null;
+        api_key: boolean;
+        created_at: string;
+        event: string;
+        hidden: boolean;
+        id: number;
+        ip?: string | null;
+        project?: string | null;
+        properties: {
+            [key: string]: unknown;
+        };
+        server?: string | null;
+        server_name?: string | null;
+    }>;
+};
+
+export type ListActivityResponse = ListActivityResponses[keyof ListActivityResponses];
+
+export type UpdateActivityData = {
+    body: ActivityUpdate;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The activity log entry ID
+         */
+        activity_id: number;
+    };
+    query?: never;
+    url: '/admin/activity/{activity_id}';
+};
+
+export type UpdateActivityErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * The specified activity log entry was not found
+     */
+    '404‌': {
+        error?: {
+            id?: 'activity/not_found';
+            msg?: 'The specified activity log entry was not found';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‍': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type UpdateActivityError = UpdateActivityErrors[keyof UpdateActivityErrors];
+
+export type UpdateActivityResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type UpdateActivityResponse = UpdateActivityResponses[keyof UpdateActivityResponses];
 
 export type ListServersData = {
     body?: never;
@@ -3034,6 +3463,9 @@ export type ListFilesResponses = {
         mode: number;
         name: string;
         path?: string | null;
+        /**
+         * @deprecated
+         */
         relative_path: string;
         size: number;
         uid: number;
@@ -3161,6 +3593,9 @@ export type StatFileResponses = {
         mode: number;
         name: string;
         path?: string | null;
+        /**
+         * @deprecated
+         */
         relative_path: string;
         size: number;
         uid: number;
@@ -8932,6 +9367,7 @@ export type MeResponses = {
         email: string;
         first_name?: string | null;
         id: number;
+        incognito: boolean;
         last_name?: string | null;
         permissions: number;
         role: Role;
@@ -9292,6 +9728,63 @@ export type RerollDaemonPasswordResponses = {
 };
 
 export type RerollDaemonPasswordResponse = RerollDaemonPasswordResponses[keyof RerollDaemonPasswordResponses];
+
+export type SetIncognitoData = {
+    body: IncognitoUpdate;
+    path?: never;
+    query?: never;
+    url: '/profile/incognito';
+};
+
+export type SetIncognitoErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‌': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type SetIncognitoError = SetIncognitoErrors[keyof SetIncognitoErrors];
+
+export type SetIncognitoResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type SetIncognitoResponse = SetIncognitoResponses[keyof SetIncognitoResponses];
 
 export type ListProjectsData = {
     body?: never;
@@ -10958,6 +11451,10 @@ export type AuthPasswordResponses = {
      * Success
      */
     200: Array<{
+        /**
+         * The backend's id of the user. Actions are only reported to the backend when set
+         */
+        actor?: number | null;
         id: number;
         name: string;
         permissions: number;
@@ -11028,6 +11525,10 @@ export type AuthPublickeyResponses = {
      * Success
      */
     200: Array<{
+        /**
+         * The backend's id of the user. Actions are only reported to the backend when set
+         */
+        actor?: number | null;
         id: number;
         name: string;
         permissions: number;
@@ -11035,6 +11536,68 @@ export type AuthPublickeyResponses = {
 };
 
 export type AuthPublickeyResponse = AuthPublickeyResponses[keyof AuthPublickeyResponses];
+
+export type DaemonActivityData = {
+    body: Vec;
+    headers: {
+        /**
+         * The node's certificate, DER encoded as base64
+         */
+        'x-novium-node-certificate': string;
+        /**
+         * The signature over the timestamp and the Authorization header, as base64
+         */
+        'x-novium-node-signature': string;
+        /**
+         * The TLS signature scheme the signature was made with
+         */
+        'x-novium-node-signature-scheme': string;
+        /**
+         * The unix timestamp in milliseconds the request was signed at
+         */
+        'x-novium-node-timestamp': string;
+    };
+    path?: never;
+    query: {
+        /**
+         * The node ID
+         */
+        node: string;
+    };
+    url: '/internal/daemon/activity';
+};
+
+export type DaemonActivityErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500᠎': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type DaemonActivityError = DaemonActivityErrors[keyof DaemonActivityErrors];
+
+export type DaemonActivityResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type DaemonActivityResponse = DaemonActivityResponses[keyof DaemonActivityResponses];
 
 export type BanUserData = {
     body?: never;

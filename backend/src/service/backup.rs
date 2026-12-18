@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
 use crate::db::server::{Server, ServerId};
@@ -98,6 +99,7 @@ pub(crate) impl BackupService for Backend {
         name: Option<String>,
     ) -> Result<i64, _> {
         auth.require::<_, _, CreateBackupError>(server_id, ServerPermissions::BACKUP_CREATE)?;
+        let activity = Activity::server(server_id, "server:backup.create").with("name", &name);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -133,8 +135,7 @@ pub(crate) impl BackupService for Backend {
                 return Err(CreateBackupError::BackupLimitExceeded);
             }
         }
-
-        server
+        let result = server
             .node
             .server_create_backup_order(server.node_server_id, backup_name(name))
             .await
@@ -156,7 +157,11 @@ pub(crate) impl BackupService for Backend {
                 ServerCreateBackupOrderError::BackupStorageNoSuitableFound => {
                     CreateBackupError::BackupNoSuitableStorageFound
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Creates a backup on the given storage.
@@ -176,6 +181,9 @@ pub(crate) impl BackupService for Backend {
             server_id,
             ServerPermissions::BACKUP_CREATE,
         )?;
+        let activity = Activity::server(server_id, "server:backup.create")
+            .with("name", &name)
+            .with("storage", &backup_storage);
         auth.require::<_, _, CreateBackupWithStorageError>(
             (),
             ManagementPermissions::BACKUP_STORAGE_SELECT,
@@ -215,8 +223,7 @@ pub(crate) impl BackupService for Backend {
                 return Err(CreateBackupWithStorageError::BackupLimitExceeded);
             }
         }
-
-        server
+        let result = server
             .node
             .server_create_backup(server.node_server_id, backup_storage, backup_name(name))
             .await
@@ -241,7 +248,11 @@ pub(crate) impl BackupService for Backend {
                 ServerCreateBackupError::BackupStorageLocationNotFound => {
                     CreateBackupWithStorageError::BackupStorageNotFound
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Deletes a backup.
@@ -258,13 +269,15 @@ pub(crate) impl BackupService for Backend {
         backup_id: i64,
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteBackupError>(server_id, ServerPermissions::BACKUP_DELETE)?;
+        let activity = Activity::server(server_id, "server:backup.delete")
+            .with("storage", &backup_storage)
+            .with("backup", backup_id);
 
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(DeleteBackupError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .server_delete_backup(server.node_server_id, backup_storage, backup_id)
             .await
@@ -287,7 +300,11 @@ pub(crate) impl BackupService for Backend {
                 ServerDeleteBackupError::BackupStorageLocationNotFound => {
                     DeleteBackupError::BackupStorageNotFound
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Restores the server from a backup.
@@ -304,13 +321,15 @@ pub(crate) impl BackupService for Backend {
         backup_id: i64,
     ) -> Result<(), _> {
         auth.require::<_, _, RestoreBackupError>(server_id, ServerPermissions::BACKUP_RESTORE)?;
+        let activity = Activity::server(server_id, "server:backup.restore")
+            .with("storage", &backup_storage)
+            .with("backup", backup_id);
 
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(RestoreBackupError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .server_restore_backup(server.node_server_id, backup_storage, backup_id)
             .await
@@ -336,7 +355,11 @@ pub(crate) impl BackupService for Backend {
                 ServerRestoreBackupError::StorageQuotaReached => {
                     RestoreBackupError::BackupQuotaExceeded
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Gets a signed URL to download a backup.
@@ -358,6 +381,7 @@ pub(crate) impl BackupService for Backend {
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(DownloadBackupError::ServerNotFound)?;
+        let actor = auth.activity_actor(&*self.database).await?;
 
         Ok(server
             .node
@@ -365,6 +389,7 @@ pub(crate) impl BackupService for Backend {
                 server.node_server_id,
                 backup_storage,
                 backup_id,
+                actor,
             )
             .to_string())
     }
@@ -395,10 +420,11 @@ pub(crate) impl BackupService for Backend {
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(RealtimeDownloadBackupError::ServerNotFound)?;
+        let actor = auth.activity_actor(&*self.database).await?;
 
         Ok(server
             .node
-            .server_download_realtime_user_url_signed(server.node_server_id, compression)
+            .server_download_realtime_user_url_signed(server.node_server_id, compression, actor)
             .to_string())
     }
 
@@ -419,13 +445,17 @@ pub(crate) impl BackupService for Backend {
         protected: Option<bool>,
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateBackupError>(server_id, ServerPermissions::BACKUP_RESTORE)?;
+        let activity = Activity::server(server_id, "server:backup.update")
+            .with("storage", &backup_storage)
+            .with("backup", backup_id)
+            .with("name", &name)
+            .with("protected", protected);
 
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(UpdateBackupError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .server_update_backup(
                 server.node_server_id,
@@ -454,6 +484,10 @@ pub(crate) impl BackupService for Backend {
                 ServerUpdateBackupError::BackupStorageLocationNotFound => {
                     UpdateBackupError::BackupStorageNotFound
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 }

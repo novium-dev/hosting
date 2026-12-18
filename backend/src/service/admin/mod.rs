@@ -1,3 +1,4 @@
+pub(crate) mod activity;
 pub(crate) mod api_key;
 pub(crate) mod database;
 pub(crate) mod deploy;

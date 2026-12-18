@@ -1,4 +1,5 @@
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
 use crate::db::group::node_in_group;
@@ -102,20 +103,30 @@ pub(crate) impl ServerAdminService for Backend {
             return Err(CreateServerError::TemplateNotFound);
         };
 
-        self.provision_server(ServerProvision {
-            name,
-            node,
-            project,
-            template,
-            storage,
-            resource,
-            ports,
-            variables,
-            internet_access,
-            backup_limit,
-            group,
-        })
-        .await
+        let activity_name = name.clone();
+        let server = self
+            .provision_server::<CreateServerError>(ServerProvision {
+                name,
+                node,
+                project,
+                template,
+                storage,
+                resource,
+                ports,
+                variables,
+                internet_access,
+                backup_limit,
+                group,
+            })
+            .await?;
+        auth.log(
+            self,
+            Activity::project(project, "project:server.create")
+                .with("server", server)
+                .with("name", activity_name),
+        )
+        .await;
+        Ok(server)
     }
 
     /// Deletes a server
@@ -133,6 +144,12 @@ pub(crate) impl ServerAdminService for Backend {
         auth.require::<_, _, DeleteServerError>((), ManagementPermissions::SERVER_DELETE)?;
 
         let routes = self.server_routes(server_id).await?;
+        let owner = query!(
+            r#"SELECT project AS "project: ProjectId", name FROM servers WHERE id = $1"#,
+            &server_id
+        )
+        .fetch_optional(&*self.database)
+        .await?;
 
         let backend = self.clone();
         let mut conn = self.database.acquire().await?;
@@ -174,6 +191,15 @@ pub(crate) impl ServerAdminService for Backend {
 
         self.deprovision_routes(&routes).await;
 
+        if let Some(owner) = owner {
+            auth.log(
+                self,
+                Activity::project(owner.project, "project:server.delete")
+                    .with("server", server_id)
+                    .with("name", owner.name),
+            )
+            .await;
+        }
         Ok(())
     }
 
@@ -215,6 +241,8 @@ pub(crate) impl ServerAdminService for Backend {
         wipe: Option<bool>,
     ) -> Result<(), _> {
         auth.require::<_, _, ChangeServerTemplateError>(server_id, ProjectPermissions::VIEW)?;
+        let activity =
+            Activity::server(server_id, "server:template.change").with("template", &template);
         auth.require::<_, _, ChangeServerTemplateError>((), ManagementPermissions::SERVER_MANAGE)?;
 
         let backup = backup.unwrap_or_default();
@@ -307,7 +335,7 @@ pub(crate) impl ServerAdminService for Backend {
         }
 
         let mut conn = self.database.acquire().await?;
-        detached(async move {
+        let result = detached(async move {
             conn.transaction(|tx| {
                 Box::pin(async move {
                     query!(
@@ -336,7 +364,11 @@ pub(crate) impl ServerAdminService for Backend {
             })
             .await
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Moves a server into a different project.
@@ -364,10 +396,11 @@ pub(crate) impl ServerAdminService for Backend {
         project: ProjectId,
     ) -> Result<(), _> {
         auth.require::<_, _, MoveServerError>(server_id, ProjectPermissions::VIEW)?;
+        let activity = Activity::server(server_id, "server:project.move").with("project", project);
         auth.require::<_, _, MoveServerError>((), ManagementPermissions::SERVER_MANAGE)?;
 
         let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
+        let result = conn.transaction(|tx| {
             Box::pin(async move {
                 let current = query_scalar!(
                     r#"SELECT project AS "project: ProjectId" FROM servers WHERE id = $1 FOR UPDATE"#,
@@ -419,7 +452,11 @@ pub(crate) impl ServerAdminService for Backend {
                 Ok(())
             })
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Allocates a new port for the server.
@@ -458,6 +495,7 @@ pub(crate) impl ServerAdminService for Backend {
         }
 
         auth.require::<_, _, AddPortError>(server_id, ProjectPermissions::VIEW)?;
+        let activity = Activity::server(server_id, "server:port.create").with("name", &name);
         auth.require::<_, _, AddPortError>((), ManagementPermissions::SERVER_MANAGE)?;
 
         let server = self
@@ -472,7 +510,7 @@ pub(crate) impl ServerAdminService for Backend {
             .map_err(TemplateError::into::<AddPortError>)?;
 
         let mut conn = self.database.acquire().await?;
-        detached(async move {
+        let result = detached(async move {
             conn.transaction(|tx| {
                 Box::pin(async move {
                     let allocated = query_scalar!(
@@ -550,7 +588,11 @@ pub(crate) impl ServerAdminService for Backend {
             })
             .await
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Updates an existing port allocation for the server.
@@ -583,6 +625,7 @@ pub(crate) impl ServerAdminService for Backend {
         http: Option<bool>,
     ) -> Result<(), UpdatePortError> {
         auth.require::<_, _, UpdatePortError>(server_id, ProjectPermissions::VIEW)?;
+        let activity = Activity::server(server_id, "server:port.update").with("port", port_id);
         auth.require::<_, _, UpdatePortError>((), ManagementPermissions::SERVER_MANAGE)?;
 
         if name.is_none()
@@ -637,7 +680,7 @@ pub(crate) impl ServerAdminService for Backend {
         };
 
         let mut conn = self.database.acquire().await?;
-        detached(async move {
+        let result = detached(async move {
             conn.transaction(|tx| {
                 Box::pin(async move {
                     let current = query!(
@@ -822,7 +865,11 @@ pub(crate) impl ServerAdminService for Backend {
             })
             .await
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Removes a port allocation from the server.
@@ -845,6 +892,7 @@ pub(crate) impl ServerAdminService for Backend {
         port_id: i32,
     ) -> Result<(), DeletePortError> {
         auth.require::<_, _, DeletePortError>(server_id, ProjectPermissions::VIEW)?;
+        let activity = Activity::server(server_id, "server:port.delete").with("port", port_id);
         auth.require::<_, _, DeletePortError>((), ManagementPermissions::SERVER_MANAGE)?;
 
         let server = self
@@ -900,7 +948,7 @@ pub(crate) impl ServerAdminService for Backend {
         .await?;
 
         self.deprovision_routes(&routes).await;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 }

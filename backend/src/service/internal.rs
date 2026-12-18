@@ -1,4 +1,5 @@
 use super::*;
+use crate::activity::activity_actor;
 use crate::auth::node::NodeSignature;
 use crate::auth::user::hash_daemon_password;
 use crate::cluster::SyncTarget;
@@ -17,8 +18,8 @@ use crate::{
         error_internal_daemon_key_invalid::FromInternalDaemonKeyInvalid,
         error_internal_daemon_unreachable::FromInternalDaemonUnreachable,
         internal_service_error::{
-            DaemonConfigError, DaemonRegisterError, DaemonRootKeyError, DatabaseAgentConfigError,
-            DatabaseAgentRegisterError, DatabaseAgentRootKeyError,
+            DaemonActivityError, DaemonConfigError, DaemonRegisterError, DaemonRootKeyError,
+            DatabaseAgentConfigError, DatabaseAgentRegisterError, DatabaseAgentRootKeyError,
         },
     },
 };
@@ -27,7 +28,9 @@ use axum_extra::{
     TypedHeader,
     headers::{Authorization, authorization::Bearer},
 };
+use chrono::{DateTime, Utc};
 use daemon_common::DAEMON_KEY_PREFIX;
+use daemon_common::activity::{ActivityEvent, activity_authorization};
 use daemon_common::node::{BackendAuthServerPermissions, SetupNodeConfig};
 use daemon_common::ssh::{DaemonBackendAuthResponse, DaemonBackendAuthServer};
 use daemon_common::{
@@ -46,6 +49,7 @@ use rustls::{
     RootCertStore,
     pki_types::{CertificateDer, CertificateSigningRequestDer},
 };
+use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 use sqlx::{Connection as _, query};
 use std::sync::Arc;
@@ -67,6 +71,11 @@ define_error!(internal_daemon {
 define_query_variable!(
     node "The node ID"
 );
+
+const MAX_ACTIVITY_BATCH: usize = 500;
+const MAX_EVENT_LENGTH: usize = 64;
+const MAX_PROPERTY_LENGTH: usize = 2048;
+const MAX_IP_LENGTH: usize = 64;
 
 #[service(path = "/internal", tag = "internal", no_sdk)]
 pub(crate) impl InternalService for Backend {
@@ -379,6 +388,77 @@ pub(crate) impl InternalService for Backend {
         }
         auth_servers_for_public_key(self, node, auth.username(), auth.password()).await
     }
+
+    /// Records actions users took directly on a node, such as console commands,
+    /// file transfers or SFTP changes.
+    ///
+    /// This route should only be used directly by the daemon. The request must be
+    /// signed with the node's key over an authorization header that carries the
+    /// hash of the events.
+    #[route("/daemon/activity", method = POST, no_auth, query = [ node ])]
+    #[error(auth::invalid, db::failure <- [sql:*])]
+    async fn daemon_activity(
+        &self,
+        node: String,
+        #[special] signature: NodeSignature,
+        events: Vec<ActivityEvent>,
+    ) -> Result<(), _> {
+        let node = Uuid::parse_str(&node).map_err(|_err| DaemonActivityError::AuthInvalid)?;
+        let expected = activity_authorization(&events).ok();
+        if expected.is_none()
+            || signature.authorization() != expected.as_deref()
+            || !signature.verify(self, node).await
+        {
+            return Err(DaemonActivityError::AuthInvalid);
+        }
+
+        let mut tx = self.database.begin().await?;
+        for event in events.into_iter().take(MAX_ACTIVITY_BATCH) {
+            let (Ok(node_server_id), Some(created_at)) = (
+                i32::try_from(event.server_id),
+                DateTime::<Utc>::from_timestamp_millis(event.timestamp),
+            ) else {
+                continue;
+            };
+            if !event.event.starts_with("server:") || event.event.len() > MAX_EVENT_LENGTH {
+                continue;
+            }
+            let properties = event
+                .properties
+                .into_iter()
+                .map(|(key, value)| {
+                    (
+                        key,
+                        Value::String(value.chars().take(MAX_PROPERTY_LENGTH).collect()),
+                    )
+                })
+                .collect::<Map<_, _>>();
+            let ip = event
+                .ip
+                .map(|ip| ip.chars().take(MAX_IP_LENGTH).collect::<String>());
+            query!(
+                r#"INSERT INTO activity_logs (event, actor, ip, project, server, properties, created_at)
+                 SELECT $1, users.id, $2, servers.project, servers.id, $3,
+                        LEAST($4::timestamptz, now())
+                 FROM servers
+                 JOIN users ON users.id = $5
+                 WHERE servers.node = $6
+                   AND servers.node_server_id = $7
+                   AND NOT users.incognito"#,
+                event.event,
+                ip,
+                Value::Object(properties),
+                created_at,
+                event.actor,
+                node,
+                node_server_id,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
 }
 
 async fn auth_servers_for_public_key(
@@ -453,6 +533,7 @@ where
 {
     let mut conn = backend.database.acquire().await?;
     let access = EffectivePermissions::load(&mut conn, user_id, Role::from_db(role)).await?;
+    let actor = activity_actor(&mut *conn, user_id).await?;
 
     let servers = query!(
         r#"SELECT id AS "id: ServerId", name, node_server_id
@@ -471,6 +552,7 @@ where
             id: server.node_server_id.cast_unsigned(),
             name: server.name,
             permissions: daemon_auth_permissions(access.permissions(server.id)),
+            actor,
         })
         .collect())
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::ServerPermissions;
 use crate::db::server::ServerId;
@@ -137,6 +138,9 @@ pub(crate) impl FileService for Backend {
         to: String,
     ) -> Result<(), _> {
         auth.require::<_, _, RenameFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.rename")
+            .with("from", &from)
+            .with("to", &to);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -166,7 +170,7 @@ pub(crate) impl FileService for Backend {
                 ServerRenameFileError::FileSandboxViolated => RenameFileError::FileSandboxViolated,
                 ServerRenameFileError::FileAlreadyExists => RenameFileError::FileAlreadyExists,
             })?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -184,6 +188,9 @@ pub(crate) impl FileService for Backend {
         to: String,
     ) -> Result<(), _> {
         auth.require::<_, _, CopyFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.copy")
+            .with("from", &from)
+            .with("to", &to);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -212,7 +219,7 @@ pub(crate) impl FileService for Backend {
                 ServerCopyFileError::FileIsDirectory => CopyFileError::FileIsDirectory,
                 ServerCopyFileError::StorageQuotaReached => CopyFileError::FileQuotaExceeded,
             })?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -230,6 +237,9 @@ pub(crate) impl FileService for Backend {
         recursive: bool,
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.delete")
+            .with("file", &file)
+            .with("recursive", recursive);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -260,7 +270,7 @@ pub(crate) impl FileService for Backend {
                 ServerDeleteFileError::FileNotDirectory => DeleteFileError::FileNotDirectory,
                 ServerDeleteFileError::FileIsDirectory => DeleteFileError::FileIsDirectory,
             })?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -278,6 +288,8 @@ pub(crate) impl FileService for Backend {
         recursive: bool,
     ) -> Result<(), _> {
         auth.require::<_, _, CreateDirectoryError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity =
+            Activity::server(server_id, "server:file.create-directory").with("directory", &file);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -314,7 +326,7 @@ pub(crate) impl FileService for Backend {
                     CreateDirectoryError::FileQuotaExceeded
                 }
             })?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -332,13 +344,15 @@ pub(crate) impl FileService for Backend {
         content: String,
     ) -> Result<(), _> {
         auth.require::<_, _, SymlinkFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.symlink")
+            .with("link", &file)
+            .with("target", &content);
 
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(SymlinkFileError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .server_symlink(server.node_server_id, file, content)
             .await
@@ -359,7 +373,11 @@ pub(crate) impl FileService for Backend {
                 ServerSymlinkError::FileNotFound => SymlinkFileError::FileNotFound,
                 ServerSymlinkError::FileSandboxViolated => SymlinkFileError::FileSandboxViolated,
                 ServerSymlinkError::FileAlreadyExists => SymlinkFileError::FileAlreadyExists,
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Changes the mode of a file or directory on the server.
@@ -376,6 +394,9 @@ pub(crate) impl FileService for Backend {
         mode: u32,
     ) -> Result<(), _> {
         auth.require::<_, _, ChmodFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.chmod")
+            .with("file", &file)
+            .with("mode", format!("{mode:o}"));
 
         if mode > 0o7777 {
             return Err(ChmodFileError::FileModeInvalid);
@@ -385,8 +406,7 @@ pub(crate) impl FileService for Backend {
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(ChmodFileError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .server_chmod(server.node_server_id, file, mode)
             .await
@@ -406,7 +426,11 @@ pub(crate) impl FileService for Backend {
                 ServerChmodError::StorageMutexLocked => ChmodFileError::FileStorageUnavailable,
                 ServerChmodError::FileNotFound => ChmodFileError::FileNotFound,
                 ServerChmodError::FileSandboxViolated => ChmodFileError::FileSandboxViolated,
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Changes the owner of a file or directory on the server.
@@ -424,6 +448,10 @@ pub(crate) impl FileService for Backend {
         gid: Option<u32>,
     ) -> Result<(), _> {
         auth.require::<_, _, ChownFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.chown")
+            .with("file", &file)
+            .with("uid", uid)
+            .with("gid", gid);
 
         if uid.is_none() && gid.is_none() {
             return Err(ChownFileError::FileOwnerMissing);
@@ -433,8 +461,7 @@ pub(crate) impl FileService for Backend {
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(ChownFileError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .server_chown(server.node_server_id, file, uid, gid)
             .await
@@ -454,7 +481,11 @@ pub(crate) impl FileService for Backend {
                 ServerChownError::StorageMutexLocked => ChownFileError::FileStorageUnavailable,
                 ServerChownError::FileNotFound => ChownFileError::FileNotFound,
                 ServerChownError::FileSandboxViolated => ChownFileError::FileSandboxViolated,
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Gets a signed URL to download a file from the server.
@@ -476,12 +507,14 @@ pub(crate) impl FileService for Backend {
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(DownloadUserError::ServerNotFound)?;
+        let actor = auth.activity_actor(&*self.database).await?;
 
         Ok(UrlResponse {
             url: server.node.server_download_file_user_url_signed(
                 server.node_server_id,
                 file,
                 limit,
+                actor,
             ),
         })
     }
@@ -504,11 +537,12 @@ pub(crate) impl FileService for Backend {
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(UploadUserError::ServerNotFound)?;
+        let actor = auth.activity_actor(&*self.database).await?;
 
         Ok(UrlResponse {
             url: server
                 .node
-                .server_upload_file_user_url_signed(server.node_server_id, file),
+                .server_upload_file_user_url_signed(server.node_server_id, file, actor),
         })
     }
 
@@ -554,6 +588,9 @@ pub(crate) impl FileService for Backend {
         exclude: Option<HashSet<String>>,
     ) -> Result<(), _> {
         auth.require::<_, _, ArchiveFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.compress")
+            .with("to", &to)
+            .with("sources", &sources);
 
         if sources.is_empty() {
             return Err(ArchiveFileError::FileSourcesEmpty);
@@ -601,7 +638,7 @@ pub(crate) impl FileService for Backend {
                     ArchiveFileError::FileCompressionUnsupported
                 }
             })?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -619,6 +656,9 @@ pub(crate) impl FileService for Backend {
         to: String,
     ) -> Result<(), _> {
         auth.require::<_, _, UnarchiveFileError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.decompress")
+            .with("from", &from)
+            .with("to", &to);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -655,7 +695,7 @@ pub(crate) impl FileService for Backend {
                     UnarchiveFileError::FileCompressionUnsupported
                 }
             })?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -804,6 +844,7 @@ pub(crate) impl FileService for Backend {
         payload: Value,
     ) -> Result<(), _> {
         auth.require::<_, _, SetConfigError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:file.write").with("file", &file);
 
         let ext = file.rsplit('.').next().unwrap_or_default().to_lowercase();
         if !["properties", "json", "yaml", "yml"].contains(&ext.as_str()) {
@@ -843,8 +884,7 @@ pub(crate) impl FileService for Backend {
             },
             _ => return Err(SetConfigError::FileUnsupportedType),
         };
-
-        server
+        let result = server
             .node
             .server_write_file_by_template(server.node_server_id, file, write)
             .await
@@ -874,6 +914,10 @@ pub(crate) impl FileService for Backend {
                 ServerWriteFileByTemplateError::StoragePatchFailed => {
                     SetConfigError::ServerConfigInvalid
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 }

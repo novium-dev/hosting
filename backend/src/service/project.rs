@@ -1,8 +1,9 @@
 use super::*;
 use crate::Backend;
-use crate::auth::Authentication;
+use crate::activity::Activity;
 use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
 use crate::auth::user::normalize_email;
+use crate::auth::{Authentication, Principal};
 use crate::db::project::ProjectId;
 use crate::logo::{LOGO_MAX_BYTES, LogoFormat};
 use crate::service::api_key::with_dependencies;
@@ -255,8 +256,8 @@ pub(crate) impl ProjectService for Backend {
                 .fetch_one(&*self.database)
                 .await?
         } else {
-            match auth {
-                Authentication::User(user_auth) => user_auth.id,
+            match auth.principal {
+                Principal::User(ref user_auth) => user_auth.id,
                 _ => {
                     return Err(CreateProjectError::UserNotFound);
                 }
@@ -275,6 +276,13 @@ pub(crate) impl ProjectService for Backend {
         .execute(&*self.database)
         .await?;
 
+        auth.log(
+            self,
+            Activity::project(id, "project:create")
+                .with("slug", &slug)
+                .with("name", &name),
+        )
+        .await;
         Ok(id.to_string())
     }
 
@@ -354,6 +362,10 @@ pub(crate) impl ProjectService for Backend {
         owner: Option<i32>,
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateProjectError>(project_id, ProjectPermissions::ADMIN_MANAGEMENT)?;
+        let activity = Activity::project(project_id, "project:settings.update")
+            .with("slug", &slug)
+            .with("name", &name)
+            .with("owner", owner);
 
         if !self.config.projects.self_update && (slug.is_some() || name.is_some()) {
             auth.require::<_, _, UpdateProjectError>(
@@ -379,49 +391,54 @@ pub(crate) impl ProjectService for Backend {
         }
 
         let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                if let Some(owner) = owner {
+        let result = conn
+            .transaction(|tx| {
+                Box::pin(async move {
+                    if let Some(owner) = owner {
+                        query!(
+                            "UPDATE projects SET owner = $1 WHERE id = $2",
+                            owner,
+                            &project_id
+                        )
+                        .execute(&mut **tx)
+                        .await?;
+                    }
+
+                    if let Some(slug) = slug {
+                        query!(
+                            "UPDATE projects SET slug = $1 WHERE id = $2",
+                            slug,
+                            &project_id
+                        )
+                        .execute(&mut **tx)
+                        .await?;
+                    }
+
+                    if let Some(name) = name {
+                        query!(
+                            "UPDATE projects SET name = $1 WHERE id = $2",
+                            name,
+                            &project_id
+                        )
+                        .execute(&mut **tx)
+                        .await?;
+                    }
+
                     query!(
-                        "UPDATE projects SET owner = $1 WHERE id = $2",
-                        owner,
+                        r#"SELECT id AS "id: ProjectId" FROM projects WHERE id = $1"#,
                         &project_id
                     )
-                    .execute(&mut **tx)
+                    .fetch_one(&mut **tx)
                     .await?;
-                }
 
-                if let Some(slug) = slug {
-                    query!(
-                        "UPDATE projects SET slug = $1 WHERE id = $2",
-                        slug,
-                        &project_id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-                }
-
-                if let Some(name) = name {
-                    query!(
-                        "UPDATE projects SET name = $1 WHERE id = $2",
-                        name,
-                        &project_id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-                }
-
-                query!(
-                    r#"SELECT id AS "id: ProjectId" FROM projects WHERE id = $1"#,
-                    &project_id
-                )
-                .fetch_one(&mut **tx)
-                .await?;
-
-                Ok(())
+                    Ok(())
+                })
             })
-        })
-        .await
+            .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Deletes an empty project.
@@ -466,6 +483,7 @@ pub(crate) impl ProjectService for Backend {
             project_id,
             ProjectPermissions::ADMIN_MANAGEMENT,
         )?;
+        let activity = Activity::project(project_id, "project:logo.update");
 
         if !self.config.projects.self_update {
             auth.require::<_, _, SetProjectLogoError>(
@@ -479,8 +497,12 @@ pub(crate) impl ProjectService for Backend {
         if !trusted {
             return Err(SetProjectLogoError::ProjectLogoUrlUntrusted);
         }
-
-        replace_project_logo::<SetProjectLogoError>(self, project_id, Some(&payload.url)).await
+        let result =
+            replace_project_logo::<SetProjectLogoError>(self, project_id, Some(&payload.url)).await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Uploads an image as the project logo and returns its URL.
@@ -503,6 +525,7 @@ pub(crate) impl ProjectService for Backend {
             project_id,
             ProjectPermissions::ADMIN_MANAGEMENT,
         )?;
+        let activity = Activity::project(project_id, "project:logo.update");
 
         if !self.config.projects.self_update {
             auth.require::<_, _, UploadProjectLogoError>(
@@ -541,7 +564,7 @@ pub(crate) impl ProjectService for Backend {
             })?;
 
         replace_project_logo::<UploadProjectLogoError>(self, project_id, Some(&url)).await?;
-
+        auth.log(self, activity).await;
         Ok(url)
     }
 
@@ -562,6 +585,7 @@ pub(crate) impl ProjectService for Backend {
             project_id,
             ProjectPermissions::ADMIN_MANAGEMENT,
         )?;
+        let activity = Activity::project(project_id, "project:logo.delete");
 
         if !self.config.projects.self_update {
             auth.require::<_, _, DeleteProjectLogoError>(
@@ -569,8 +593,11 @@ pub(crate) impl ProjectService for Backend {
                 ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
             )?;
         }
-
-        replace_project_logo::<DeleteProjectLogoError>(self, project_id, None).await
+        let result = replace_project_logo::<DeleteProjectLogoError>(self, project_id, None).await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Lists project members.
@@ -658,6 +685,10 @@ pub(crate) impl ProjectService for Backend {
         expires_at: Option<DateTime<Utc>>,
     ) -> Result<(), _> {
         auth.require::<_, _, SetProjectUserError>(project_id, ProjectPermissions::USER_EDIT)?;
+        let activity = Activity::project(project_id, "project:user.set")
+            .with("email", &email)
+            .with("permissions", permissions)
+            .with("expires_at", expires_at);
         let owner = project_owner::<SetProjectUserError>(self, project_id).await?;
 
         if expires_at.is_some_and(|expires_at| expires_at <= Utc::now()) {
@@ -693,7 +724,7 @@ pub(crate) impl ProjectService for Backend {
         )
         .execute(&*self.database)
         .await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -713,6 +744,7 @@ pub(crate) impl ProjectService for Backend {
         user_id: i32,
     ) -> Result<(), _> {
         auth.require::<_, _, RemoveProjectUserError>(project_id, ProjectPermissions::USER_EDIT)?;
+        let activity = Activity::project(project_id, "project:user.remove").with("user", user_id);
 
         if project_owner::<RemoveProjectUserError>(self, project_id).await? == user_id {
             return Err(RemoveProjectUserError::ProjectOwnerImmutable);
@@ -727,7 +759,7 @@ pub(crate) impl ProjectService for Backend {
         )
         .execute(&*self.database)
         .await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 }

@@ -23,6 +23,8 @@ export const ServerPermission = {
   SCHEDULE_VIEW: 2 ** 21,
   SCHEDULE_MANAGE: 2 ** 22,
   DOMAINS_MANAGE: 2 ** 23,
+  ACTIVITY_VIEW: 2 ** 24,
+  PROJECT_ACTIVITY_VIEW: 2 ** 25,
 } as const;
 
 export const ManagementPermission = {
@@ -46,6 +48,9 @@ export const ManagementPermission = {
   INTEGRITY_VIEW: 2 ** 52,
   SERVER_DEPLOY: 2 ** 44,
   BYPASS_INSTANCE_RESTRICTIONS: 2 ** 47,
+  ACTIVITY_VIEW: 2 ** 26,
+  ACTIVITY_MANAGE: 2 ** 27,
+  INCOGNITO: 2 ** 28,
 } as const;
 
 const serverDependencyMap = [
@@ -73,6 +78,7 @@ const managementDependencyMap = [
     ManagementPermission.DATABASE_HOSTS_MANAGE,
     ManagementPermission.DATABASE_HOSTS_VIEW,
   ],
+  [ManagementPermission.ACTIVITY_MANAGE, ManagementPermission.ACTIVITY_VIEW],
 ] as const;
 
 const serverPermissionValues = Object.values(ServerPermission);
@@ -287,6 +293,19 @@ export const SERVER_PERMISSION_GROUPS: {
       },
     ],
   },
+  {
+    group: "Activity",
+    permissions: [
+      {
+        bit: ServerPermission.ACTIVITY_VIEW,
+        label: "View server activity",
+      },
+      {
+        bit: ServerPermission.PROJECT_ACTIVITY_VIEW,
+        label: "View project activity",
+      },
+    ],
+  },
 ];
 
 /**
@@ -352,6 +371,23 @@ export const MANAGEMENT_PERMISSION_GROUPS: {
       {
         bit: ManagementPermission.INTEGRITY_VIEW,
         label: "Run integrity checks",
+      },
+    ],
+  },
+  {
+    group: "Activity",
+    permissions: [
+      {
+        bit: ManagementPermission.ACTIVITY_VIEW,
+        label: "View all activity, including hidden entries",
+      },
+      {
+        bit: ManagementPermission.ACTIVITY_MANAGE,
+        label: "Hide activity entries",
+      },
+      {
+        bit: ManagementPermission.INCOGNITO,
+        label: "Use incognito mode",
       },
     ],
   },

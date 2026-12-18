@@ -86,6 +86,11 @@ bitflags! {
         ///
         /// Depends on [`ProjectPermissions::VIEW`]
         const DOMAINS_MANAGE = 1 << 23;
+
+        /// Allows the user to see the activity log of the project.
+        ///
+        /// Depends on [`ProjectPermissions::VIEW`]
+        const ACTIVITY_VIEW = 1 << 25;
     }
 
     /// Permission set on a per-server basis
@@ -170,6 +175,11 @@ bitflags! {
         ///
         /// Depends on [`ServerPermissions::SCHEDULE_VIEW`]
         const SCHEDULE_MANAGE = 1 << 22;
+
+        /// Allows the user to see the activity log of the server.
+        ///
+        /// Depends on [`ProjectPermissions::VIEW`]
+        const ACTIVITY_VIEW = 1 << 24;
     }
 
     #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
@@ -266,6 +276,18 @@ bitflags! {
         /// such as creating projects or changing a project's name, slug or logo.
         ///
         const BYPASS_INSTANCE_RESTRICTIONS = 1 << 47;
+
+        /// Allows the user to see the activity log of the whole instance, including hidden entries.
+        ///
+        const ACTIVITY_VIEW = 1 << 26;
+        /// Allows the user to hide activity log entries from everyone without
+        /// [`ManagementPermissions::ACTIVITY_VIEW`].
+        ///
+        /// Depends on [`ManagementPermissions::ACTIVITY_VIEW`]
+        const ACTIVITY_MANAGE = 1 << 27;
+        /// Allows the user to turn on incognito mode, in which none of their actions are logged.
+        ///
+        const INCOGNITO = 1 << 28;
     }
 }
 
@@ -313,6 +335,7 @@ impl PermissionSet for ManagementPermissions {
         (Self::NODES_MANAGE, Self::NODES_VIEW),
         (Self::DOMAINS_MANAGE, Self::DOMAINS_VIEW),
         (Self::DATABASE_HOSTS_MANAGE, Self::DATABASE_HOSTS_VIEW),
+        (Self::ACTIVITY_MANAGE, Self::ACTIVITY_VIEW),
     ];
 }
 

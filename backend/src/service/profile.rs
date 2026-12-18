@@ -1,9 +1,12 @@
 use super::*;
 use crate::Backend;
+use crate::auth::permissions::ManagementPermissions;
 use crate::auth::user::{UserAuthentication, generate_daemon_password, hash_daemon_password};
-use crate::service::profile::profile_service_error::{AddSshKeyError, DeleteSshKeyError};
+use crate::service::profile::profile_service_error::{
+    AddSshKeyError, DeleteSshKeyError, SetIncognitoError,
+};
 use crate::utils::name::display_name;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::query;
 use ssh_key::{HashAlg, PublicKey};
 use zelus::{define_path_variable, service};
@@ -20,6 +23,11 @@ pub(crate) struct SshKeyInfo {
     pub(crate) id: i32,
     pub(crate) name: String,
     pub(crate) public_key: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub(crate) struct IncognitoUpdate {
+    pub(crate) enabled: bool,
 }
 
 #[service(path = "/profile", tag = "profile", no_sdk)]
@@ -120,6 +128,31 @@ pub(crate) impl ProfileService for Backend {
         .await?;
 
         Ok(password)
+    }
+
+    /// Turns incognito mode of the current user on or off. While it is on, none of
+    /// their actions are written to the activity log.
+    ///
+    /// # Permissions
+    /// Requires [`ManagementPermissions::INCOGNITO`] to turn it on.
+    #[route("/incognito", method = PUT)]
+    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
+    async fn set_incognito(
+        &self,
+        #[special] auth: UserAuthentication,
+        update: IncognitoUpdate,
+    ) -> Result<(), _> {
+        if update.enabled {
+            auth.require::<_, _, SetIncognitoError>((), ManagementPermissions::INCOGNITO)?;
+        }
+        query!(
+            "UPDATE users SET incognito = $1 WHERE id = $2",
+            update.enabled,
+            auth.id
+        )
+        .execute(&*self.database)
+        .await?;
+        Ok(())
     }
 }
 

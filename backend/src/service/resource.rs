@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::ServerPermissions;
 use crate::db::server::resources::{
@@ -1206,6 +1207,7 @@ pub(crate) impl ResourceService for Backend {
         payload: InstallResourcePayload,
     ) -> Result<ResourceInstallResult, _> {
         auth.require::<_, _, InstallResourceError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:resource.install");
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -1242,7 +1244,7 @@ pub(crate) impl ResourceService for Backend {
         let (dependencies, unresolved) = self
             .install_dependencies(&server, &installed, payload.loader, game_version.as_deref())
             .await;
-
+        auth.log(self, activity).await;
         Ok(ResourceInstallResult {
             installed,
             dependencies,
@@ -1323,6 +1325,9 @@ pub(crate) impl ResourceService for Backend {
         allow_prerelease: Option<bool>,
     ) -> Result<InstalledResource, _> {
         auth.require::<_, _, UpdateResourceError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:resource.update")
+            .with("provider", provider)
+            .with("project", &project);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -1359,20 +1364,24 @@ pub(crate) impl ResourceService for Backend {
         let loader = *loaders
             .get(&resource.resource_type)
             .ok_or(UpdateResourceError::ResourceInvalidPayload)?;
-
-        self.install_version(
-            &server,
-            InstallRequest {
-                provider,
-                project: &project,
-                version: &latest.id,
-                loader,
-                title: Some(resource.title),
-                page_url: resource.page_url,
-            },
-        )
-        .await
-        .map_err(InstallError::into::<UpdateResourceError>)
+        let result = self
+            .install_version(
+                &server,
+                InstallRequest {
+                    provider,
+                    project: &project,
+                    version: &latest.id,
+                    loader,
+                    title: Some(resource.title),
+                    page_url: resource.page_url,
+                },
+            )
+            .await
+            .map_err(InstallError::into::<UpdateResourceError>);
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Updates every installed resource that has a newer compatible version.
@@ -1389,6 +1398,7 @@ pub(crate) impl ResourceService for Backend {
         allow_prerelease: Option<bool>,
     ) -> Result<Vec<ResourceUpdateResult>, _> {
         auth.require::<_, _, UpdateAllResourcesError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:resource.update-all");
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -1463,7 +1473,7 @@ pub(crate) impl ResourceService for Backend {
                 }
             });
         }
-
+        auth.log(self, activity).await;
         Ok(results)
     }
 
@@ -1478,6 +1488,9 @@ pub(crate) impl ResourceService for Backend {
         project: String,
     ) -> Result<(), _> {
         auth.require::<_, _, UninstallResourceError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:resource.uninstall")
+            .with("provider", provider)
+            .with("project", &project);
 
         if self.modpack_installing(server_id).await {
             return Err(UninstallResourceError::ModpackAlreadyRunning);
@@ -1526,7 +1539,7 @@ pub(crate) impl ResourceService for Backend {
         }
 
         delete_installed(&self.database, server_id, provider, &project).await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -1551,6 +1564,9 @@ pub(crate) impl ResourceService for Backend {
         enabled: bool,
     ) -> Result<ResourceState, _> {
         auth.require::<_, _, SetResourceStateError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:resource.state")
+            .with("file", &file)
+            .with("enabled", enabled);
 
         if self.modpack_installing(server_id).await {
             return Err(SetResourceStateError::ModpackAlreadyRunning);
@@ -1663,7 +1679,7 @@ pub(crate) impl ResourceService for Backend {
             "{} resource {base} on server {server_id}",
             if enabled { "Enabled" } else { "Disabled" }
         );
-
+        auth.log(self, activity).await;
         Ok(ResourceState {
             resource_type,
             file_name: target,

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
 use crate::db::group::{GroupRef, group_path, node_in_group};
@@ -549,6 +550,10 @@ pub(crate) impl ServerService for Backend {
         group: Option<ServerGroupChange>,
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateServerError>(server_id, ProjectPermissions::VIEW)?;
+        let activity = Activity::server(server_id, "server:settings.update")
+            .with("name", &name)
+            .with("suspended", suspended)
+            .with("internet_access", internet_access);
 
         if name.is_some() {
             auth.require::<_, _, UpdateServerError>(
@@ -764,7 +769,7 @@ pub(crate) impl ServerService for Backend {
         if suspended == Some(true) {
             let _ = detached(async move { node.stop_server(node_server_id).await }).await;
         }
-
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -787,6 +792,7 @@ pub(crate) impl ServerService for Backend {
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(ServerTerminalError::ServerNotFound)?;
+        let actor = auth.activity_actor(&*self.database).await?;
 
         let url = server
             .node
@@ -796,6 +802,7 @@ pub(crate) impl ServerService for Backend {
                 cols,
                 rows,
                 auth.has(server_id, ServerPermissions::TERMINAL_WRITE),
+                actor,
             )
             .to_string();
 
@@ -842,6 +849,7 @@ pub(crate) impl ServerService for Backend {
         use daemon_common::service::server::server_service_error::StartServerError as DaemonStartServerError;
 
         auth.require::<_, _, StartServerError>(server_id, ServerPermissions::POWER)?;
+        let activity = Activity::server(server_id, "server:power.start");
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
@@ -854,8 +862,7 @@ pub(crate) impl ServerService for Backend {
         {
             return Err(StartServerError::LicenseNotAccepted);
         }
-
-        server
+        let result = server
             .node
             .start_server(server.node_server_id)
             .await
@@ -867,7 +874,11 @@ pub(crate) impl ServerService for Backend {
                     error!("Failed to start server: {err:?}");
                     StartServerError::NodeFailure
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Tries to stop the server
@@ -884,12 +895,12 @@ pub(crate) impl ServerService for Backend {
         use daemon_common::service::server::server_service_error::StopServerError as DaemonStopServerError;
 
         auth.require::<_, _, StopServerError>(server_id, ServerPermissions::POWER)?;
+        let activity = Activity::server(server_id, "server:power.stop");
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(StopServerError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .stop_server(server.node_server_id)
             .await
@@ -901,7 +912,11 @@ pub(crate) impl ServerService for Backend {
                     error!("Failed to stop server: {err:?}");
                     StopServerError::NodeFailure
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Tries to restart the server
@@ -918,6 +933,7 @@ pub(crate) impl ServerService for Backend {
         use daemon_common::service::server::server_service_error::RestartServerError as DaemonRestartServerError;
 
         auth.require::<_, _, RestartServerError>(server_id, ServerPermissions::POWER)?;
+        let activity = Activity::server(server_id, "server:power.restart");
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
@@ -930,8 +946,7 @@ pub(crate) impl ServerService for Backend {
         {
             return Err(RestartServerError::LicenseNotAccepted);
         }
-
-        server
+        let result = server
             .node
             .restart_server(server.node_server_id)
             .await
@@ -943,7 +958,11 @@ pub(crate) impl ServerService for Backend {
                     error!("Failed to restart server: {err:?}");
                     RestartServerError::NodeFailure
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Tries to kill the server
@@ -960,12 +979,12 @@ pub(crate) impl ServerService for Backend {
         use daemon_common::service::server::server_service_error::KillServerError as DaemonKillServerError;
 
         auth.require::<_, _, KillServerError>(server_id, ServerPermissions::POWER)?;
+        let activity = Activity::server(server_id, "server:power.kill");
         let server = self
             .resolve_server(&*self.database, server_id)
             .await?
             .ok_or(KillServerError::ServerNotFound)?;
-
-        server
+        let result = server
             .node
             .kill_server(server.node_server_id)
             .await
@@ -977,7 +996,11 @@ pub(crate) impl ServerService for Backend {
                     error!("Failed to restart server: {err:?}");
                     KillServerError::NodeFailure
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Deletes every file of the server.
@@ -1002,6 +1025,7 @@ pub(crate) impl ServerService for Backend {
         backup: Option<bool>,
     ) -> Result<(), _> {
         auth.require::<_, _, WipeServerError>(server_id, ServerPermissions::FILES_WRITE)?;
+        let activity = Activity::server(server_id, "server:files.wipe").with("backup", backup);
 
         let backup = backup.unwrap_or_default();
         if backup {
@@ -1071,8 +1095,7 @@ pub(crate) impl ServerService for Backend {
                     }
                 })?;
         }
-
-        server
+        let result = server
             .node
             .wipe_server(server.node_server_id)
             .await
@@ -1088,7 +1111,11 @@ pub(crate) impl ServerService for Backend {
                     error!("Failed to wipe server {server_id}: {err:?}");
                     WipeServerError::NodeFailure
                 }
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Gets the server's template-defined build variables.
@@ -1129,6 +1156,8 @@ pub(crate) impl ServerService for Backend {
         variables: HashMap<String, String>,
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateVariablesError>(server_id, ServerPermissions::BUILD_EDIT)?;
+        let activity = Activity::server(server_id, "server:startup.variables")
+            .with("variables", variables.keys().collect::<Vec<_>>());
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -1146,14 +1175,18 @@ pub(crate) impl ServerService for Backend {
             .map_err(TemplateError::into::<UpdateVariablesError>)?;
 
         let new_extra = new_extra.ok_or(UpdateVariablesError::TemplateInputInvalid)?;
-
-        self.push_template_extra(&server, new_extra)
+        let result = self
+            .push_template_extra(&server, new_extra)
             .await
             .map_err(|err| match err {
                 BuildPushError::Template(err) => err.into::<UpdateVariablesError>(),
                 BuildPushError::Database(err) => UpdateVariablesError::from(err),
                 BuildPushError::Node => UpdateVariablesError::NodeFailure,
-            })
+            });
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Gets the server's custom environment variables.
@@ -1226,6 +1259,15 @@ pub(crate) impl ServerService for Backend {
         env_file_path: Option<String>,
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateStartupError>(server_id, ServerPermissions::BUILD_EDIT)?;
+        let activity = Activity::server(server_id, "server:startup.update")
+            .with(
+                "environment",
+                environment
+                    .as_ref()
+                    .map(|environment| environment.keys().collect::<Vec<_>>()),
+            )
+            .with("env_file_enabled", env_file_enabled)
+            .with("env_file_path", &env_file_path);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -1290,7 +1332,7 @@ pub(crate) impl ServerService for Backend {
         let env_file_path = env_file_path.clone();
 
         let mut conn = self.database.acquire().await?;
-        detached(async move {
+        let result = detached(async move {
             conn.transaction(|tx| {
                 Box::pin(async move {
                     query!(
@@ -1321,7 +1363,11 @@ pub(crate) impl ServerService for Backend {
             })
             .await
         })
-        .await
+        .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Lists the licenses the server's template requires, together with their acceptance state.
@@ -1362,6 +1408,8 @@ pub(crate) impl ServerService for Backend {
         license_id: String,
     ) -> Result<(), _> {
         auth.require::<_, _, AcceptServerLicenseError>(server_id, ServerPermissions::POWER)?;
+        let activity =
+            Activity::server(server_id, "server:license.accept").with("license", &license_id);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -1378,7 +1426,7 @@ pub(crate) impl ServerService for Backend {
 
         self.license_accept(server_id, license, auth.user_id())
             .await?;
-
+        auth.log(self, activity).await;
         Ok(())
     }
 }

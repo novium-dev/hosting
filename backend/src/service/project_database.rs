@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::ProjectPermissions;
 use crate::db::database::ProjectInstance;
@@ -288,6 +289,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database.create");
 
         let username: String = payload
             .name
@@ -356,7 +358,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
                 return Err(err);
             }
         };
-
+        auth.log(self, activity).await;
         Ok(database_info(
             &instance,
             ContainerState::Running,
@@ -386,6 +388,9 @@ pub(crate) impl ProjectDatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database.delete")
+            .with("instance", instance_id)
+            .with("database", database_id);
 
         let instance = self
             .require_instance::<DeleteProjectDatabaseError>(project_id, instance_id)
@@ -405,8 +410,12 @@ pub(crate) impl ProjectDatabaseService for Backend {
         if database_id != instance.id {
             return Err(DeleteProjectDatabaseError::DatabaseInstanceNotFound);
         }
-
-        self.remove_instance::<DeleteProjectDatabaseError>(instance)
-            .await
+        let result = self
+            .remove_instance::<DeleteProjectDatabaseError>(instance)
+            .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 }

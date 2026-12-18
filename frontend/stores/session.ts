@@ -27,6 +27,7 @@ function toSession(user: MeResponse): AppSession {
       image: user.avatar_url,
       permissions: user.permissions,
       role: user.role.toLowerCase() as AppSession["user"]["role"],
+      incognito: user.incognito,
     },
     session: {
       id: String(user.id),

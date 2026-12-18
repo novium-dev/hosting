@@ -2,6 +2,7 @@ import { RedirectToSignin } from "@/lib/auth-redirect";
 import { Outlet } from "react-router-dom";
 import { authClient } from "@/lib/auth-client";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { IncognitoFrame } from "@/components/incognito/incognito";
 
 // Auth guard for the whole authenticated app group (replaces the old Next
 // middleware). Children can assume an authenticated session below this.
@@ -15,6 +16,7 @@ export default function AppLayout() {
     <>
       <Outlet />
       <SettingsDialog />
+      <IncognitoFrame />
     </>
   );
 }

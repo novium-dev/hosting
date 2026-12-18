@@ -1,4 +1,5 @@
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
 use crate::db::project::ProjectId;
@@ -238,6 +239,7 @@ pub(crate) impl RouteService for Backend {
         payload: RoutePayload,
     ) -> Result<RouteInfo, _> {
         auth.require::<_, _, CreateRouteError>(server_id, ServerPermissions::ROUTES_MANAGE)?;
+        let activity = Activity::server(server_id, "server:route.create");
 
         let subdomain = payload.subdomain.trim().to_lowercase();
         let apex = subdomain.is_empty();
@@ -499,7 +501,7 @@ pub(crate) impl RouteService for Backend {
         if custom && matches!(kind, RouteKind::Http) {
             self.sync_edge().await;
         }
-
+        auth.log(self, activity).await;
         Ok(RouteInfo {
             id: route_id,
             server: server_id,
@@ -535,6 +537,7 @@ pub(crate) impl RouteService for Backend {
         route_id: i32,
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteRouteError>(server_id, ServerPermissions::ROUTES_MANAGE)?;
+        let activity = Activity::server(server_id, "server:route.delete").with("route", route_id);
 
         let route = self
             .routes_of_server(&*self.database, server_id)
@@ -574,7 +577,7 @@ pub(crate) impl RouteService for Backend {
         if route.custom && matches!(route.kind, RouteKind::Http) {
             self.sync_edge().await;
         }
-
+        auth.log(self, activity).await;
         Ok(())
     }
 }

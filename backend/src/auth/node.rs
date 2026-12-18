@@ -42,6 +42,10 @@ fn header(headers: &HeaderMap, name: &HeaderName) -> Option<String> {
 }
 
 impl NodeSignature {
+    pub fn authorization(&self) -> Option<&str> {
+        self.authorization.as_deref()
+    }
+
     pub async fn verify(&self, backend: &Backend, node: Uuid) -> bool {
         if !backend.nodes.read().await.contains_key(&node) {
             debug!("Rejected a signed node request for unknown node {node}");

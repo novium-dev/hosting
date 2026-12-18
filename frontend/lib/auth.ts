@@ -18,6 +18,7 @@ export type AppUser = {
   image?: string | null;
   permissions: number;
   role: "admin" | "moderator" | "user";
+  incognito: boolean;
 };
 
 export type AppSession = {
@@ -41,6 +42,7 @@ const normalizeUser = (user: MeResponse): AppUser => ({
   image: user.avatar_url,
   permissions: user.permissions,
   role: user.role.toLowerCase() as AppUser["role"],
+  incognito: user.incognito,
 });
 
 const getCurrentUser = async () => {

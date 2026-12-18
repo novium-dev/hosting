@@ -1,5 +1,6 @@
 use super::*;
 use crate::Backend;
+use crate::activity::Activity;
 use crate::auth::Authentication;
 use crate::auth::permissions::{ManagementPermissions, ProjectPermissions};
 use crate::db::database::{MAX_PROJECT_INSTANCES, ProjectInstance};
@@ -424,6 +425,7 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-instance.create");
 
         let display =
             display_name(&payload.display).ok_or(CreateProjectInstanceError::InputNameInvalid)?;
@@ -442,7 +444,7 @@ pub(crate) impl DatabaseService for Backend {
                 },
             )
             .await?;
-
+        auth.log(self, activity).await;
         Ok(ProjectInstanceInfo {
             id: instance.id,
             kind: instance.kind,
@@ -475,13 +477,19 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-instance.delete")
+            .with("instance", instance_id);
 
         let instance = self
             .require_instance::<DeleteProjectInstanceError>(project_id, instance_id)
             .await?;
-
-        self.remove_instance::<DeleteProjectInstanceError>(instance)
-            .await
+        let result = self
+            .remove_instance::<DeleteProjectInstanceError>(instance)
+            .await;
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Starts, stops, restarts or kills an instance.
@@ -502,17 +510,23 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-instance.power")
+            .with("instance", instance_id)
+            .with("action", action);
 
         let instance = self
             .require_instance::<PowerProjectInstanceError>(project_id, instance_id)
             .await?;
-
-        instance
+        let result = instance
             .host
             .sdk
             .power_instance(instance.id, action)
             .await
-            .map_err(|err| agent_failure::<PowerProjectInstanceError>(&err))
+            .map_err(|err| agent_failure::<PowerProjectInstanceError>(&err));
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Lists the databases on one of the project's instances.
@@ -567,6 +581,8 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity =
+            Activity::project(project_id, "project:database.create").with("instance", instance_id);
 
         if !validate_database_name(&payload.name) {
             return Err(CreateInstanceDatabaseError::DatabaseNameInvalid);
@@ -582,7 +598,7 @@ pub(crate) impl DatabaseService for Backend {
             .create_database(instance.id, payload.name)
             .await
             .map_err(|err| agent_failure::<CreateInstanceDatabaseError>(&err))?;
-
+        auth.log(self, activity).await;
         Ok(InstanceDatabaseInfo { database })
     }
 
@@ -604,6 +620,9 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database.delete")
+            .with("instance", instance_id)
+            .with("database", database_id);
 
         let instance = self
             .require_instance::<DeleteInstanceDatabaseError>(project_id, instance_id)
@@ -617,6 +636,7 @@ pub(crate) impl DatabaseService for Backend {
             .map_err(|err| agent_failure::<DeleteInstanceDatabaseError>(&err))?;
 
         self.delete_backup_job(instance.id, database_id).await?;
+        auth.log(self, activity).await;
         Ok(())
     }
 
@@ -746,6 +766,8 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-user.create")
+            .with("instance", instance_id);
 
         if !validate_username(&payload.username) {
             return Err(CreateInstanceUserError::DatabaseNameInvalid);
@@ -768,7 +790,7 @@ pub(crate) impl DatabaseService for Backend {
             .list_databases(instance.id)
             .await
             .map_err(|err| agent_failure::<CreateInstanceUserError>(&err))?;
-
+        auth.log(self, activity).await;
         Ok(user_info(&instance, user, &databases))
     }
 
@@ -792,6 +814,9 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-user.grants")
+            .with("instance", instance_id)
+            .with("user", user_id);
 
         let instance = self
             .require_instance::<SetInstanceUserGrantsError>(project_id, instance_id)
@@ -810,7 +835,7 @@ pub(crate) impl DatabaseService for Backend {
             .list_databases(instance.id)
             .await
             .map_err(|err| agent_failure::<SetInstanceUserGrantsError>(&err))?;
-
+        auth.log(self, activity).await;
         Ok(user_info(&instance, user, &databases))
     }
 
@@ -832,17 +857,23 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-user.delete")
+            .with("instance", instance_id)
+            .with("user", user_id);
 
         let instance = self
             .require_instance::<DeleteInstanceUserError>(project_id, instance_id)
             .await?;
-
-        instance
+        let result = instance
             .host
             .sdk
             .delete_user(instance.id, user_id)
             .await
-            .map_err(|err| agent_failure::<DeleteInstanceUserError>(&err))
+            .map_err(|err| agent_failure::<DeleteInstanceUserError>(&err));
+        if result.is_ok() {
+            auth.log(self, activity).await;
+        }
+        result
     }
 
     /// Replaces a user's password with a freshly generated one.
@@ -863,6 +894,9 @@ pub(crate) impl DatabaseService for Backend {
             project_id,
             ProjectPermissions::DATABASE_MANAGE,
         )?;
+        let activity = Activity::project(project_id, "project:database-user.rotate")
+            .with("instance", instance_id)
+            .with("user", user_id);
 
         let instance = self
             .require_instance::<RotateInstanceUserPasswordError>(project_id, instance_id)
@@ -888,7 +922,7 @@ pub(crate) impl DatabaseService for Backend {
             .list_databases(instance.id)
             .await
             .map_err(|err| agent_failure::<RotateInstanceUserPasswordError>(&err))?;
-
+        auth.log(self, activity).await;
         Ok(user_info(&instance, user, &databases))
     }
 }

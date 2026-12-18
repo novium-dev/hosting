@@ -13,6 +13,7 @@ const sectionTitleKeys: Record<string, string> = {
   databases: "common:nav.databases",
   domains: "common:nav.domains",
   "api-keys": "common:nav.apiKeys",
+  activity: "activity:title",
   settings: "common:nav.settings",
 };
 

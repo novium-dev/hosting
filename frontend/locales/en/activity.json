@@ -1,0 +1,167 @@
+{
+  "title": "Activity",
+  "projectDescription": "Changes to this project. Actions on its servers are listed in each server's activity.",
+  "adminDescription": "Every action on this instance, including hidden entries.",
+  "table": {
+    "event": "Action",
+    "target": "Target",
+    "user": "User",
+    "time": "Time",
+    "emptyTitle": "No activity yet",
+    "emptyDescription": "Actions show up here as soon as someone takes them.",
+    "deletedUser": "Deleted user",
+    "viaApiKey": "Through an API key",
+    "hidden": "Hidden",
+    "hide": "Hide from users",
+    "show": "Show to users",
+    "hiddenSuccess": "Entry hidden",
+    "shownSuccess": "Entry visible again"
+  },
+  "incognito": {
+    "menuItem": "Incognito mode",
+    "banner": "Incognito: your actions are not logged",
+    "turnOff": "Turn off incognito mode",
+    "enabled": "Incognito mode on",
+    "disabled": "Incognito mode off"
+  },
+  "events": {
+    "server": {
+      "power": {
+        "start": "Started the server",
+        "stop": "Stopped the server",
+        "restart": "Restarted the server",
+        "kill": "Killed the server"
+      },
+      "console": {
+        "command": "Ran the command {{command}}",
+        "exec": "Opened a shell running {{command}}"
+      },
+      "file": {
+        "download": "Downloaded {{file}}",
+        "upload": "Uploaded {{file}}",
+        "rename": "Renamed {{from}} to {{to}}",
+        "copy": "Copied {{from}} to {{to}}",
+        "delete": "Deleted {{file}}",
+        "create-directory": "Created the directory {{directory}}",
+        "symlink": "Linked {{link}} to {{target}}",
+        "chmod": "Changed the mode of {{file}} to {{mode}}",
+        "chown": "Changed the owner of {{file}}",
+        "compress": "Compressed {{sources}} into {{to}}",
+        "decompress": "Extracted {{from}} to {{to}}",
+        "write": "Edited {{file}}"
+      },
+      "files": {
+        "wipe": "Deleted all files"
+      },
+      "sftp": {
+        "write": "Wrote {{file}} over SFTP",
+        "create-directory": "Created the directory {{directory}} over SFTP",
+        "rename": "Renamed {{from}} to {{to}} over SFTP",
+        "delete": "Deleted {{path}} over SFTP",
+        "symlink": "Linked {{link}} to {{target}} over SFTP"
+      },
+      "backup": {
+        "create": "Created a backup",
+        "delete": "Deleted backup {{backup}}",
+        "restore": "Restored backup {{backup}}",
+        "update": "Updated backup {{backup}}",
+        "download": "Downloaded backup {{backup}}",
+        "download-realtime": "Downloaded an archive of the server files"
+      },
+      "schedule": {
+        "create": "Created a schedule",
+        "update": "Updated schedule {{schedule}}",
+        "run": "Ran schedule {{schedule}}",
+        "delete": "Deleted schedule {{schedule}}"
+      },
+      "settings": {
+        "update": "Updated the server settings"
+      },
+      "startup": {
+        "variables": "Changed the variables {{variables}}",
+        "update": "Changed the startup configuration"
+      },
+      "license": {
+        "accept": "Accepted the license {{license}}"
+      },
+      "route": {
+        "create": "Created a route",
+        "delete": "Deleted route {{route}}"
+      },
+      "resource": {
+        "install": "Installed a resource",
+        "update": "Updated {{project}}",
+        "update-all": "Updated all resources",
+        "uninstall": "Removed {{project}}",
+        "state": "Changed whether {{file}} is enabled"
+      },
+      "modpack": {
+        "install": "Installed a modpack",
+        "unlink": "Unlinked the modpack"
+      },
+      "minecraft": {
+        "ban": "Banned {{player}}",
+        "pardon": "Unbanned {{player}}",
+        "op": "Made {{player}} an operator",
+        "deop": "Removed operator from {{player}}"
+      },
+      "template": {
+        "change": "Changed the template to {{template}}"
+      },
+      "project": {
+        "move": "Moved the server to project {{project}}"
+      },
+      "port": {
+        "create": "Added the port {{name}}",
+        "update": "Updated port {{port}}",
+        "delete": "Removed port {{port}}"
+      }
+    },
+    "project": {
+      "create": "Created the project",
+      "settings": {
+        "update": "Updated the project settings"
+      },
+      "logo": {
+        "update": "Changed the logo",
+        "delete": "Removed the logo"
+      },
+      "user": {
+        "set": "Changed the access of {{email}}",
+        "remove": "Removed a member"
+      },
+      "domain": {
+        "create": "Added a domain",
+        "verify": "Verified domain {{domain}}",
+        "delete": "Removed domain {{domain}}"
+      },
+      "database-instance": {
+        "create": "Created a database instance",
+        "delete": "Deleted a database instance",
+        "power": "Changed the power state of a database instance"
+      },
+      "database": {
+        "create": "Created a database",
+        "delete": "Deleted a database"
+      },
+      "database-user": {
+        "create": "Created a database user",
+        "grants": "Changed the grants of a database user",
+        "delete": "Deleted a database user",
+        "rotate": "Rotated the password of a database user"
+      },
+      "database-backup": {
+        "create": "Created a database backup",
+        "update": "Updated a database backup",
+        "delete": "Deleted a database backup",
+        "restore": "Restored a database backup",
+        "schedule": "Scheduled database backups",
+        "unschedule": "Stopped scheduled database backups"
+      },
+      "server": {
+        "create": "Created the server {{name}}",
+        "delete": "Deleted the server {{name}}"
+      }
+    }
+  }
+}
