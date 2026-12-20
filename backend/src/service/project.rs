@@ -603,6 +603,7 @@ pub(crate) impl ProjectService for Backend {
                 users.avatar_url,
                 project_users.project_permissions,
                 project_users.server_permissions,
+                project_users.database_permissions,
                 project_users.expires_at
              FROM project_users
              JOIN users ON users.id = project_users."user"
@@ -628,7 +629,11 @@ pub(crate) impl ProjectService for Backend {
             username: user.username,
             email: user.email,
             avatar_url: user.avatar_url.unwrap_or_default(),
-            permissions: Grant::from_db(user.project_permissions, user.server_permissions, 0),
+            permissions: Grant::member(
+                user.project_permissions,
+                user.server_permissions,
+                user.database_permissions,
+            ),
             expires_at: user.expires_at,
         }))
         .apply_pagesplit(&mut page)
@@ -679,16 +684,18 @@ pub(crate) impl ProjectService for Backend {
 
         query!(
             r#"INSERT INTO project_users
-                ("user", project, project_permissions, server_permissions, expires_at)
-             VALUES ($1, $2, $3, $4, $5)
+                ("user", project, project_permissions, server_permissions, database_permissions, expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT ("user", project) DO UPDATE SET
                 project_permissions = EXCLUDED.project_permissions,
                 server_permissions = EXCLUDED.server_permissions,
+                database_permissions = EXCLUDED.database_permissions,
                 expires_at = EXCLUDED.expires_at"#,
             user_id,
             &project_id,
             permissions.project.bits(),
             permissions.server.bits(),
+            permissions.database.bits(),
             expires_at
         )
         .execute(&*self.database)
@@ -754,7 +761,7 @@ async fn ensure_member_grantable<E: From<sqlx::Error> + FromAuthPermissionDenied
     user_id: i32,
 ) -> Result<(), E> {
     let current = query!(
-        r#"SELECT project_permissions, server_permissions
+        r#"SELECT project_permissions, server_permissions, database_permissions
          FROM project_users
          WHERE project = $1 AND "user" = $2"#,
         &project_id,
@@ -763,7 +770,11 @@ async fn ensure_member_grantable<E: From<sqlx::Error> + FromAuthPermissionDenied
     .fetch_optional(&*backend.database)
     .await?
     .map_or_default(|member| {
-        Grant::from_db(member.project_permissions, member.server_permissions, 0)
+        Grant::member(
+            member.project_permissions,
+            member.server_permissions,
+            member.database_permissions,
+        )
     });
 
     ensure_grantable::<E>(auth, project_id, current)

@@ -249,6 +249,7 @@ pub(crate) impl UserAdminService for Backend {
                 (projects.owner = $1) AS "owner!",
                 COALESCE(project_users.project_permissions, 0) AS "project_permissions!",
                 COALESCE(project_users.server_permissions, 0) AS "server_permissions!",
+                COALESCE(project_users.database_permissions, 0) AS "database_permissions!",
                 (SELECT COUNT(*) FROM servers WHERE servers.project = projects.id) AS "server_count!"
              FROM projects
              LEFT JOIN project_users
@@ -270,7 +271,11 @@ pub(crate) impl UserAdminService for Backend {
             permissions: if project.owner {
                 Grant::OWNER
             } else {
-                Grant::from_db(project.project_permissions, project.server_permissions, 0)
+                Grant::member(
+                    project.project_permissions,
+                    project.server_permissions,
+                    project.database_permissions,
+                )
             },
             server_count: project.server_count,
         })

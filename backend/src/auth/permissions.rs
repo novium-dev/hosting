@@ -15,9 +15,7 @@ bitflags! {
         const MEMBERS_VIEW = 1 << 1;
         const MEMBERS_MANAGE = 1 << 2;
         const SETTINGS_MANAGE = 1 << 3;
-        const DATABASE_VIEW = 1 << 4;
-        const DATABASE_MANAGE = 1 << 5;
-        const DOMAINS_MANAGE = 1 << 6;
+        const DOMAINS_MANAGE = 1 << 4;
     }
 
     #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default)]
@@ -40,6 +38,22 @@ bitflags! {
         const ROUTES_MANAGE = 1 << 14;
         const SCHEDULE_VIEW = 1 << 15;
         const SCHEDULE_MANAGE = 1 << 16;
+    }
+
+    #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default)]
+    #[repr(transparent)]
+    pub struct DatabasePermissions: i64 {
+        const VIEW = 1 << 0;
+        const POWER = 1 << 1;
+        const MANAGE = 1 << 2;
+        const USERS_MANAGE = 1 << 3;
+        const EXPORT = 1 << 4;
+        const BACKUP_VIEW = 1 << 5;
+        const BACKUP_CREATE = 1 << 6;
+        const BACKUP_DOWNLOAD = 1 << 7;
+        const BACKUP_RESTORE = 1 << 8;
+        const BACKUP_MANAGE = 1 << 9;
+        const BACKUP_SCHEDULE = 1 << 10;
     }
 
     #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Default)]
@@ -87,10 +101,7 @@ pub trait PermissionSet: Flags + Copy + Default {
 }
 
 impl PermissionSet for ProjectPermissions {
-    const DEPENDENCIES: &'static [(Self, Self)] = &[
-        (Self::MEMBERS_MANAGE, Self::MEMBERS_VIEW),
-        (Self::DATABASE_MANAGE, Self::DATABASE_VIEW),
-    ];
+    const DEPENDENCIES: &'static [(Self, Self)] = &[(Self::MEMBERS_MANAGE, Self::MEMBERS_VIEW)];
 
     fn with_dependencies(mut self) -> Self {
         for &(permission, dependency) in Self::DEPENDENCIES {
@@ -120,6 +131,28 @@ impl PermissionSet for ServerPermissions {
     ];
 }
 
+impl PermissionSet for DatabasePermissions {
+    const DEPENDENCIES: &'static [(Self, Self)] = &[
+        (Self::BACKUP_CREATE, Self::BACKUP_VIEW),
+        (Self::BACKUP_DOWNLOAD, Self::BACKUP_VIEW),
+        (Self::BACKUP_RESTORE, Self::BACKUP_VIEW),
+        (Self::BACKUP_MANAGE, Self::BACKUP_VIEW),
+        (Self::BACKUP_SCHEDULE, Self::BACKUP_VIEW),
+    ];
+
+    fn with_dependencies(mut self) -> Self {
+        for &(permission, dependency) in Self::DEPENDENCIES {
+            if self.contains(permission) {
+                self.insert(dependency);
+            }
+        }
+        if !self.is_empty() {
+            self.insert(Self::VIEW);
+        }
+        self
+    }
+}
+
 impl PermissionSet for AdminPermissions {
     const DEPENDENCIES: &'static [(Self, Self)] = &[
         (Self::USER_MANAGE, Self::USER_VIEW),
@@ -140,6 +173,9 @@ pub struct Grant {
     pub server: ServerPermissions,
     #[serde(with = "bits")]
     #[schema(value_type = i64)]
+    pub database: DatabasePermissions,
+    #[serde(with = "bits")]
+    #[schema(value_type = i64)]
     pub admin: AdminPermissions,
 }
 
@@ -147,26 +183,33 @@ impl Grant {
     pub const OWNER: Self = Self {
         project: ProjectPermissions::all(),
         server: ServerPermissions::all(),
+        database: DatabasePermissions::all(),
         admin: AdminPermissions::empty(),
     };
 
-    pub const fn from_db(project: i64, server: i64, admin: i64) -> Self {
+    pub const fn from_db(project: i64, server: i64, database: i64, admin: i64) -> Self {
         Self {
             project: ProjectPermissions::from_bits_truncate(project),
             server: ServerPermissions::from_bits_truncate(server),
+            database: DatabasePermissions::from_bits_truncate(database),
             admin: AdminPermissions::from_bits_truncate(admin),
         }
+    }
+
+    pub const fn member(project: i64, server: i64, database: i64) -> Self {
+        Self::from_db(project, server, database, 0)
     }
 
     #[must_use]
     pub fn with_dependencies(self) -> Self {
         let mut project = self.project.with_dependencies();
-        if !self.server.is_empty() {
+        if !self.server.is_empty() || !self.database.is_empty() {
             project.insert(ProjectPermissions::VIEW);
         }
         Self {
             project,
             server: self.server.with_dependencies(),
+            database: self.database.with_dependencies(),
             admin: self.admin.with_dependencies(),
         }
     }
@@ -176,6 +219,7 @@ impl Grant {
         Self {
             project: self.project,
             server: self.server,
+            database: self.database,
             admin: AdminPermissions::empty(),
         }
     }
@@ -185,6 +229,7 @@ impl Grant {
         Self {
             project: self.project | other.project,
             server: self.server | other.server,
+            database: self.database | other.database,
             admin: self.admin | other.admin,
         }
     }
@@ -194,6 +239,7 @@ impl Grant {
         Self {
             project: self.project & other.project,
             server: self.server & other.server,
+            database: self.database & other.database,
             admin: self.admin & other.admin,
         }
     }
@@ -201,6 +247,7 @@ impl Grant {
     pub const fn contains(self, other: Self) -> bool {
         self.project.contains(other.project)
             && self.server.contains(other.server)
+            && self.database.contains(other.database)
             && self.admin.contains(other.admin)
     }
 }
@@ -244,6 +291,17 @@ impl Resolve<ServerId> for ServerPermissions {
         let grant = access.server(server);
         if grant.project.contains(ProjectPermissions::VIEW) {
             grant.server
+        } else {
+            Self::empty()
+        }
+    }
+}
+
+impl Resolve<ProjectId> for DatabasePermissions {
+    fn resolve(project: ProjectId, access: &EffectivePermissions) -> Self {
+        let grant = access.project(project);
+        if grant.project.contains(ProjectPermissions::VIEW) {
+            grant.database
         } else {
             Self::empty()
         }
@@ -317,16 +375,19 @@ impl Role {
             Self::Admin => Grant {
                 project: ProjectPermissions::all(),
                 server: ServerPermissions::all(),
+                database: DatabasePermissions::all(),
                 admin: AdminPermissions::all(),
             },
             Self::Moderator => Grant {
                 project: ProjectPermissions::all(),
                 server: ServerPermissions::all(),
+                database: DatabasePermissions::all(),
                 admin: AdminPermissions::USER_VIEW.union(AdminPermissions::SERVER_SUSPEND),
             },
             Self::User => Grant {
                 project: ProjectPermissions::empty(),
                 server: ServerPermissions::empty(),
+                database: DatabasePermissions::empty(),
                 admin: AdminPermissions::empty(),
             },
         }

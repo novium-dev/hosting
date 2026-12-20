@@ -46,6 +46,7 @@ pub(crate) struct ApiKeyRow {
     pub(crate) project_slug: Option<String>,
     pub(crate) project_permissions: i64,
     pub(crate) server_permissions: i64,
+    pub(crate) database_permissions: i64,
     pub(crate) admin_permissions: i64,
     pub(crate) user: i32,
     pub(crate) username: String,
@@ -64,6 +65,7 @@ impl From<ApiKeyRow> for ApiKeyInfo {
             permissions: Grant::from_db(
                 key.project_permissions,
                 key.server_permissions,
+                key.database_permissions,
                 key.admin_permissions,
             ),
             user: key.user,
@@ -102,6 +104,7 @@ pub(crate) impl ApiKeyService for Backend {
                 projects.slug AS "project_slug?",
                 api_keys.project_permissions,
                 api_keys.server_permissions,
+                api_keys.database_permissions,
                 api_keys.admin_permissions,
                 api_keys."user",
                 users.username,
@@ -153,6 +156,7 @@ pub(crate) impl ApiKeyService for Backend {
                 projects.slug AS "project_slug?",
                 api_keys.project_permissions,
                 api_keys.server_permissions,
+                api_keys.database_permissions,
                 api_keys.admin_permissions,
                 api_keys."user",
                 users.username,
@@ -203,8 +207,8 @@ pub(crate) impl ApiKeyService for Backend {
         let record = query!(
             r#"INSERT INTO api_keys
                 (name, token_hash, token_prefix, "user", project,
-                 project_permissions, server_permissions, admin_permissions)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                 project_permissions, server_permissions, database_permissions, admin_permissions)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              RETURNING id"#,
             name,
             token.hash(),
@@ -213,6 +217,7 @@ pub(crate) impl ApiKeyService for Backend {
             project.as_ref().map(|project| project.as_str()),
             permissions.project.bits(),
             permissions.server.bits(),
+            permissions.database.bits(),
             permissions.admin.bits(),
         )
         .fetch_one(&*self.database)
@@ -261,10 +266,14 @@ pub(crate) impl ApiKeyService for Backend {
 
             query!(
                 r#"UPDATE api_keys
-                 SET project_permissions = $1, server_permissions = $2, admin_permissions = $3
-                 WHERE id = $4 AND "user" = $5"#,
+                 SET project_permissions = $1,
+                     server_permissions = $2,
+                     database_permissions = $3,
+                     admin_permissions = $4
+                 WHERE id = $5 AND "user" = $6"#,
                 permissions.project.bits(),
                 permissions.server.bits(),
+                permissions.database.bits(),
                 permissions.admin.bits(),
                 api_key_id,
                 auth.id

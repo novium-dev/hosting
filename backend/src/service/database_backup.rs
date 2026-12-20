@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{AdminPermissions, ProjectPermissions};
+use crate::auth::permissions::{AdminPermissions, DatabasePermissions};
 use crate::cluster::JOB_LOCK_TTL;
 use crate::db::database::ProjectInstance;
 use crate::db::project::ProjectId;
@@ -366,7 +366,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// automatic backup job.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_VIEW`].
+    /// Requires [`DatabasePermissions::BACKUP_VIEW`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, backup_unsupported, agent_error},
@@ -380,7 +380,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<DatabaseBackupList, _> {
         auth.require::<_, _, ListDatabaseBackupsError>(
             project_id,
-            ProjectPermissions::DATABASE_VIEW,
+            DatabasePermissions::BACKUP_VIEW,
         )?;
 
         let instance = self
@@ -407,7 +407,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// is listed once it completed.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`]. The backup limit does
+    /// Requires [`DatabasePermissions::BACKUP_CREATE`]. The backup limit does
     /// not apply with [`AdminPermissions::LIMITS_BYPASS`].
     #[route("", method = PUT, query = [ name ])]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
@@ -424,7 +424,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<i64, _> {
         auth.require::<_, _, CreateDatabaseBackupError>(
             project_id,
-            ProjectPermissions::DATABASE_MANAGE,
+            DatabasePermissions::BACKUP_CREATE,
         )?;
 
         let instance = self
@@ -468,7 +468,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// Downloads a backup as a zstd-compressed dump.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::BACKUP_DOWNLOAD`].
     #[route("/{backup_id}", method = GET, raw)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, backup_unsupported, agent_error},
@@ -483,7 +483,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<FileResponse, _> {
         auth.require::<_, _, DownloadDatabaseBackupError>(
             project_id,
-            ProjectPermissions::DATABASE_MANAGE,
+            DatabasePermissions::BACKUP_DOWNLOAD,
         )?;
 
         let instance = self
@@ -542,7 +542,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// are never removed by automatic backups.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::BACKUP_MANAGE`].
     #[route("/{backup_id}", method = PATCH, query = [ name, protected ])]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, backup_unsupported, agent_error},
@@ -559,7 +559,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<StoredBackup, _> {
         auth.require::<_, _, UpdateDatabaseBackupError>(
             project_id,
-            ProjectPermissions::DATABASE_MANAGE,
+            DatabasePermissions::BACKUP_MANAGE,
         )?;
 
         let instance = self
@@ -588,7 +588,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// Deletes a backup.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::BACKUP_MANAGE`].
     #[route("/{backup_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, backup_unsupported, agent_error},
@@ -603,7 +603,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteDatabaseBackupError>(
             project_id,
-            ProjectPermissions::DATABASE_MANAGE,
+            DatabasePermissions::BACKUP_MANAGE,
         )?;
 
         let instance = self
@@ -633,7 +633,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// the background; the backup listing reports it as running until it ends.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::BACKUP_RESTORE`].
     #[route("/{backup_id}/restore", method = POST)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, offline, backup_unsupported, backup_busy,
@@ -649,7 +649,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, RestoreDatabaseBackupError>(
             project_id,
-            ProjectPermissions::DATABASE_MANAGE,
+            DatabasePermissions::BACKUP_RESTORE,
         )?;
 
         let instance = self
@@ -684,7 +684,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// The policy must keep at least one backup and at most the backup limit.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`]. The backup limit does
+    /// Requires [`DatabasePermissions::BACKUP_SCHEDULE`]. The backup limit does
     /// not apply with [`AdminPermissions::LIMITS_BYPASS`].
     #[route("/job", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
@@ -701,7 +701,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<DatabaseBackupJob, _> {
         auth.require::<_, _, SetDatabaseBackupJobError>(
             project_id,
-            ProjectPermissions::DATABASE_MANAGE,
+            DatabasePermissions::BACKUP_SCHEDULE,
         )?;
 
         let cron = normalize_cron(&payload.cron);
@@ -770,7 +770,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     /// Removes the database's automatic backup job. Existing backups are kept.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::BACKUP_SCHEDULE`].
     #[route("/job", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, project::not_found, database::instance_not_found,
         db::failure <- [sql:*])]
@@ -783,7 +783,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteDatabaseBackupJobError>(
             project_id,
-            ProjectPermissions::DATABASE_MANAGE,
+            DatabasePermissions::BACKUP_SCHEDULE,
         )?;
 
         let instance = self

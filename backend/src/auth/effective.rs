@@ -107,7 +107,7 @@ impl EffectivePermissions {
         .inspect_err(|err| error!("Unable to fetch owned projects for user {id}: {err:?}"))?;
 
         let mut projects: HashMap<ProjectId, Grant> = query!(
-            r#"SELECT project AS "project: ProjectId", project_permissions, server_permissions
+            r#"SELECT project AS "project: ProjectId", project_permissions, server_permissions, database_permissions
              FROM project_users
              WHERE "user" = $1
                AND (expires_at IS NULL OR expires_at > now())"#,
@@ -120,7 +120,11 @@ impl EffectivePermissions {
         .map(|record| {
             (
                 record.project,
-                Grant::from_db(record.project_permissions, record.server_permissions, 0),
+                Grant::member(
+                    record.project_permissions,
+                    record.server_permissions,
+                    record.database_permissions,
+                ),
             )
         })
         .collect();

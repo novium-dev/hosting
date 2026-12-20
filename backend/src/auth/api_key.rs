@@ -90,6 +90,7 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
                 project AS "project: ProjectId",
                 project_permissions,
                 server_permissions,
+                database_permissions,
                 admin_permissions"#,
             token.hash()
         )
@@ -118,6 +119,7 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
                     Grant::from_db(
                         key.project_permissions,
                         key.server_permissions,
+                        key.database_permissions,
                         key.admin_permissions,
                     ),
                     key.project,

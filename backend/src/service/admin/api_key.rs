@@ -44,6 +44,7 @@ pub(crate) impl ApiKeyAdminService for Backend {
                 projects.slug AS "project_slug?",
                 api_keys.project_permissions,
                 api_keys.server_permissions,
+                api_keys.database_permissions,
                 api_keys.admin_permissions,
                 api_keys."user",
                 users.username,
@@ -100,6 +101,7 @@ pub(crate) impl ApiKeyAdminService for Backend {
                 project AS "project: ProjectId",
                 project_permissions,
                 server_permissions,
+                database_permissions,
                 admin_permissions
              FROM api_keys
              WHERE id = $1"#,
@@ -116,6 +118,7 @@ pub(crate) impl ApiKeyAdminService for Backend {
         let current = Grant::from_db(
             key.project_permissions,
             key.server_permissions,
+            key.database_permissions,
             key.admin_permissions,
         );
         if !grant_ceiling(access, key.project).contains(current) {
@@ -128,10 +131,14 @@ pub(crate) impl ApiKeyAdminService for Backend {
 
             query!(
                 "UPDATE api_keys
-                 SET project_permissions = $1, server_permissions = $2, admin_permissions = $3
-                 WHERE id = $4",
+                 SET project_permissions = $1,
+                     server_permissions = $2,
+                     database_permissions = $3,
+                     admin_permissions = $4
+                 WHERE id = $5",
                 permissions.project.bits(),
                 permissions.server.bits(),
+                permissions.database.bits(),
                 permissions.admin.bits(),
                 api_key_id
             )

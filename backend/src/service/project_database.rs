@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ProjectPermissions;
+use crate::auth::permissions::DatabasePermissions;
 use crate::db::database::ProjectInstance;
 use crate::db::project::ProjectId;
 use crate::service::database::{
@@ -198,7 +198,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
     /// Engines without named databases (Redis) are listed once per instance.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_VIEW`].
+    /// Requires [`DatabasePermissions::VIEW`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::agent_error, db::failure <- [sql:*])]
@@ -207,10 +207,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
         #[special] auth: Authentication,
         project_id: ProjectId,
     ) -> Result<Vec<ProjectDatabaseInfo>, _> {
-        auth.require::<_, _, ListProjectDatabasesError>(
-            project_id,
-            ProjectPermissions::DATABASE_VIEW,
-        )?;
+        auth.require::<_, _, ListProjectDatabasesError>(project_id, DatabasePermissions::VIEW)?;
 
         let instances = self
             .project_instances::<ListProjectDatabasesError>(project_id, None)
@@ -272,7 +269,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
     /// project, so a second one is refused.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::MANAGE`].
     #[route("", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{name_invalid, name_taken, limit_exceeded, type_unavailable,
@@ -284,10 +281,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
         project_id: ProjectId,
         payload: CreateProjectDatabase,
     ) -> Result<ProjectDatabaseInfo, _> {
-        auth.require::<_, _, CreateProjectDatabaseError>(
-            project_id,
-            ProjectPermissions::DATABASE_MANAGE,
-        )?;
+        auth.require::<_, _, CreateProjectDatabaseError>(project_id, DatabasePermissions::MANAGE)?;
 
         let username: String = payload
             .name
@@ -371,7 +365,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
     /// the whole instance is deleted.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::MANAGE`].
     #[route("/{instance_id}/{database_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
@@ -382,10 +376,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
         instance_id: Uuid,
         database_id: Uuid,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteProjectDatabaseError>(
-            project_id,
-            ProjectPermissions::DATABASE_MANAGE,
-        )?;
+        auth.require::<_, _, DeleteProjectDatabaseError>(project_id, DatabasePermissions::MANAGE)?;
 
         let instance = self
             .require_instance::<DeleteProjectDatabaseError>(project_id, instance_id)
