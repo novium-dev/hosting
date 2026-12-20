@@ -2,8 +2,8 @@ use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, ServerPermissions};
 use crate::db::server::schedule::{
-    MAX_SCHEDULE_NAME, MAX_SCHEDULE_TASKS, MAX_SERVER_SCHEDULES, SchedulePolicy, ScheduleTask,
-    next_run, normalize_cron, parse_cron,
+    self, MAX_SCHEDULE_NAME, MAX_SCHEDULE_TASKS, MAX_SERVER_SCHEDULES, ScheduleFields,
+    SchedulePolicy, ScheduleTask, next_run, normalize_cron, parse_cron,
 };
 use crate::db::server::{Server, ServerId};
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
@@ -24,8 +24,7 @@ use daemon_common::service::schedule::schedule_service_error::{
     RunScheduleError as NodeRunScheduleError, UpdateScheduleError as NodeUpdateScheduleError,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::types::JsonValue;
-use sqlx::{PgConnection, query, query_scalar};
+use sqlx::PgConnection;
 use tracing::error;
 use zelus::service;
 
@@ -62,6 +61,17 @@ struct ValidSchedule {
 }
 
 impl ValidSchedule {
+    fn fields<'a>(&'a self, payload: &SchedulePayloadRequest) -> ScheduleFields<'a> {
+        ScheduleFields {
+            name: &self.name,
+            enabled: payload.enabled,
+            policy: payload.policy,
+            cron: &self.cron,
+            timezone: &self.timezone,
+            tasks: &self.tasks,
+        }
+    }
+
     fn node_payload(
         &self,
         payload: &SchedulePayloadRequest,
@@ -236,20 +246,8 @@ impl Backend {
         server: &Server,
         backup_limit: Option<u32>,
     ) -> Result<(), E> {
-        let schedules = query!(
-            r#"SELECT id, node_schedule_id AS "node_schedule_id!", policy AS "policy: SchedulePolicy",
-                      cron, timezone, tasks AS "tasks: JsonValue"
-               FROM server_schedules
-               WHERE server = $1 AND enabled AND node_schedule_id IS NOT NULL"#,
-            &server.id
-        )
-        .fetch_all(conn)
-        .await?;
-
-        for schedule in schedules {
-            let tasks: Vec<ScheduleTask> =
-                serde_json::from_value(schedule.tasks).unwrap_or_default();
-            if !tasks.iter().any(ScheduleTask::creates_backups) {
+        for schedule in schedule::list_synchronized(conn, server.id).await? {
+            if !schedule.tasks.iter().any(ScheduleTask::creates_backups) {
                 continue;
             }
 
@@ -257,7 +255,7 @@ impl Backend {
                 schedule.policy,
                 &schedule.cron,
                 &schedule.timezone,
-                tasks.into_iter(),
+                schedule.tasks.into_iter(),
                 backup_limit,
             ) else {
                 error!(
@@ -309,39 +307,24 @@ pub(crate) impl ScheduleService for Backend {
     ) -> Result<Vec<ScheduleInfo>, _> {
         auth.require::<_, _, ListSchedulesError>(server_id, ServerPermissions::SCHEDULE_VIEW)?;
 
-        Ok(query!(
-            r#"SELECT
-                id,
-                node_schedule_id,
-                name,
-                enabled AS "enabled: bool",
-                policy AS "policy: SchedulePolicy",
-                cron,
-                timezone,
-                tasks AS "tasks: JsonValue"
-               FROM server_schedules
-               WHERE server = $1
-               ORDER BY id"#,
-            &server_id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|row| ScheduleInfo {
-            next_run: row
-                .enabled
-                .then(|| next_run(&row.cron, &row.timezone))
-                .flatten(),
-            synchronized: row.node_schedule_id.is_some(),
-            id: row.id,
-            name: row.name,
-            enabled: row.enabled,
-            policy: row.policy,
-            cron: row.cron,
-            timezone: row.timezone,
-            tasks: serde_json::from_value(row.tasks).unwrap_or_default(),
-        })
-        .collect())
+        Ok(schedule::list(&*self.database, server_id)
+            .await?
+            .into_iter()
+            .map(|row| ScheduleInfo {
+                next_run: row
+                    .enabled
+                    .then(|| next_run(&row.cron, &row.timezone))
+                    .flatten(),
+                synchronized: row.node_schedule_id.is_some(),
+                id: row.id,
+                name: row.name,
+                enabled: row.enabled,
+                policy: row.policy,
+                cron: row.cron,
+                timezone: row.timezone,
+                tasks: row.tasks,
+            })
+            .collect())
     }
 
     /// Creates a schedule and pushes it to the server's node.
@@ -392,46 +375,25 @@ pub(crate) impl ScheduleService for Backend {
         let backend = self.clone();
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
-                if !bypasses_limits {
-                    let current = query_scalar!(
-                        r#"SELECT count(*) AS "count!" FROM server_schedules WHERE server = $1"#,
-                        &server_id
-                    )
-                    .fetch_one(&mut **tx)
-                    .await?;
-
-                    if current >= MAX_SERVER_SCHEDULES {
-                        return Err(CreateScheduleError::ScheduleLimitExceeded);
-                    }
+                if !bypasses_limits
+                    && schedule::count(&mut **tx, server_id).await? >= MAX_SERVER_SCHEDULES
+                {
+                    return Err(CreateScheduleError::ScheduleLimitExceeded);
                 }
 
-                let tasks = serde_json::to_value(&valid.tasks).unwrap_or_default();
-                let schedule_id = query_scalar!(
-                    r#"INSERT INTO server_schedules (server, name, enabled, policy, cron, timezone, tasks)
-                       VALUES ($1, $2, $3, $4, $5, $6, $7)
-                       RETURNING id"#,
-                    &server_id,
-                    valid.name,
-                    payload.enabled,
-                    payload.policy as SchedulePolicy,
-                    valid.cron,
-                    valid.timezone,
-                    tasks,
-                )
-                .fetch_one(&mut **tx)
-                .await?;
+                let schedule_id = valid.fields(&payload).insert(&mut **tx, server_id).await?;
 
                 let node_schedule_id = backend
-                    .sync_schedule::<CreateScheduleError>(&server, payload.enabled, None, node_payload)
+                    .sync_schedule::<CreateScheduleError>(
+                        &server,
+                        payload.enabled,
+                        None,
+                        node_payload,
+                    )
                     .await?;
 
-                let stored = query!(
-                    "UPDATE server_schedules SET node_schedule_id = $1 WHERE id = $2",
-                    node_schedule_id,
-                    schedule_id
-                )
-                .execute(&mut **tx)
-                .await;
+                let stored =
+                    schedule::set_node_schedule(&mut **tx, schedule_id, node_schedule_id).await;
 
                 if let Err(err) = stored {
                     if let Some(id) = node_schedule_id
@@ -497,24 +459,11 @@ pub(crate) impl ScheduleService for Backend {
         let backend = self.clone();
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
-                let tasks = serde_json::to_value(&valid.tasks).unwrap_or_default();
-                let current_node_schedule_id = query_scalar!(
-                    r#"UPDATE server_schedules
-                       SET name = $1, enabled = $2, policy = $3, cron = $4, timezone = $5, tasks = $6
-                       WHERE id = $7 AND server = $8
-                       RETURNING node_schedule_id"#,
-                    valid.name,
-                    payload.enabled,
-                    payload.policy as SchedulePolicy,
-                    valid.cron,
-                    valid.timezone,
-                    tasks,
-                    schedule_id,
-                    &server_id,
-                )
-                .fetch_optional(&mut **tx)
-                .await?
-                .ok_or(UpdateScheduleError::ScheduleNotFound)?;
+                let current_node_schedule_id = valid
+                    .fields(&payload)
+                    .update(&mut **tx, server_id, schedule_id)
+                    .await?
+                    .ok_or(UpdateScheduleError::ScheduleNotFound)?;
 
                 let node_schedule_id = backend
                     .sync_schedule::<UpdateScheduleError>(
@@ -525,13 +474,7 @@ pub(crate) impl ScheduleService for Backend {
                     )
                     .await?;
 
-                query!(
-                    "UPDATE server_schedules SET node_schedule_id = $1 WHERE id = $2",
-                    node_schedule_id,
-                    schedule_id
-                )
-                .execute(&mut **tx)
-                .await?;
+                schedule::set_node_schedule(&mut **tx, schedule_id, node_schedule_id).await?;
 
                 Ok(())
             })
@@ -566,18 +509,11 @@ pub(crate) impl ScheduleService for Backend {
 
         let server = self.find_server::<RunScheduleError>(server_id).await?;
 
-        let schedule = query!(
-            r#"SELECT node_schedule_id, tasks AS "tasks: JsonValue"
-             FROM server_schedules WHERE id = $1 AND server = $2"#,
-            schedule_id,
-            &server_id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .ok_or(RunScheduleError::ScheduleNotFound)?;
+        let schedule = schedule::find_runnable(&*self.database, server_id, schedule_id)
+            .await?
+            .ok_or(RunScheduleError::ScheduleNotFound)?;
 
-        let tasks: Vec<ScheduleTask> = serde_json::from_value(schedule.tasks).unwrap_or_default();
-        require_task_permissions::<RunScheduleError>(&auth, server_id, &tasks)?;
+        require_task_permissions::<RunScheduleError>(&auth, server_id, &schedule.tasks)?;
 
         let node_schedule_id = schedule
             .node_schedule_id
@@ -623,14 +559,9 @@ pub(crate) impl ScheduleService for Backend {
 
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
-                let node_schedule_id = query_scalar!(
-                    "DELETE FROM server_schedules WHERE id = $1 AND server = $2 RETURNING node_schedule_id",
-                    schedule_id,
-                    &server_id
-                )
-                .fetch_optional(&mut **tx)
-                .await?
-                .ok_or(DeleteScheduleError::ScheduleNotFound)?;
+                let node_schedule_id = schedule::delete(&mut **tx, server_id, schedule_id)
+                    .await?
+                    .ok_or(DeleteScheduleError::ScheduleNotFound)?;
 
                 if let Some(id) = node_schedule_id {
                     match server
