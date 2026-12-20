@@ -2,6 +2,7 @@ use super::*;
 use crate::auth::node::NodeSignature;
 use crate::auth::user::hash_daemon_password;
 use crate::cluster::SyncTarget;
+use crate::db::database::host::{self, NewHost};
 use crate::db::node::insert_storages;
 use crate::registration::{DatabaseHostRegistration, NodeRegistration};
 use crate::routes::edge::TraefikConfig;
@@ -299,14 +300,13 @@ pub(crate) impl InternalService for Backend {
             let mut conn = self.database.acquire().await?;
             conn.transaction(|tx| {
                 Box::pin(async move {
-                    query!(
-                        "INSERT INTO database_hosts (id, display, url, public_host) VALUES ($1, $2, $3, $4)",
-                        &uuid,
-                        registration.display,
-                        config.base_url.as_str(),
-                        registration.public_host
-                    )
-                    .execute(&mut **tx)
+                    NewHost {
+                        id: uuid,
+                        display: &registration.display,
+                        url: config.base_url.as_str(),
+                        public_host: &registration.public_host,
+                    }
+                    .insert(&mut **tx)
                     .await
                     .inspect_err(|err| error!("Failed to insert database host: {err:?}"))?;
 
@@ -319,17 +319,9 @@ pub(crate) impl InternalService for Backend {
                     .await
                     .inspect_err(|err| error!("Failed to insert database host groups: {err:?}"))?;
 
-                    for (kind, port) in config.ports {
-                        query!(
-                            "INSERT INTO database_host_ports (host, kind, port) VALUES ($1, $2, $3)",
-                            &uuid,
-                            kind.as_str(),
-                            i32::from(port)
-                        )
-                        .execute(&mut **tx)
+                    host::replace_ports(tx, uuid, &config.ports)
                         .await
-                        .inspect_err(|err| error!("Failed to insert database host port: {err:?}"))?;
-                    }
+                        .inspect_err(|err| error!("Failed to insert database host ports: {err:?}"))?;
 
                     backend.sync(tx, SyncTarget::DatabaseHosts).await?;
 

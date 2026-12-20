@@ -3,7 +3,9 @@ use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, DatabasePermissions};
 use crate::cluster::JOB_LOCK_TTL;
+use crate::db::Change;
 use crate::db::database::ProjectInstance;
+use crate::db::database::backup_job::{self, JobRun, NewBackupJob};
 use crate::db::project::ProjectId;
 use crate::db::server::schedule::{next_run, normalize_cron, parse_cron};
 use crate::service::database::agent_failure;
@@ -29,11 +31,8 @@ use database_agent_common::service::backup::backup_service_error::{
     DownloadDatabaseBackupError as AgentDownloadError, ListDatabaseBackupsError as AgentListError,
     RestoreDatabaseBackupError as AgentRestoreError, UpdateDatabaseBackupError as AgentUpdateError,
 };
-use database_agent_common::service::database::DatabaseService as _;
 use database_agent_common::types::{BackupOperation, DatabaseType, StoredBackup};
 use serde::{Deserialize, Serialize};
-use sqlx::query;
-use sqlx::types::Json;
 use uuid::Uuid;
 use zelus::http::HeaderValue;
 use zelus::{define_query_variable, service};
@@ -147,7 +146,7 @@ where
         AgentListError::InstanceNotFound => <E as FromDatabaseInstanceNotFound>::from(),
         AgentListError::InstanceUnsupported => <E as FromDatabaseBackupUnsupported>::from(),
         AgentListError::DatabaseNotFound => <E as FromDatabaseNotFound>::from(),
-        other => agent_failure(&other),
+        other => agent_failure(other),
     }
 }
 
@@ -163,40 +162,17 @@ impl Backend {
         instance: Uuid,
         database: Uuid,
     ) -> Result<Option<DatabaseBackupJob>, sqlx::Error> {
-        Ok(query!(
-            r#"SELECT enabled, cron, timezone, retention AS "retention: Json<BackupRetention>",
-                   next_run, last_run, last_error
-               FROM database_backup_jobs
-               WHERE instance = $1 AND database = $2"#,
-            instance,
-            database
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .map(|row| DatabaseBackupJob {
-            enabled: row.enabled,
-            cron: row.cron,
-            timezone: row.timezone,
-            retention: row.retention.0,
-            next_run: row.next_run,
-            last_run: row.last_run,
-            last_error: row.last_error.as_deref().and_then(JobError::parse),
-        }))
-    }
-
-    pub(crate) async fn delete_backup_job(
-        &self,
-        instance: Uuid,
-        database: Uuid,
-    ) -> Result<(), sqlx::Error> {
-        query!(
-            "DELETE FROM database_backup_jobs WHERE instance = $1 AND database = $2",
-            instance,
-            database
-        )
-        .execute(&*self.database)
-        .await?;
-        Ok(())
+        Ok(backup_job::find(&*self.database, instance, database)
+            .await?
+            .map(|row| DatabaseBackupJob {
+                enabled: row.enabled,
+                cron: row.cron,
+                timezone: row.timezone,
+                retention: row.retention,
+                next_run: row.next_run,
+                last_run: row.last_run,
+                last_error: row.last_error.as_deref().and_then(JobError::parse),
+            }))
     }
 
     pub(crate) fn spawn_database_backup_jobs(&self) {
@@ -222,20 +198,7 @@ impl Backend {
 
     async fn run_database_backup_jobs(&self) -> Result<(), sqlx::Error> {
         let now = Utc::now();
-        let jobs = query!(
-            r#"SELECT database_backup_jobs.instance, database_backup_jobs.database,
-                   database_backup_jobs.cron, database_backup_jobs.timezone,
-                   database_backup_jobs.retention AS "retention: Json<BackupRetention>",
-                   database_backup_jobs.next_run, database_backup_jobs.prune_pending,
-                   database_instances.host
-               FROM database_backup_jobs
-               JOIN database_instances ON database_instances.id = database_backup_jobs.instance
-               WHERE database_backup_jobs.enabled
-                 AND (database_backup_jobs.prune_pending OR database_backup_jobs.next_run <= $1)"#,
-            now
-        )
-        .fetch_all(&*self.database)
-        .await?;
+        let jobs = backup_job::due(&*self.database, now).await?;
 
         for job in jobs {
             let Some(host) = self.database_host(job.host).await else {
@@ -263,7 +226,6 @@ impl Backend {
 
             let mut prune_pending = job.prune_pending;
             if prune_pending && listing.running.is_none() {
-                let retention = job.retention.0;
                 let candidates: Vec<RetentionCandidate> = listing
                     .backups
                     .iter()
@@ -274,7 +236,7 @@ impl Backend {
                     .collect();
 
                 let mut pruned = true;
-                for backup_id in retention.apply(&candidates).remove {
+                for backup_id in job.retention.apply(&candidates).remove {
                     match host
                         .sdk
                         .delete_database_backup(job.instance, job.database, backup_id)
@@ -295,10 +257,10 @@ impl Backend {
             }
 
             let due = job.next_run.is_some_and(|next| next <= now);
-            let mut last_error: Option<Option<JobError>> = None;
+            let mut last_error = Change::Keep;
             if due {
                 if listing.running.is_some() {
-                    last_error = Some(Some(JobError::Busy));
+                    last_error = Change::Set(Some(JobError::Busy));
                 } else {
                     match host
                         .sdk
@@ -307,7 +269,7 @@ impl Backend {
                     {
                         Ok(_) => {
                             prune_pending = true;
-                            last_error = Some(None);
+                            last_error = Change::Set(None);
                         }
                         Err(err) => {
                             tracing::warn!(
@@ -315,7 +277,7 @@ impl Backend {
                                 job.instance,
                                 job.database
                             );
-                            last_error = Some(Some(match err {
+                            last_error = Change::Set(Some(match err {
                                 AgentCreateError::InstanceOffline => JobError::Offline,
                                 AgentCreateError::BackupBusy => JobError::Busy,
                                 AgentCreateError::DatabaseNotFound => JobError::DatabaseMissing,
@@ -332,23 +294,16 @@ impl Backend {
                 job.next_run
             };
 
-            query!(
-                r#"UPDATE database_backup_jobs
-                   SET prune_pending = $3,
-                       next_run = $4,
-                       last_run = CASE WHEN $5 THEN $6 ELSE last_run END,
-                       last_error = CASE WHEN $7 THEN $8 ELSE last_error END
-                   WHERE instance = $1 AND database = $2"#,
-                job.instance,
-                job.database,
+            JobRun {
                 prune_pending,
-                upcoming,
-                due,
-                now,
-                last_error.is_some(),
-                last_error.flatten().map(JobError::as_str)
-            )
-            .execute(&*self.database)
+                next_run: upcoming,
+                ran_at: due.then_some(now),
+                last_error: match last_error {
+                    Change::Keep => Change::Keep,
+                    Change::Set(error) => Change::Set(error.map(JobError::as_str)),
+                },
+            }
+            .record(&*self.database, job.instance, job.database)
             .await?;
         }
 
@@ -461,7 +416,7 @@ pub(crate) impl DatabaseBackupService for Backend {
                 }
                 AgentCreateError::DatabaseNotFound => CreateDatabaseBackupError::DatabaseNotFound,
                 AgentCreateError::BackupBusy => CreateDatabaseBackupError::DatabaseBackupBusy,
-                other => agent_failure(&other),
+                other => agent_failure(other),
             })
     }
 
@@ -492,14 +447,8 @@ pub(crate) impl DatabaseBackupService for Backend {
         require_backups::<DownloadDatabaseBackupError>(&instance)?;
 
         let database = instance
-            .host
-            .sdk
-            .get_database(instance.id, database_id)
-            .await
-            .map_err(|err| {
-                tracing::debug!("Unable to read the database {database_id}: {err:?}");
-                DownloadDatabaseBackupError::DatabaseNotFound
-            })?;
+            .named_database::<DownloadDatabaseBackupError>(database_id)
+            .await?;
 
         let response = instance
             .host
@@ -517,11 +466,11 @@ pub(crate) impl DatabaseBackupService for Backend {
                     DownloadDatabaseBackupError::DatabaseNotFound
                 }
                 AgentDownloadError::BackupNotFound => DownloadDatabaseBackupError::BackupNotFound,
-                other => agent_failure(&other),
+                other => agent_failure(other),
             })?;
 
         let FileResponse::Header { stream, .. } = response else {
-            return Err(agent_failure(&"the agent sent an unexpected response"));
+            return Err(agent_failure("the agent sent an unexpected response"));
         };
 
         let file_name = format!(
@@ -581,7 +530,7 @@ pub(crate) impl DatabaseBackupService for Backend {
                 }
                 AgentUpdateError::DatabaseNotFound => UpdateDatabaseBackupError::DatabaseNotFound,
                 AgentUpdateError::BackupNotFound => UpdateDatabaseBackupError::BackupNotFound,
-                other => agent_failure(&other),
+                other => agent_failure(other),
             })
     }
 
@@ -625,7 +574,7 @@ pub(crate) impl DatabaseBackupService for Backend {
                 }
                 AgentDeleteError::DatabaseNotFound => DeleteDatabaseBackupError::DatabaseNotFound,
                 AgentDeleteError::BackupNotFound => DeleteDatabaseBackupError::BackupNotFound,
-                other => agent_failure(&other),
+                other => agent_failure(other),
             })
     }
 
@@ -673,7 +622,7 @@ pub(crate) impl DatabaseBackupService for Backend {
                 AgentRestoreError::DatabaseNotFound => RestoreDatabaseBackupError::DatabaseNotFound,
                 AgentRestoreError::BackupNotFound => RestoreDatabaseBackupError::BackupNotFound,
                 AgentRestoreError::BackupBusy => RestoreDatabaseBackupError::DatabaseBackupBusy,
-                other => agent_failure(&other),
+                other => agent_failure(other),
             })
     }
 
@@ -729,42 +678,29 @@ pub(crate) impl DatabaseBackupService for Backend {
         }
 
         instance
-            .host
-            .sdk
-            .get_database(instance.id, database_id)
-            .await
-            .map_err(|err| {
-                tracing::debug!("Unable to read the database {database_id}: {err:?}");
-                SetDatabaseBackupJobError::DatabaseNotFound
-            })?;
+            .named_database::<SetDatabaseBackupJobError>(database_id)
+            .await?;
 
         let upcoming = payload
             .enabled
             .then(|| next_run(&cron, &timezone))
             .flatten();
 
-        query!(
-            r#"INSERT INTO database_backup_jobs
-                   (instance, database, enabled, cron, timezone, retention, next_run)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)
-               ON CONFLICT (instance, database) DO UPDATE
-               SET enabled = EXCLUDED.enabled, cron = EXCLUDED.cron,
-                   timezone = EXCLUDED.timezone, retention = EXCLUDED.retention,
-                   next_run = EXCLUDED.next_run"#,
-            instance.id,
-            database_id,
-            payload.enabled,
-            cron,
-            timezone,
-            Json(payload.retention) as _,
-            upcoming
-        )
-        .execute(&*self.database)
+        NewBackupJob {
+            instance: instance.id,
+            database: database_id,
+            enabled: payload.enabled,
+            cron: &cron,
+            timezone: &timezone,
+            retention: payload.retention,
+            next_run: upcoming,
+        }
+        .upsert(&*self.database)
         .await?;
 
         self.backup_job(instance.id, database_id)
             .await?
-            .ok_or_else(|| agent_failure(&"the backup job vanished after saving it"))
+            .ok_or_else(|| agent_failure("the backup job vanished after saving it"))
     }
 
     /// Removes the database's automatic backup job. Existing backups are kept.
@@ -790,7 +726,7 @@ pub(crate) impl DatabaseBackupService for Backend {
             .require_instance::<DeleteDatabaseBackupJobError>(project_id, instance_id)
             .await?;
 
-        self.delete_backup_job(instance.id, database_id).await?;
+        backup_job::delete(&*self.database, instance.id, database_id).await?;
         Ok(())
     }
 }

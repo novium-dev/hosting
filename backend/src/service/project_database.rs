@@ -2,7 +2,7 @@ use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::DatabasePermissions;
-use crate::db::database::ProjectInstance;
+use crate::db::database::{ProjectInstance, backup_job};
 use crate::db::project::ProjectId;
 use crate::service::database::{
     InstanceUserInfo, Provision, agent_failure, connection_info, validate_username,
@@ -96,10 +96,10 @@ where
             .sdk
             .get_instance(instance.id)
             .await
-            .map_err(|err| agent_failure::<E>(&err))?;
+            .map_err(agent_failure::<E>)?;
 
         if remote.data.suspended {
-            return Err(agent_failure::<E>(&"the instance is suspended"));
+            return Err(agent_failure::<E>("the instance is suspended"));
         }
 
         match remote.utilization.state {
@@ -110,7 +110,7 @@ where
                     .sdk
                     .power_instance(instance.id, PowerAction::Start)
                     .await
-                    .map_err(|err| agent_failure::<E>(&err))?;
+                    .map_err(agent_failure::<E>)?;
             }
             ContainerState::Offline | ContainerState::Starting | ContainerState::Stopping => {}
         }
@@ -149,7 +149,7 @@ async fn create_named_database(
         };
 
         if !warming {
-            return Err(agent_failure(&error));
+            return Err(agent_failure(error));
         }
         if Instant::now() >= deadline {
             tracing::warn!("The engine did not accept a new database in time: {error:?}");
@@ -179,7 +179,7 @@ async fn create_owner(
         };
 
         if !warming {
-            return Err(agent_failure(&error));
+            return Err(agent_failure(error));
         }
         if Instant::now() >= deadline {
             tracing::warn!("The engine did not accept a new user in time: {error:?}");
@@ -226,7 +226,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
                 .sdk
                 .list_users(instance.id)
                 .await
-                .map_err(|err| agent_failure::<ListProjectDatabasesError>(&err))?;
+                .map_err(agent_failure::<ListProjectDatabasesError>)?;
 
             if !instance.kind.has_named_databases() {
                 infos.push(database_info(&instance, state, suspended, None, users));
@@ -238,7 +238,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
                 .sdk
                 .list_databases(instance.id)
                 .await
-                .map_err(|err| agent_failure::<ListProjectDatabasesError>(&err))?;
+                .map_err(agent_failure::<ListProjectDatabasesError>)?;
 
             for database in &databases {
                 let granted = users
@@ -388,8 +388,8 @@ pub(crate) impl ProjectDatabaseService for Backend {
                 .sdk
                 .delete_database(instance.id, database_id)
                 .await
-                .map_err(|err| agent_failure::<DeleteProjectDatabaseError>(&err))?;
-            self.delete_backup_job(instance.id, database_id).await?;
+                .map_err(agent_failure::<DeleteProjectDatabaseError>)?;
+            backup_job::delete(&*self.database, instance.id, database_id).await?;
             return Ok(());
         }
 

@@ -2,8 +2,9 @@ use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, DatabasePermissions};
-use crate::db::database::{MAX_PROJECT_INSTANCES, ProjectInstance};
-use crate::db::project::ProjectId;
+use crate::db::database::instance::{self, NewInstance};
+use crate::db::database::{MAX_PROJECT_INSTANCES, ProjectInstance, backup_job};
+use crate::db::project::{self, ProjectId};
 use crate::service::database::database_service_error::{
     CreateInstanceDatabaseError, CreateInstanceUserError, CreateProjectInstanceError,
     DeleteInstanceDatabaseError, DeleteInstanceUserError, DeleteProjectInstanceError,
@@ -15,6 +16,7 @@ use crate::service::database_backup::{attachment, dump_extension, require_backup
 use crate::service::error_database_agent_error::FromDatabaseAgentError;
 use crate::service::error_database_instance_not_found::FromDatabaseInstanceNotFound;
 use crate::service::error_database_limit_exceeded::FromDatabaseLimitExceeded;
+use crate::service::error_database_not_found::FromDatabaseNotFound;
 use crate::service::error_database_type_unavailable::FromDatabaseTypeUnavailable;
 use crate::service::error_project_not_found::FromProjectNotFound;
 use crate::utils::name::display_name;
@@ -30,7 +32,6 @@ use database_agent_common::types::{
     StoredUser, UserGrant, validate_database_name,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_scalar};
 use std::sync::Arc;
 use tracing::debug;
 use uuid::Uuid;
@@ -50,6 +51,24 @@ pub(crate) struct ProjectInstanceInfo {
     pub(crate) disk_limit: Option<i64>,
     pub(crate) suspended: bool,
     pub(crate) created: chrono::DateTime<chrono::Utc>,
+}
+
+impl ProjectInstanceInfo {
+    fn new(instance: ProjectInstance, state: ContainerState, remote: Option<&ApiInstance>) -> Self {
+        Self {
+            id: instance.id,
+            kind: instance.kind,
+            host: instance.host.public_host.clone(),
+            port: instance.host.port(instance.kind),
+            display: instance.display,
+            state,
+            utilization: remote.map(|remote| remote.utilization),
+            memory_limit: remote.map(|remote| remote.data.memory),
+            disk_limit: remote.map(|remote| remote.data.disk),
+            suspended: remote.is_some_and(|remote| remote.data.suspended),
+            created: instance.created,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -96,7 +115,7 @@ pub(crate) struct SetInstanceUserGrants {
     pub(crate) grants: Vec<UserGrant>,
 }
 
-pub(crate) fn agent_failure<E: FromDatabaseAgentError>(error: &impl core::fmt::Debug) -> E {
+pub(crate) fn agent_failure<E: FromDatabaseAgentError>(error: impl core::fmt::Debug) -> E {
     tracing::error!("The database agent returned an error: {error:?}");
     <E as FromDatabaseAgentError>::from()
 }
@@ -118,18 +137,38 @@ fn default_database<'a>(user: &StoredUser, databases: &'a [StoredDatabase]) -> O
     })
 }
 
-fn user_info(
-    instance: &ProjectInstance,
-    user: StoredUser,
-    databases: &[StoredDatabase],
-) -> InstanceUserInfo {
-    let path = if instance.kind.has_named_databases() {
-        default_database(&user, databases).unwrap_or_default()
-    } else {
-        ""
-    };
+impl ProjectInstance {
+    async fn user_info<E: FromDatabaseAgentError>(
+        &self,
+        user: StoredUser,
+    ) -> Result<InstanceUserInfo, E> {
+        if !self.kind.has_named_databases() {
+            return Ok(connection_info(self, user, ""));
+        }
 
-    connection_info(instance, user, path)
+        let databases = self
+            .host
+            .sdk
+            .list_databases(self.id)
+            .await
+            .map_err(agent_failure::<E>)?;
+        let path = default_database(&user, &databases).unwrap_or_default();
+        Ok(connection_info(self, user, path))
+    }
+
+    pub(crate) async fn named_database<E: FromDatabaseNotFound>(
+        &self,
+        database: Uuid,
+    ) -> Result<StoredDatabase, E> {
+        self.host
+            .sdk
+            .get_database(self.id, database)
+            .await
+            .map_err(|err| {
+                debug!("Unable to read the database {database}: {err:?}");
+                <E as FromDatabaseNotFound>::from()
+            })
+    }
 }
 
 pub(crate) fn connection_info(
@@ -203,38 +242,20 @@ impl Backend {
         let created = chrono::Utc::now();
         let slot = detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
-                query!(
-                    "SELECT id FROM projects WHERE id = $1 FOR UPDATE",
-                    &project_id
-                )
-                .fetch_optional(&mut **tx)
-                .await?
-                .ok_or_else(<E as FromProjectNotFound>::from)?;
+                if !project::lock(&mut **tx, project_id).await? {
+                    return Err(<E as FromProjectNotFound>::from());
+                }
 
                 match mode {
                     Provision::Reuse => {
-                        let existing = query_scalar!(
-                            "SELECT id FROM database_instances
-                             WHERE project = $1 AND kind = $2
-                             ORDER BY created LIMIT 1",
-                            &project_id,
-                            kind.as_str()
-                        )
-                        .fetch_optional(&mut **tx)
-                        .await?;
-
-                        if let Some(id) = existing {
+                        if let Some(id) =
+                            instance::oldest_of_kind(&mut **tx, project_id, kind).await?
+                        {
                             return Ok(ProvisionedSlot::Existing(id));
                         }
                     }
                     Provision::Fresh { bypass_limit } => {
-                        let count = query_scalar!(
-                            r#"SELECT COUNT(*) AS "count!" FROM database_instances WHERE project = $1"#,
-                            &project_id
-                        )
-                        .fetch_one(&mut **tx)
-                        .await?;
-
+                        let count = instance::count_for_project(&mut **tx, project_id).await?;
                         if count >= MAX_PROJECT_INSTANCES && !bypass_limit {
                             return Err(<E as FromDatabaseLimitExceeded>::from());
                         }
@@ -245,19 +266,17 @@ impl Backend {
                     .sdk
                     .create_instance(create)
                     .await
-                    .map_err(|err| agent_failure::<E>(&err))?;
+                    .map_err(agent_failure::<E>)?;
 
-                let stored = query!(
-                    "INSERT INTO database_instances (id, host, project, kind, display, created)
-                     VALUES ($1, $2, $3, $4, $5, $6)",
-                    remote.data.uuid,
-                    agent.id,
-                    &project_id,
-                    kind.as_str(),
-                    stored_display,
-                    created
-                )
-                .execute(&mut **tx)
+                let stored = NewInstance {
+                    id: remote.data.uuid,
+                    host: agent.id,
+                    project: project_id,
+                    kind,
+                    display: &stored_display,
+                    created,
+                }
+                .insert(&mut **tx)
                 .await;
 
                 if let Err(err) = stored {
@@ -316,16 +335,14 @@ impl Backend {
     {
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
-                query!("DELETE FROM database_instances WHERE id = $1", instance.id)
-                    .execute(&mut **tx)
-                    .await?;
+                instance::delete(&mut **tx, instance.id, None).await?;
 
                 instance
                     .host
                     .sdk
                     .delete_instance(instance.id)
                     .await
-                    .map_err(|err| agent_failure::<E>(&err))?;
+                    .map_err(agent_failure::<E>)?;
 
                 Ok(())
             })
@@ -370,22 +387,10 @@ pub(crate) impl DatabaseService for Backend {
         let mut infos = Vec::with_capacity(instances.len());
         for instance in instances {
             let remote = instance.host.sdk.get_instance(instance.id).await.ok();
-
-            infos.push(ProjectInstanceInfo {
-                id: instance.id,
-                kind: instance.kind,
-                display: instance.display,
-                host: instance.host.public_host.clone(),
-                port: instance.host.port(instance.kind),
-                state: remote
-                    .as_ref()
-                    .map_or(ContainerState::Offline, |remote| remote.utilization.state),
-                memory_limit: remote.as_ref().map(|remote| remote.data.memory),
-                disk_limit: remote.as_ref().map(|remote| remote.data.disk),
-                suspended: remote.as_ref().is_some_and(|remote| remote.data.suspended),
-                utilization: remote.map(|remote| remote.utilization),
-                created: instance.created,
-            });
+            let state = remote
+                .as_ref()
+                .map_or(ContainerState::Offline, |remote| remote.utilization.state);
+            infos.push(ProjectInstanceInfo::new(instance, state, remote.as_ref()));
         }
 
         Ok(infos)
@@ -429,19 +434,10 @@ pub(crate) impl DatabaseService for Backend {
             )
             .await?;
 
-        Ok(ProjectInstanceInfo {
-            id: instance.id,
-            kind: instance.kind,
-            host: instance.host.public_host.clone(),
-            port: instance.host.port(instance.kind),
-            display: instance.display,
-            state: ContainerState::Starting,
-            utilization: None,
-            memory_limit: remote.as_ref().map(|remote| remote.data.memory),
-            disk_limit: remote.as_ref().map(|remote| remote.data.disk),
-            suspended: remote.is_some_and(|remote| remote.data.suspended),
-            created: instance.created,
-        })
+        let mut info =
+            ProjectInstanceInfo::new(instance, ContainerState::Starting, remote.as_ref());
+        info.utilization = None;
+        Ok(info)
     }
 
     /// Deletes an instance together with everything stored in it.
@@ -492,7 +488,7 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .power_instance(instance.id, action)
             .await
-            .map_err(|err| agent_failure::<PowerProjectInstanceError>(&err))
+            .map_err(agent_failure::<PowerProjectInstanceError>)
     }
 
     /// Lists the databases on one of the project's instances.
@@ -519,7 +515,7 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .list_databases(instance.id)
             .await
-            .map_err(|err| agent_failure::<ListInstanceDatabasesError>(&err))?
+            .map_err(agent_failure::<ListInstanceDatabasesError>)?
             .into_iter()
             .map(|database| InstanceDatabaseInfo { database })
             .collect())
@@ -555,7 +551,7 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .create_database(instance.id, payload.name)
             .await
-            .map_err(|err| agent_failure::<CreateInstanceDatabaseError>(&err))?;
+            .map_err(agent_failure::<CreateInstanceDatabaseError>)?;
 
         Ok(InstanceDatabaseInfo { database })
     }
@@ -585,9 +581,9 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .delete_database(instance.id, database_id)
             .await
-            .map_err(|err| agent_failure::<DeleteInstanceDatabaseError>(&err))?;
+            .map_err(agent_failure::<DeleteInstanceDatabaseError>)?;
 
-        self.delete_backup_job(instance.id, database_id).await?;
+        backup_job::delete(&*self.database, instance.id, database_id).await?;
         Ok(())
     }
 
@@ -614,14 +610,8 @@ pub(crate) impl DatabaseService for Backend {
         require_backups::<ExportInstanceDatabaseError>(&instance)?;
 
         let database = instance
-            .host
-            .sdk
-            .get_database(instance.id, database_id)
-            .await
-            .map_err(|err| {
-                debug!("Unable to read the database {database_id}: {err:?}");
-                ExportInstanceDatabaseError::DatabaseNotFound
-            })?;
+            .named_database::<ExportInstanceDatabaseError>(database_id)
+            .await?;
 
         let response = instance
             .host
@@ -633,11 +623,11 @@ pub(crate) impl DatabaseService for Backend {
                     ExportInstanceDatabaseError::DatabaseInstanceNotFound
                 }
                 AgentExportError::InstanceOffline => ExportInstanceDatabaseError::DatabaseOffline,
-                other => agent_failure(&other),
+                other => agent_failure(other),
             })?;
 
         let FileResponse::Header { stream, .. } = response else {
-            return Err(agent_failure(&"the agent sent an unexpected response"));
+            return Err(agent_failure("the agent sent an unexpected response"));
         };
 
         let file_name = format!(
@@ -674,21 +664,28 @@ pub(crate) impl DatabaseService for Backend {
             .require_instance::<ListInstanceUsersError>(project_id, instance_id)
             .await?;
 
-        let databases = instance
-            .host
-            .sdk
-            .list_databases(instance.id)
-            .await
-            .map_err(|err| agent_failure::<ListInstanceUsersError>(&err))?;
+        let databases = if instance.kind.has_named_databases() {
+            instance
+                .host
+                .sdk
+                .list_databases(instance.id)
+                .await
+                .map_err(agent_failure::<ListInstanceUsersError>)?
+        } else {
+            Vec::new()
+        };
 
         Ok(instance
             .host
             .sdk
             .list_users(instance.id)
             .await
-            .map_err(|err| agent_failure::<ListInstanceUsersError>(&err))?
+            .map_err(agent_failure::<ListInstanceUsersError>)?
             .into_iter()
-            .map(|user| user_info(&instance, user, &databases))
+            .map(|user| {
+                let path = default_database(&user, &databases).unwrap_or_default();
+                connection_info(&instance, user, path)
+            })
             .collect())
     }
 
@@ -725,16 +722,9 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .create_user(instance.id, payload.username, payload.grants)
             .await
-            .map_err(|err| agent_failure::<CreateInstanceUserError>(&err))?;
+            .map_err(agent_failure::<CreateInstanceUserError>)?;
 
-        let databases = instance
-            .host
-            .sdk
-            .list_databases(instance.id)
-            .await
-            .map_err(|err| agent_failure::<CreateInstanceUserError>(&err))?;
-
-        Ok(user_info(&instance, user, &databases))
+        instance.user_info::<CreateInstanceUserError>(user).await
     }
 
     /// Replaces a user's database grants. Databases left out of the payload
@@ -767,16 +757,9 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .set_user_grants(instance.id, user_id, payload.grants)
             .await
-            .map_err(|err| agent_failure::<SetInstanceUserGrantsError>(&err))?;
+            .map_err(agent_failure::<SetInstanceUserGrantsError>)?;
 
-        let databases = instance
-            .host
-            .sdk
-            .list_databases(instance.id)
-            .await
-            .map_err(|err| agent_failure::<SetInstanceUserGrantsError>(&err))?;
-
-        Ok(user_info(&instance, user, &databases))
+        instance.user_info::<SetInstanceUserGrantsError>(user).await
     }
 
     /// Deletes a user.
@@ -807,7 +790,7 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .delete_user(instance.id, user_id)
             .await
-            .map_err(|err| agent_failure::<DeleteInstanceUserError>(&err))
+            .map_err(agent_failure::<DeleteInstanceUserError>)
     }
 
     /// Replaces a user's password with a freshly generated one.
@@ -838,22 +821,17 @@ pub(crate) impl DatabaseService for Backend {
             .sdk
             .rotate_user_password(instance.id, user_id)
             .await
-            .map_err(|err| agent_failure::<RotateInstanceUserPasswordError>(&err))?;
+            .map_err(agent_failure::<RotateInstanceUserPasswordError>)?;
 
         let user = instance
             .host
             .sdk
             .get_user(instance.id, user_id)
             .await
-            .map_err(|err| agent_failure::<RotateInstanceUserPasswordError>(&err))?;
+            .map_err(agent_failure::<RotateInstanceUserPasswordError>)?;
 
-        let databases = instance
-            .host
-            .sdk
-            .list_databases(instance.id)
+        instance
+            .user_info::<RotateInstanceUserPasswordError>(user)
             .await
-            .map_err(|err| agent_failure::<RotateInstanceUserPasswordError>(&err))?;
-
-        Ok(user_info(&instance, user, &databases))
     }
 }

@@ -365,3 +365,12 @@ pub async fn remove_member(
     .await?;
     Ok(())
 }
+
+pub async fn lock(executor: impl PgExecutor<'_>, id: ProjectId) -> Result<bool, sqlx::Error> {
+    Ok(
+        query_scalar!("SELECT id FROM projects WHERE id = $1 FOR UPDATE", &id)
+            .fetch_optional(executor)
+            .await?
+            .is_some(),
+    )
+}

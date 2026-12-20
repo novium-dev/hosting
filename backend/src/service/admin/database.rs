@@ -2,6 +2,9 @@ use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::AdminPermissions;
 use crate::cluster::SyncTarget;
+use crate::db::Change;
+use crate::db::database::host::{self, HostChanges};
+use crate::db::database::instance::{self, InstanceChanges};
 use crate::db::group::{GroupRef, all_groups_exist, group_labels, group_refs};
 use crate::db::project::ProjectId;
 use crate::registration::{DatabaseHostRegistration, Pending};
@@ -11,7 +14,7 @@ use crate::service::admin::database::database_admin_service_error::{
     ListDatabaseHostsError, ListDatabaseInstancesError, UpdateDatabaseHostError,
     UpdateDatabaseHostRegistrationError, UpdateDatabaseInstanceError,
 };
-use crate::service::error_database_agent_error::FromDatabaseAgentError;
+use crate::service::database::agent_failure;
 use crate::service::*;
 use crate::utils::name::display_name;
 use crate::utils::task::detached_transaction;
@@ -21,7 +24,7 @@ use database_agent_common::types::{
     ApiInstance, DatabaseType, SetupAgentConfig, StoredInstanceUpdate,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_scalar};
+use sqlx::Connection as _;
 use std::collections::HashMap;
 use url::Url;
 use uuid::Uuid;
@@ -132,11 +135,6 @@ pub(crate) struct UpdateDatabaseInstance {
 
 define_path_variable!(code "The database host registration code");
 
-fn agent_failure<E: FromDatabaseAgentError>(error: &impl core::fmt::Debug) -> E {
-    tracing::error!("The database agent returned an error: {error:?}");
-    <E as FromDatabaseAgentError>::from()
-}
-
 #[service(path = "/admin/database", tag = "database", no_sdk)]
 pub(crate) impl DatabaseAdminService for Backend {
     /// Lists every registered database host.
@@ -151,59 +149,23 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<Vec<DatabaseHostInfo>, _> {
         auth.require::<_, _, ListDatabaseHostsError>((), AdminPermissions::DATABASE_HOSTS_VIEW)?;
 
-        let rows = query!(
-            r#"SELECT database_hosts.id, database_hosts.display, database_hosts.url,
-                   database_hosts.public_host,
-                   database_hosts.maintenance AS "maintenance: bool",
-                   (SELECT COUNT(*) FROM database_instances
-                    WHERE database_instances.host = database_hosts.id) AS "instance_count!"
-               FROM database_hosts
-               ORDER BY database_hosts.display"#
-        )
-        .fetch_all(&*self.database)
-        .await?;
-
+        let mut ports = host::ports(&*self.database).await?;
         let labels = group_labels(&*self.database).await?;
-        let mut hosts = Vec::with_capacity(rows.len());
-        for row in rows {
-            let ports = query!(
-                r#"SELECT kind, port FROM database_host_ports WHERE host = $1"#,
-                row.id
-            )
-            .fetch_all(&*self.database)
+
+        Ok(host::list(&*self.database)
             .await?
             .into_iter()
-            .filter_map(|port| {
-                Some((
-                    DatabaseType::from_str(&port.kind).ok()?,
-                    u16::try_from(port.port).ok()?,
-                ))
-            })
-            .collect();
-
-            let groups = group_refs(
-                &labels,
-                query_scalar!(
-                    "SELECT group_id FROM database_host_groups WHERE host = $1",
-                    row.id
-                )
-                .fetch_all(&*self.database)
-                .await?,
-            );
-
-            hosts.push(DatabaseHostInfo {
+            .map(|row| DatabaseHostInfo {
+                ports: ports.remove(&row.id).unwrap_or_default(),
+                groups: group_refs(&labels, row.groups),
                 id: row.id,
                 display: row.display,
-                groups,
                 url: row.url,
                 public_host: row.public_host,
                 maintenance: row.maintenance,
-                ports,
                 instance_count: row.instance_count,
-            });
-        }
-
-        Ok(hosts)
+            })
+            .collect())
     }
 
     /// Creates a new setup code for a database host.
@@ -357,56 +319,31 @@ pub(crate) impl DatabaseAdminService for Backend {
             .map(|display| display_name(&display).ok_or(UpdateDatabaseHostError::InputNameInvalid))
             .transpose()?;
 
-        query!(
-            "UPDATE database_hosts SET
-                 display = COALESCE($2, display),
-                 url = COALESCE($3, url),
-                 public_host = COALESCE($4, public_host),
-                 maintenance = COALESCE($5, maintenance)
-             WHERE id = $1",
-            host_id,
+        let changes = HostChanges {
             display,
-            payload.url.map(|url| url.to_string()),
-            payload.public_host,
-            payload.maintenance
-        )
-        .execute(&*self.database)
-        .await?;
+            url: payload.url.map(|url| url.to_string()),
+            public_host: payload.public_host,
+            maintenance: payload.maintenance,
+        };
 
-        if let Some(groups) = payload.groups {
-            query!("DELETE FROM database_host_groups WHERE host = $1", host_id)
-                .execute(&*self.database)
-                .await?;
-
-            query!(
-                "INSERT INTO database_host_groups (host, group_id) SELECT DISTINCT $1::uuid, UNNEST($2::integer[])",
-                host_id,
-                &groups
-            )
-            .execute(&*self.database)
-            .await?;
-        }
-
-        if let Some(ports) = payload.ports {
-            query!("DELETE FROM database_host_ports WHERE host = $1", host_id)
-                .execute(&*self.database)
-                .await?;
-
-            for (kind, port) in ports {
-                query!(
-                    "INSERT INTO database_host_ports (host, kind, port) VALUES ($1, $2, $3)",
-                    host_id,
-                    kind.as_str(),
-                    i32::from(port)
-                )
-                .execute(&*self.database)
-                .await?;
-            }
-        }
-
-        self.resync(SyncTarget::DatabaseHosts).await?;
-
-        Ok(())
+        let backend = self.clone();
+        let mut conn = self.database.acquire().await?;
+        conn.transaction(|tx| {
+            Box::pin(async move {
+                if !changes.update(&mut **tx, host_id).await? {
+                    return Err(UpdateDatabaseHostError::DatabaseHostNotFound);
+                }
+                if let Some(groups) = payload.groups {
+                    host::replace_groups(tx, host_id, &groups).await?;
+                }
+                if let Some(ports) = payload.ports {
+                    host::replace_ports(tx, host_id, &ports).await?;
+                }
+                backend.sync(tx, SyncTarget::DatabaseHosts).await?;
+                Ok(())
+            })
+        })
+        .await
     }
 
     /// Unregisters a database host that carries no instances.
@@ -423,20 +360,10 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteDatabaseHostError>((), AdminPermissions::DATABASE_HOSTS_MANAGE)?;
 
-        let instances = query_scalar!(
-            r#"SELECT COUNT(*) AS "count!" FROM database_instances WHERE host = $1"#,
-            host_id
-        )
-        .fetch_one(&*self.database)
-        .await?;
-        if instances > 0 {
+        if host::instance_count(&*self.database, host_id).await? > 0 {
             return Err(DeleteDatabaseHostError::DatabaseHostNotEmpty);
         }
-
-        let deleted = query!("DELETE FROM database_hosts WHERE id = $1", host_id)
-            .execute(&*self.database)
-            .await?;
-        if deleted.rows_affected() == 0 {
+        if !host::delete(&*self.database, host_id).await? {
             return Err(DeleteDatabaseHostError::DatabaseHostNotFound);
         }
 
@@ -474,39 +401,27 @@ pub(crate) impl DatabaseAdminService for Backend {
             .inspect_err(|err| tracing::warn!("Unable to list the remote instances: {err:?}"))
             .unwrap_or_default();
 
-        Ok(query!(
-            r#"SELECT database_instances.id, database_instances.host,
-                   database_instances.kind, database_instances.display,
-                   database_instances.project AS "project: ProjectId",
-                   projects.slug AS project_slug, database_instances.created,
-                   database_instances.backup_limit
-               FROM database_instances
-               JOIN projects ON projects.id = database_instances.project
-               WHERE database_instances.host = $1
-               ORDER BY database_instances.display"#,
-            host_id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .filter_map(|row| {
-            Some(DatabaseInstanceInfo {
-                kind: DatabaseType::from_str(&row.kind).ok()?,
-                remote: remote
-                    .iter()
-                    .find(|instance| instance.data.uuid == row.id)
-                    .cloned(),
-                id: row.id,
-                host: row.host,
-                display: row.display,
-                project: row.project,
-                project_slug: row.project_slug,
-                created: row.created,
-                backup_limit: row.backup_limit.map(i32::cast_unsigned),
-                default_backup_limit: self.config.databases.backup_limit,
+        Ok(instance::list_for_host(&*self.database, host_id)
+            .await?
+            .into_iter()
+            .filter_map(|row| {
+                Some(DatabaseInstanceInfo {
+                    kind: DatabaseType::from_str(&row.kind).ok()?,
+                    remote: remote
+                        .iter()
+                        .find(|instance| instance.data.uuid == row.id)
+                        .cloned(),
+                    id: row.id,
+                    host: row.host,
+                    display: row.display,
+                    project: row.project,
+                    project_slug: row.project_slug,
+                    created: row.created,
+                    backup_limit: row.backup_limit.map(i32::cast_unsigned),
+                    default_backup_limit: self.config.databases.backup_limit,
+                })
             })
-        })
-        .collect())
+            .collect())
     }
 
     /// Renames a database instance and changes its resource and backup limits.
@@ -546,37 +461,18 @@ pub(crate) impl DatabaseAdminService for Backend {
 
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
-                if let Some(display) = payload.display {
-                    let updated = query!(
-                    "UPDATE database_instances SET display = $1 WHERE id = $2 AND host = $3",
-                    display,
-                    instance_id,
-                    host_id
-                )
-                .execute(&mut **tx)
-                .await?;
-                    if updated.rows_affected() == 0 {
-                        return Err(UpdateDatabaseInstanceError::DatabaseInstanceNotFound);
-                    }
-                }
-
-                let backup_limit = if payload.reset_backup_limit {
-                    Some(None)
-                } else {
-                    payload.backup_limit.map(Some)
+                let changes = InstanceChanges {
+                    display: payload.display,
+                    backup_limit: if payload.reset_backup_limit {
+                        Change::Set(None)
+                    } else {
+                        payload
+                            .backup_limit
+                            .map_or(Change::Keep, |limit| Change::Set(Some(limit)))
+                    },
                 };
-                if let Some(backup_limit) = backup_limit {
-                    let updated = query!(
-                        "UPDATE database_instances SET backup_limit = $1 WHERE id = $2 AND host = $3",
-                        backup_limit.map(u32::cast_signed),
-                        instance_id,
-                        host_id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-                    if updated.rows_affected() == 0 {
-                        return Err(UpdateDatabaseInstanceError::DatabaseInstanceNotFound);
-                    }
+                if !changes.update(&mut **tx, instance_id, host_id).await? {
+                    return Err(UpdateDatabaseInstanceError::DatabaseInstanceNotFound);
                 }
 
                 let update = StoredInstanceUpdate {
@@ -591,7 +487,7 @@ pub(crate) impl DatabaseAdminService for Backend {
                 host.sdk
                     .update_instance(instance_id, update)
                     .await
-                    .map_err(|err| agent_failure::<UpdateDatabaseInstanceError>(&err))?;
+                    .map_err(agent_failure::<UpdateDatabaseInstanceError>)?;
 
                 Ok(())
             })
@@ -625,21 +521,14 @@ pub(crate) impl DatabaseAdminService for Backend {
 
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
-                let deleted = query!(
-                    "DELETE FROM database_instances WHERE id = $1 AND host = $2",
-                    instance_id,
-                    host_id
-                )
-                .execute(&mut **tx)
-                .await?;
-                if deleted.rows_affected() == 0 {
+                if !instance::delete(&mut **tx, instance_id, Some(host_id)).await? {
                     return Err(DeleteDatabaseInstanceError::DatabaseInstanceNotFound);
                 }
 
                 host.sdk
                     .delete_instance(instance_id)
                     .await
-                    .map_err(|err| agent_failure::<DeleteDatabaseInstanceError>(&err))?;
+                    .map_err(agent_failure::<DeleteDatabaseInstanceError>)?;
 
                 Ok(())
             })
