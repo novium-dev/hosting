@@ -86,7 +86,6 @@ export const authClient = {
       });
       return response;
     }
-    // Clear the cached session and project data for the signed-out user.
     useSessionStore.getState().clear();
     useProjectStore.getState().clear();
     fetchOptions?.onSuccess?.();

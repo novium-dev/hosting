@@ -17,12 +17,5 @@ function getEnabledProviders(): AuthProvider[] {
 }
 
 export default function SigninPage() {
-  /*return (
-    <AuthWrapper
-      title="Sign in"
-      description="Continue with your preferred sign-in method to access your account."
-      providers={getEnabledProviders()}
-    />
-  );*/
   return <SimpleAuth />;
 }

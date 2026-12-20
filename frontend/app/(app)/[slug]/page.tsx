@@ -399,7 +399,6 @@ export default function ProjectPage() {
       breadcrumbs={[{ label: slug }, { label: t("common:nav.servers") }]}
     >
       <div className="flex flex-col gap-8">
-        {/* Header */}
         <div className="flex flex-col gap-2">
           <p className="text-3xl font-semibold tracking-tight">
             {t("project:dashboard.heading")}
@@ -409,7 +408,6 @@ export default function ProjectPage() {
           </p>
         </div>
 
-        {/* Server List */}
         <div className="flex flex-col gap-4">
           {servers.length === 0 ? (
             <Card className="border-dashed">

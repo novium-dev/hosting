@@ -64,7 +64,6 @@ export function SidebarCommand() {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation();
 
-  // Handle keyboard shortcut
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {

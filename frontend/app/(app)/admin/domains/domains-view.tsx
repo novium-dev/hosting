@@ -409,47 +409,44 @@ export function AdminDomainsView() {
                     />
                   </TableCell>
                   <TableCell>
-                    {
-                      // only if private
-                      entry.private ? (
-                        <div className="flex flex-wrap items-center gap-1">
-                          {entry.projects.map((project) => (
-                            <Badge
-                              key={project}
-                              variant="secondary"
-                              className="gap-1"
-                            >
-                              {projectName(project)}
-                              {canManage ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void revoke(entry, project)}
-                                >
-                                  <X className="size-3" />
-                                </button>
-                              ) : null}
-                            </Badge>
-                          ))}
-                          {canManage ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setGrantTarget(entry);
-                                setGrantProject("");
-                              }}
-                            >
-                              <Plus className="size-3" />
-                            </Button>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">
-                          {t("admin-core:domains.allProjects")}
-                        </p>
-                      )
-                    }
+                    {entry.private ? (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {entry.projects.map((project) => (
+                          <Badge
+                            key={project}
+                            variant="secondary"
+                            className="gap-1"
+                          >
+                            {projectName(project)}
+                            {canManage ? (
+                              <button
+                                type="button"
+                                onClick={() => void revoke(entry, project)}
+                              >
+                                <X className="size-3" />
+                              </button>
+                            ) : null}
+                          </Badge>
+                        ))}
+                        {canManage ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setGrantTarget(entry);
+                              setGrantProject("");
+                            }}
+                          >
+                            <Plus className="size-3" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        {t("admin-core:domains.allProjects")}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell className="font-mono text-sm">
                     <Link

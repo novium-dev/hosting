@@ -25,7 +25,6 @@ const DOMAIN_PATTERN =
 
 interface AddDomainDialogProps {
   projectId: string;
-  /** Whether the project is already at its domain limit. */
   atLimit: boolean;
   onCreated: () => void;
 }

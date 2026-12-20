@@ -144,7 +144,6 @@ export function formatUsage(current: unknown, max: unknown) {
     return "-- / --";
   }
 
-  // if current null and max is provided, show -- / max
   if (current == null && max != null) {
     if (!Number.isFinite(maxNumber) || maxNumber < 0) {
       return "-- / --";
@@ -157,7 +156,6 @@ export function formatUsage(current: unknown, max: unknown) {
     return "Unknown";
   }
 
-  // if current is provided and max is null, show current / Unlimited
   if (max == null || !Number.isFinite(maxNumber) || maxNumber < 0) {
     return `${formatMib(currentNumber)} / Unlimited`;
   }
@@ -382,7 +380,7 @@ export type RunningLimits = {
 
 /**
  * Reads the limits a stats payload was produced with, but only from a snapshot
- * that carries live cpu/ram usage — those come from the container watcher and
+ * that carries live cpu/ram usage - those come from the container watcher and
  * therefore describe the *running* container. The daemon also emits stats from
  * its storage worker (disk only), whose maxima are the currently configured
  * limits and would hide a pending change.

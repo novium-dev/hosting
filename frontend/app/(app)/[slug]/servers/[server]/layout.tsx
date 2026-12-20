@@ -215,7 +215,6 @@ export default function ServerLayout() {
         )}
 
         <Outlet />
-        {/* section content rendered by the routed child page */}
       </div>
     </MainLayout>
   );

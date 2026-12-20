@@ -19,11 +19,6 @@ import type {
   SearchResourcesResponse,
 } from "@/lib/api";
 
-// The browser used to talk to Modrinth from the page and keep its own model of
-// a "project". Search, version listing and installation now all live in the
-// backend, so these are just the generated response shapes under readable
-// names.
-
 export type ResourceProject = SearchResourcesResponse[number];
 export type ResourceVersion = ListResourceVersionsResponse[number];
 export type InstalledResources = ListInstalledResourcesResponse;
