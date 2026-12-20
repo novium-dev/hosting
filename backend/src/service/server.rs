@@ -2,12 +2,13 @@ use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermissions};
+use crate::db::Change;
 use crate::db::group::{GroupRef, group_path, node_in_group};
 use crate::db::license::ServerLicenseInfo;
 use crate::db::project::ProjectId;
 use crate::db::server::ports::{self, NetworkPort, ServerPort};
 use crate::db::server::{
-    self as server, Change, Server, ServerChanges, ServerCustomization, ServerId, ServerQuery,
+    self as server, Server, ServerChanges, ServerCustomization, ServerId, ServerQuery,
     ServerResources, store_template_rel,
 };
 use crate::service::error_license_not_accepted::FromLicenseNotAccepted;

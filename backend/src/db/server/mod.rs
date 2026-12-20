@@ -1,4 +1,5 @@
 use crate::auth::effective::Visibility;
+use crate::db::Change;
 use crate::db::node::BackendNode;
 use crate::db::project::ProjectId;
 use crate::define_id;
@@ -233,26 +234,6 @@ pub async fn count(
     )
     .fetch_one(executor)
     .await
-}
-
-#[derive(Debug, Default)]
-pub enum Change<T> {
-    #[default]
-    Keep,
-    Set(Option<T>),
-}
-
-impl<T> Change<T> {
-    pub const fn is_set(&self) -> bool {
-        matches!(self, Self::Set(_))
-    }
-
-    pub fn value(self) -> Option<T> {
-        match self {
-            Self::Keep => None,
-            Self::Set(value) => value,
-        }
-    }
 }
 
 #[derive(Debug, Default)]
