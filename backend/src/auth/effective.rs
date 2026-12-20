@@ -59,6 +59,21 @@ impl EffectivePermissions {
             .project_scoped()
     }
 
+    pub fn ceiling(&self, project: Option<ProjectId>) -> Grant {
+        project.map_or_else(|| self.global(), |project| self.project(project))
+    }
+
+    pub fn grantable(&self, project: Option<ProjectId>, requested: Grant) -> Option<Grant> {
+        let requested = if project.is_some() {
+            requested.with_dependencies().project_scoped()
+        } else {
+            requested.with_dependencies()
+        };
+        self.ceiling(project)
+            .contains(requested)
+            .then_some(requested)
+    }
+
     pub(crate) fn server(&self, server: ServerId) -> Grant {
         self.servers
             .get(&server)

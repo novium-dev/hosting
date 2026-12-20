@@ -4,25 +4,18 @@ use crate::auth::api_key::ApiKeyToken;
 use crate::auth::effective::EffectivePermissions;
 use crate::auth::permissions::{AdminPermissions, Grant, ProjectPermissions};
 use crate::auth::user::UserAuthentication;
+use crate::db::api_key::{self, ApiKey, ApiKeyFilter, NewApiKey};
 use crate::db::project::ProjectId;
 use crate::service::api_key::api_key_service_error::{
     CreateApiKeyError, DeleteApiKeyError, ListProjectApiKeysError, UpdateApiKeyError,
 };
-use crate::service::api_key::error_api_key_permissions_exceeded::FromApiKeyPermissionsExceeded;
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
 use crate::service::error_project_not_found::FromProjectNotFound;
 use crate::utils::name::display_name;
-use chrono::{DateTime, Utc};
 use serde::Serialize;
-use sqlx::{query, query_as};
 use zelus::{define_path_variable, service};
 
 define_path_variable!(api_key_id "The API key ID");
-
-define_error!(api_key {
-    not_found("API key not found" NOT_FOUND),
-    permissions_exceeded("An API key cannot be granted permissions you do not hold yourself" BAD_REQUEST),
-});
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct ApiKeyInfo {
@@ -38,36 +31,15 @@ pub(crate) struct ApiKeyInfo {
     pub(crate) last_used: Option<i64>,
 }
 
-pub(crate) struct ApiKeyRow {
-    pub(crate) id: i32,
-    pub(crate) name: String,
-    pub(crate) token_prefix: String,
-    pub(crate) project: Option<ProjectId>,
-    pub(crate) project_slug: Option<String>,
-    pub(crate) project_permissions: i64,
-    pub(crate) server_permissions: i64,
-    pub(crate) database_permissions: i64,
-    pub(crate) admin_permissions: i64,
-    pub(crate) user: i32,
-    pub(crate) username: String,
-    pub(crate) created_at: DateTime<Utc>,
-    pub(crate) last_used: Option<DateTime<Utc>>,
-}
-
-impl From<ApiKeyRow> for ApiKeyInfo {
-    fn from(key: ApiKeyRow) -> Self {
+impl From<ApiKey> for ApiKeyInfo {
+    fn from(key: ApiKey) -> Self {
         Self {
             id: key.id,
             name: key.name,
             prefix: key.token_prefix,
             project: key.project,
             project_slug: key.project_slug,
-            permissions: Grant::from_db(
-                key.project_permissions,
-                key.server_permissions,
-                key.database_permissions,
-                key.admin_permissions,
-            ),
+            permissions: key.permissions,
             user: key.user,
             username: key.username,
             created_at: key.created_at.timestamp(),
@@ -94,34 +66,12 @@ pub(crate) impl ApiKeyService for Backend {
         &self,
         #[special] auth: UserAuthentication,
     ) -> Result<Vec<ApiKeyInfo>, _> {
-        Ok(query_as!(
-            ApiKeyRow,
-            r#"SELECT
-                api_keys.id,
-                api_keys.name,
-                api_keys.token_prefix,
-                api_keys.project AS "project: ProjectId",
-                projects.slug AS "project_slug?",
-                api_keys.project_permissions,
-                api_keys.server_permissions,
-                api_keys.database_permissions,
-                api_keys.admin_permissions,
-                api_keys."user",
-                users.username,
-                api_keys.created_at,
-                api_keys.last_used
-             FROM api_keys
-             JOIN users ON users.id = api_keys."user"
-             LEFT JOIN projects ON projects.id = api_keys.project
-             WHERE api_keys."user" = $1
-             ORDER BY api_keys.id"#,
-            auth.id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(ApiKeyInfo::from)
-        .collect())
+        let filter = ApiKeyFilter {
+            user: Some(auth.id),
+            project: None,
+        };
+        let keys = api_key::list(&*self.database, &filter, None).await?;
+        Ok(keys.into_iter().map(ApiKeyInfo::from).collect())
     }
 
     /// Lists the API keys scoped to a project.
@@ -138,45 +88,12 @@ pub(crate) impl ApiKeyService for Backend {
         project_id: ProjectId,
     ) -> Result<Vec<ApiKeyInfo>, _> {
         auth.require::<_, _, ListProjectApiKeysError>(project_id, ProjectPermissions::VIEW)?;
-
-        let all = auth
-            .require::<_, _, ListProjectApiKeysError>(
-                project_id,
-                ProjectPermissions::SETTINGS_MANAGE,
-            )
-            .is_ok();
-
-        Ok(query_as!(
-            ApiKeyRow,
-            r#"SELECT
-                api_keys.id,
-                api_keys.name,
-                api_keys.token_prefix,
-                api_keys.project AS "project: ProjectId",
-                projects.slug AS "project_slug?",
-                api_keys.project_permissions,
-                api_keys.server_permissions,
-                api_keys.database_permissions,
-                api_keys.admin_permissions,
-                api_keys."user",
-                users.username,
-                api_keys.created_at,
-                api_keys.last_used
-             FROM api_keys
-             JOIN users ON users.id = api_keys."user"
-             LEFT JOIN projects ON projects.id = api_keys.project
-             WHERE api_keys.project = $1
-               AND (api_keys."user" = $2 OR $3)
-             ORDER BY api_keys.id"#,
-            &project_id,
-            auth.id,
-            all
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(ApiKeyInfo::from)
-        .collect())
+        let filter = ApiKeyFilter {
+            user: (!auth.has(project_id, ProjectPermissions::SETTINGS_MANAGE)).then_some(auth.id),
+            project: Some(project_id),
+        };
+        let keys = api_key::list(&*self.database, &filter, None).await?;
+        Ok(keys.into_iter().map(ApiKeyInfo::from).collect())
     }
 
     /// Creates an API key and returns its token.
@@ -199,32 +116,28 @@ pub(crate) impl ApiKeyService for Backend {
         project: Option<ProjectId>,
         permissions: Grant,
     ) -> Result<CreatedApiKey, _> {
-        ensure_scope_access::<CreateApiKeyError>(&auth, project)?;
-        let permissions = grantable_permissions::<CreateApiKeyError>(&auth, project, permissions)?;
+        require_key_scope::<CreateApiKeyError>(&auth, project)?;
+        let permissions = auth
+            .grantable(project, permissions)
+            .ok_or(CreateApiKeyError::ApiKeyPermissionsExceeded)?;
         let name = display_name(&name).ok_or(CreateApiKeyError::InputNameInvalid)?;
-
         let token = ApiKeyToken::generate();
-        let record = query!(
-            r#"INSERT INTO api_keys
-                (name, token_hash, token_prefix, "user", project,
-                 project_permissions, server_permissions, database_permissions, admin_permissions)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             RETURNING id"#,
-            name,
-            token.hash(),
-            token.display_prefix(),
-            auth.id,
-            project.as_ref().map(|project| project.as_str()),
-            permissions.project.bits(),
-            permissions.server.bits(),
-            permissions.database.bits(),
-            permissions.admin.bits(),
+
+        let id = api_key::insert(
+            &*self.database,
+            NewApiKey {
+                name: &name,
+                token_hash: &token.hash(),
+                token_prefix: &token.display_prefix(),
+                user: auth.id,
+                project,
+                permissions,
+            },
         )
-        .fetch_one(&*self.database)
         .await?;
 
         Ok(CreatedApiKey {
-            id: record.id,
+            id,
             key: token.to_string(),
         })
     }
@@ -244,55 +157,22 @@ pub(crate) impl ApiKeyService for Backend {
         name: Option<String>,
         permissions: Option<Grant>,
     ) -> Result<(), _> {
-        let Some(key) = query!(
-            r#"SELECT project AS "project: ProjectId" FROM api_keys WHERE id = $1 AND "user" = $2"#,
-            api_key_id,
-            auth.id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        else {
-            return Err(UpdateApiKeyError::ApiKeyNotFound);
-        };
-
+        let key = api_key::find_access(&*self.database, api_key_id)
+            .await?
+            .filter(|key| key.user == auth.id)
+            .ok_or(UpdateApiKeyError::ApiKeyNotFound)?;
         let name = name
             .map(|name| display_name(&name).ok_or(UpdateApiKeyError::InputNameInvalid))
             .transpose()?;
+        let permissions = permissions
+            .map(|permissions| {
+                require_key_scope::<UpdateApiKeyError>(&auth, key.project)?;
+                auth.grantable(key.project, permissions)
+                    .ok_or(UpdateApiKeyError::ApiKeyPermissionsExceeded)
+            })
+            .transpose()?;
 
-        if let Some(permissions) = permissions {
-            ensure_scope_access::<UpdateApiKeyError>(&auth, key.project)?;
-            let permissions =
-                grantable_permissions::<UpdateApiKeyError>(&auth, key.project, permissions)?;
-
-            query!(
-                r#"UPDATE api_keys
-                 SET project_permissions = $1,
-                     server_permissions = $2,
-                     database_permissions = $3,
-                     admin_permissions = $4
-                 WHERE id = $5 AND "user" = $6"#,
-                permissions.project.bits(),
-                permissions.server.bits(),
-                permissions.database.bits(),
-                permissions.admin.bits(),
-                api_key_id,
-                auth.id
-            )
-            .execute(&*self.database)
-            .await?;
-        }
-
-        if let Some(name) = name {
-            query!(
-                r#"UPDATE api_keys SET name = $1 WHERE id = $2 AND "user" = $3"#,
-                name,
-                api_key_id,
-                auth.id
-            )
-            .execute(&*self.database)
-            .await?;
-        }
-
+        api_key::update(&*self.database, api_key_id, name.as_deref(), permissions).await?;
         Ok(())
     }
 
@@ -309,61 +189,29 @@ pub(crate) impl ApiKeyService for Backend {
         #[special] auth: UserAuthentication,
         api_key_id: i32,
     ) -> Result<(), _> {
-        let Some(key) = query!(
-            r#"SELECT "user", project AS "project: ProjectId"
-             FROM api_keys
-             WHERE id = $1"#,
-            api_key_id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        else {
-            return Err(DeleteApiKeyError::ApiKeyNotFound);
-        };
+        let key = api_key::find_access(&*self.database, api_key_id)
+            .await?
+            .ok_or(DeleteApiKeyError::ApiKeyNotFound)?;
 
         if key.user != auth.id {
-            let Some(project) = key.project else {
-                return Err(DeleteApiKeyError::ApiKeyNotFound);
-            };
-
+            let project = key.project.ok_or(DeleteApiKeyError::ApiKeyNotFound)?;
             auth.require::<_, _, DeleteApiKeyError>(project, ProjectPermissions::SETTINGS_MANAGE)?;
         }
 
-        query!("DELETE FROM api_keys WHERE id = $1", api_key_id)
-            .execute(&*self.database)
-            .await?;
-
-        Ok(())
+        if api_key::delete(&*self.database, api_key_id).await? {
+            Ok(())
+        } else {
+            Err(DeleteApiKeyError::ApiKeyNotFound)
+        }
     }
 }
 
-fn ensure_scope_access<E: FromAuthPermissionDenied + FromProjectNotFound>(
-    auth: &UserAuthentication,
+fn require_key_scope<E: FromAuthPermissionDenied + FromProjectNotFound>(
+    access: &EffectivePermissions,
     project: Option<ProjectId>,
 ) -> Result<(), E> {
     project.map_or_else(
-        || auth.require::<_, _, E>((), AdminPermissions::API_KEYS_MANAGE),
-        |project| auth.require::<_, _, E>(project, ProjectPermissions::VIEW),
+        || access.require::<_, _, E>((), AdminPermissions::API_KEYS_MANAGE),
+        |project| access.require::<_, _, E>(project, ProjectPermissions::VIEW),
     )
-}
-
-pub(crate) fn grantable_permissions<E: FromApiKeyPermissionsExceeded>(
-    access: &EffectivePermissions,
-    project: Option<ProjectId>,
-    permissions: Grant,
-) -> Result<Grant, E> {
-    let mut requested = permissions.with_dependencies();
-    if project.is_some() {
-        requested = requested.project_scoped();
-    }
-
-    if grant_ceiling(access, project).contains(requested) {
-        Ok(requested)
-    } else {
-        Err(<E as FromApiKeyPermissionsExceeded>::from())
-    }
-}
-
-pub(crate) fn grant_ceiling(access: &EffectivePermissions, project: Option<ProjectId>) -> Grant {
-    project.map_or_else(|| access.global(), |project| access.project(project))
 }

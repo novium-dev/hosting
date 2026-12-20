@@ -1,19 +1,15 @@
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, Grant};
-use crate::db::project::ProjectId;
+use crate::db::api_key::{self, ApiKeyFilter};
 use crate::service::admin::api_key::api_key_admin_service_error::{
     DeleteAnyApiKeyError, ListAllApiKeysError, UpdateAnyApiKeyError,
 };
-use crate::service::api_key::{
-    ApiKeyInfo, ApiKeyRow, error_api_key_not_found, error_api_key_permissions_exceeded,
-    grant_ceiling, grantable_permissions, variable_path_api_key_id,
-};
+use crate::service::api_key::{ApiKeyInfo, variable_path_api_key_id};
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
 use crate::service::*;
 use crate::utils::name::display_name;
 use crate::utils::{PageSplit, Paged};
-use sqlx::{query, query_as, query_scalar};
 use zelus::service;
 
 #[service(path = "/admin/api-key", tag = "api_key", no_sdk)]
@@ -34,44 +30,14 @@ pub(crate) impl ApiKeyAdminService for Backend {
     ) -> Result<Paged<ApiKeyInfo>, _> {
         auth.require::<_, _, ListAllApiKeysError>((), AdminPermissions::API_KEYS_VIEW)?;
 
-        let keys = query_as!(
-            ApiKeyRow,
-            r#"SELECT
-                api_keys.id,
-                api_keys.name,
-                api_keys.token_prefix,
-                api_keys.project AS "project: ProjectId",
-                projects.slug AS "project_slug?",
-                api_keys.project_permissions,
-                api_keys.server_permissions,
-                api_keys.database_permissions,
-                api_keys.admin_permissions,
-                api_keys."user",
-                users.username,
-                api_keys.created_at,
-                api_keys.last_used
-             FROM api_keys
-             JOIN users ON users.id = api_keys."user"
-             LEFT JOIN projects ON projects.id = api_keys.project
-             ORDER BY api_keys.id
-             LIMIT $1 OFFSET $2"#,
-            page.map(PageSplit::sql_limit),
-            PageSplit::sql_offset(page),
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(ApiKeyInfo::from)
-        .collect::<Vec<_>>();
-
+        let filter = ApiKeyFilter::default();
+        let keys = api_key::list(&*self.database, &filter, page).await?;
         let total = if page.is_some() {
-            query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM api_keys"#)
-                .fetch_one(&*self.database)
-                .await?
+            api_key::count(&*self.database, &filter).await?
         } else {
             i64::try_from(keys.len()).unwrap_or(i64::MAX)
         };
-
+        let keys = keys.into_iter().map(ApiKeyInfo::from).collect();
         Ok(Paged::from_total(page, total, keys))
     }
 
@@ -96,66 +62,26 @@ pub(crate) impl ApiKeyAdminService for Backend {
             .access()
             .ok_or_else(<UpdateAnyApiKeyError as FromAuthPermissionDenied>::from)?;
 
-        let key = query!(
-            r#"SELECT
-                project AS "project: ProjectId",
-                project_permissions,
-                server_permissions,
-                database_permissions,
-                admin_permissions
-             FROM api_keys
-             WHERE id = $1"#,
-            api_key_id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .ok_or(UpdateAnyApiKeyError::ApiKeyNotFound)?;
-
+        let key = api_key::find_access(&*self.database, api_key_id)
+            .await?
+            .ok_or(UpdateAnyApiKeyError::ApiKeyNotFound)?;
         let name = name
             .map(|name| display_name(&name).ok_or(UpdateAnyApiKeyError::InputNameInvalid))
             .transpose()?;
 
-        let current = Grant::from_db(
-            key.project_permissions,
-            key.server_permissions,
-            key.database_permissions,
-            key.admin_permissions,
-        );
-        if !grant_ceiling(access, key.project).contains(current) {
-            return Err(<UpdateAnyApiKeyError as FromAuthPermissionDenied>::from());
+        if !access.ceiling(key.project).contains(key.permissions) {
+            return Err(UpdateAnyApiKeyError::AuthPermissionDenied);
         }
 
-        if let Some(permissions) = permissions {
-            let permissions =
-                grantable_permissions::<UpdateAnyApiKeyError>(access, key.project, permissions)?;
+        let permissions = permissions
+            .map(|permissions| {
+                access
+                    .grantable(key.project, permissions)
+                    .ok_or(UpdateAnyApiKeyError::ApiKeyPermissionsExceeded)
+            })
+            .transpose()?;
 
-            query!(
-                "UPDATE api_keys
-                 SET project_permissions = $1,
-                     server_permissions = $2,
-                     database_permissions = $3,
-                     admin_permissions = $4
-                 WHERE id = $5",
-                permissions.project.bits(),
-                permissions.server.bits(),
-                permissions.database.bits(),
-                permissions.admin.bits(),
-                api_key_id
-            )
-            .execute(&*self.database)
-            .await?;
-        }
-
-        if let Some(name) = name {
-            query!(
-                "UPDATE api_keys SET name = $1 WHERE id = $2",
-                name,
-                api_key_id
-            )
-            .execute(&*self.database)
-            .await?;
-        }
-
+        api_key::update(&*self.database, api_key_id, name.as_deref(), permissions).await?;
         Ok(())
     }
 
@@ -171,15 +97,10 @@ pub(crate) impl ApiKeyAdminService for Backend {
         api_key_id: i32,
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteAnyApiKeyError>((), AdminPermissions::API_KEYS_MANAGE)?;
-
-        let result = query!("DELETE FROM api_keys WHERE id = $1", api_key_id)
-            .execute(&*self.database)
-            .await?;
-
-        if result.rows_affected() == 0 {
-            return Err(DeleteAnyApiKeyError::ApiKeyNotFound);
+        if api_key::delete(&*self.database, api_key_id).await? {
+            Ok(())
+        } else {
+            Err(DeleteAnyApiKeyError::ApiKeyNotFound)
         }
-
-        Ok(())
     }
 }

@@ -1,3 +1,4 @@
+pub mod api_key;
 pub mod database;
 pub mod deploy;
 pub mod group;

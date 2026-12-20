@@ -1,7 +1,6 @@
 use crate::Backend;
 use crate::auth::effective::UserAccess;
-use crate::auth::permissions::Grant;
-use crate::db::project::ProjectId;
+use crate::db::api_key;
 use crate::service::error_auth_invalid::FromAuthInvalid;
 use crate::service::error_auth_unreachable::FromAuthUnreachable;
 use axum::Extension;
@@ -81,22 +80,9 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
             .await
             .inspect_err(|err| error!("Unable to acquire database connection: {err:?}"))?;
 
-        let Some(key) = query!(
-            r#"UPDATE api_keys SET last_used = now()
-             WHERE token_hash = $1
-             RETURNING
-                id,
-                "user",
-                project AS "project: ProjectId",
-                project_permissions,
-                server_permissions,
-                database_permissions,
-                admin_permissions"#,
-            token.hash()
-        )
-        .fetch_optional(&mut *conn)
-        .await
-        .inspect_err(|err| error!("Unable to fetch api key: {err:?}"))?
+        let Some((id, key)) = api_key::authenticate(&mut *conn, &token.hash())
+            .await
+            .inspect_err(|err| error!("Unable to fetch api key: {err:?}"))?
         else {
             return Ok(None);
         };
@@ -107,7 +93,7 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
         )
         .fetch_optional(&mut *conn)
         .await
-        .inspect_err(|err| error!("Unable to fetch owner of api key {}: {err:?}", key.id))?
+        .inspect_err(|err| error!("Unable to fetch owner of api key {id}: {err:?}"))?
         else {
             return Ok(None);
         };
@@ -115,15 +101,7 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
         Ok(Some(Self(
             UserAccess::load(&mut conn, key.user, role.role)
                 .await?
-                .masked(
-                    Grant::from_db(
-                        key.project_permissions,
-                        key.server_permissions,
-                        key.database_permissions,
-                        key.admin_permissions,
-                    ),
-                    key.project,
-                ),
+                .masked(key.permissions, key.project),
         )))
     }
 }
