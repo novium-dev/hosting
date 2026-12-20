@@ -11,15 +11,14 @@ use crate::service::file::file_service_error::{
     WatchUserError,
 };
 use crate::utils::files::{
-    copy_failure, create_directory_failure, delete_failure, list_failure, rename_failure,
-    stat_failure,
+    archive_failure, chmod_failure, chown_failure, copy_failure, create_directory_failure,
+    delete_failure, list_failure, rename_failure, stat_failure, symlink_failure, unpack_failure,
 };
 use crate::utils::{FileResponseExtension as _, PageSplit, PageSplitExtension as _, Paged};
 use daemon_common::service::DataStream;
 use daemon_common::service::files::FileEntry;
 use daemon_common::service::files::files_service_error::{
-    ServerChmodError, ServerChownError, ServerCreateArchiveError, ServerDownloadFileError,
-    ServerSymlinkError, ServerUnpackArchiveError, ServerWriteFileByTemplateError,
+    ServerDownloadFileError, ServerWriteFileByTemplateError,
 };
 use daemon_common::service::server::ServerFileWrite;
 use serde::Serialize;
@@ -213,24 +212,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_symlink(server.node_server_id, file, content)
             .await
-            .map_err(|err| match err {
-                ServerSymlinkError::Communication(_) => {
-                    error!("Failed to request symlink: {:?}", err);
-                    SymlinkFileError::NodeFailure
-                }
-                ServerSymlinkError::AuthInvalid
-                | ServerSymlinkError::StorageNotFound
-                | ServerSymlinkError::StorageFailure
-                | ServerSymlinkError::SqlFailure => {
-                    error!("Failed to symlink: {:?}", err);
-                    SymlinkFileError::NodeFailure
-                }
-                ServerSymlinkError::StorageMutexLocked => SymlinkFileError::FileStorageUnavailable,
-                ServerSymlinkError::StorageQuotaReached => SymlinkFileError::FileQuotaExceeded,
-                ServerSymlinkError::FileNotFound => SymlinkFileError::FileNotFound,
-                ServerSymlinkError::FileSandboxViolated => SymlinkFileError::FileSandboxViolated,
-                ServerSymlinkError::FileAlreadyExists => SymlinkFileError::FileAlreadyExists,
-            })
+            .map_err(symlink_failure::<SymlinkFileError>)
     }
 
     /// Changes the mode of a file or directory on the server.
@@ -258,23 +240,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_chmod(server.node_server_id, file, mode)
             .await
-            .map_err(|err| match err {
-                ServerChmodError::Communication(_) => {
-                    error!("Failed to request chmod: {:?}", err);
-                    ChmodFileError::NodeFailure
-                }
-                ServerChmodError::AuthInvalid
-                | ServerChmodError::StorageNotFound
-                | ServerChmodError::StorageFailure
-                | ServerChmodError::StorageQuotaReached
-                | ServerChmodError::SqlFailure => {
-                    error!("Failed to chmod: {:?}", err);
-                    ChmodFileError::NodeFailure
-                }
-                ServerChmodError::StorageMutexLocked => ChmodFileError::FileStorageUnavailable,
-                ServerChmodError::FileNotFound => ChmodFileError::FileNotFound,
-                ServerChmodError::FileSandboxViolated => ChmodFileError::FileSandboxViolated,
-            })
+            .map_err(chmod_failure::<ChmodFileError>)
     }
 
     /// Changes the owner of a file or directory on the server.
@@ -303,23 +269,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_chown(server.node_server_id, file, uid, gid)
             .await
-            .map_err(|err| match err {
-                ServerChownError::Communication(_) => {
-                    error!("Failed to request chown: {:?}", err);
-                    ChownFileError::NodeFailure
-                }
-                ServerChownError::AuthInvalid
-                | ServerChownError::StorageNotFound
-                | ServerChownError::StorageFailure
-                | ServerChownError::StorageQuotaReached
-                | ServerChownError::SqlFailure => {
-                    error!("Failed to chown: {:?}", err);
-                    ChownFileError::NodeFailure
-                }
-                ServerChownError::StorageMutexLocked => ChownFileError::FileStorageUnavailable,
-                ServerChownError::FileNotFound => ChownFileError::FileNotFound,
-                ServerChownError::FileSandboxViolated => ChownFileError::FileSandboxViolated,
-            })
+            .map_err(chown_failure::<ChownFileError>)
     }
 
     /// Gets a signed URL to download a file from the server.
@@ -427,33 +377,7 @@ pub(crate) impl FileService for Backend {
                 compression,
             )
             .await
-            .map_err(|err| match err {
-                ServerCreateArchiveError::Communication(_) => {
-                    error!("Failed to request archive creation: {:?}", err);
-                    ArchiveFileError::NodeFailure
-                }
-                ServerCreateArchiveError::AuthInvalid
-                | ServerCreateArchiveError::StorageNotFound
-                | ServerCreateArchiveError::StorageFailure
-                | ServerCreateArchiveError::SqlFailure => {
-                    error!("Failed to create archive: {:?}", err);
-                    ArchiveFileError::NodeFailure
-                }
-                ServerCreateArchiveError::StorageMutexLocked => {
-                    ArchiveFileError::FileStorageUnavailable
-                }
-                ServerCreateArchiveError::StorageQuotaReached => {
-                    ArchiveFileError::FileQuotaExceeded
-                }
-                ServerCreateArchiveError::FileNotFound => ArchiveFileError::FileNotFound,
-                ServerCreateArchiveError::FileSandboxViolated => {
-                    ArchiveFileError::FileSandboxViolated
-                }
-                ServerCreateArchiveError::FileIsDirectory => ArchiveFileError::FileIsDirectory,
-                ServerCreateArchiveError::CompressionUnsupported => {
-                    ArchiveFileError::FileCompressionUnsupported
-                }
-            })?;
+            .map_err(archive_failure::<ArchiveFileError>)?;
 
         Ok(())
     }
@@ -479,32 +403,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_unpack_archive(server.node_server_id, from, to)
             .await
-            .map_err(|err| match err {
-                ServerUnpackArchiveError::Communication(_) => {
-                    error!("Failed to request archive extraction: {:?}", err);
-                    UnarchiveFileError::NodeFailure
-                }
-                ServerUnpackArchiveError::AuthInvalid
-                | ServerUnpackArchiveError::StorageNotFound
-                | ServerUnpackArchiveError::StorageFailure
-                | ServerUnpackArchiveError::SqlFailure => {
-                    error!("Failed to extract archive: {:?}", err);
-                    UnarchiveFileError::NodeFailure
-                }
-                ServerUnpackArchiveError::StorageMutexLocked => {
-                    UnarchiveFileError::FileStorageUnavailable
-                }
-                ServerUnpackArchiveError::StorageQuotaReached => {
-                    UnarchiveFileError::FileQuotaExceeded
-                }
-                ServerUnpackArchiveError::FileNotFound => UnarchiveFileError::FileNotFound,
-                ServerUnpackArchiveError::FileSandboxViolated => {
-                    UnarchiveFileError::FileSandboxViolated
-                }
-                ServerUnpackArchiveError::CompressionUnsupported => {
-                    UnarchiveFileError::FileCompressionUnsupported
-                }
-            })?;
+            .map_err(unpack_failure::<UnarchiveFileError>)?;
 
         Ok(())
     }

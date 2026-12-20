@@ -1,4 +1,5 @@
 use crate::service::error_file_already_exists::FromFileAlreadyExists;
+use crate::service::error_file_compression_unsupported::FromFileCompressionUnsupported;
 use crate::service::error_file_is_directory::FromFileIsDirectory;
 use crate::service::error_file_not_directory::FromFileNotDirectory;
 use crate::service::error_file_not_found::FromFileNotFound;
@@ -8,8 +9,9 @@ use crate::service::error_file_storage_unavailable::FromFileStorageUnavailable;
 use crate::service::error_node_failure::FromNodeFailure;
 use daemon_common::files::FileMode;
 use daemon_common::service::files::files_service_error::{
-    ServerCopyFileError, ServerCreateDirectoryError, ServerDeleteFileError, ServerListFilesError,
-    ServerRenameFileError, ServerStatFileError,
+    ServerChmodError, ServerChownError, ServerCopyFileError, ServerCreateArchiveError,
+    ServerCreateDirectoryError, ServerDeleteFileError, ServerListFilesError, ServerRenameFileError,
+    ServerStatFileError, ServerSymlinkError, ServerUnpackArchiveError,
 };
 use tracing::error;
 
@@ -28,129 +30,134 @@ fn node_failure<E: FromNodeFailure>(action: &str, err: impl core::fmt::Debug) ->
     <E as FromNodeFailure>::from()
 }
 
-pub fn list_failure<E>(err: ServerListFilesError) -> E
-where
-    E: FromNodeFailure
-        + FromFileStorageUnavailable
-        + FromFileNotFound
-        + FromFileSandboxViolated
-        + FromFileNotDirectory,
-{
-    match err {
-        ServerListFilesError::StorageMutexLocked => <E as FromFileStorageUnavailable>::from(),
-        ServerListFilesError::FileNotFound => <E as FromFileNotFound>::from(),
-        ServerListFilesError::FileSandboxViolated => <E as FromFileSandboxViolated>::from(),
-        ServerListFilesError::FileNotDirectory => <E as FromFileNotDirectory>::from(),
-        ServerListFilesError::Communication(_)
-        | ServerListFilesError::AuthInvalid
-        | ServerListFilesError::StorageNotFound
-        | ServerListFilesError::StorageFailure
-        | ServerListFilesError::SqlFailure => node_failure("list files", err),
-    }
+macro_rules! file_failure {
+    (
+        $name:ident($error:ident, $action:literal)
+        { $($variant:ident => $from:ident),* $(,)? }
+        node { $($node:ident),* $(,)? }
+    ) => {
+        pub fn $name<E>(err: $error) -> E
+        where
+            E: FromNodeFailure $(+ $from)*,
+        {
+            match err {
+                $($error::$variant => <E as $from>::from(),)*
+                $error::Communication(_) $(| $error::$node)* => node_failure($action, err),
+            }
+        }
+    };
 }
 
-pub fn stat_failure<E>(err: ServerStatFileError) -> E
-where
-    E: FromNodeFailure + FromFileStorageUnavailable + FromFileNotFound + FromFileSandboxViolated,
-{
-    match err {
-        ServerStatFileError::StorageMutexLocked => <E as FromFileStorageUnavailable>::from(),
-        ServerStatFileError::FileNotFound => <E as FromFileNotFound>::from(),
-        ServerStatFileError::FileSandboxViolated => <E as FromFileSandboxViolated>::from(),
-        ServerStatFileError::Communication(_)
-        | ServerStatFileError::AuthInvalid
-        | ServerStatFileError::StorageNotFound
-        | ServerStatFileError::StorageFailure
-        | ServerStatFileError::SqlFailure => node_failure("stat file", err),
+file_failure! {
+    list_failure(ServerListFilesError, "list files") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        FileNotDirectory => FromFileNotDirectory,
     }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
 }
 
-pub fn rename_failure<E>(err: ServerRenameFileError) -> E
-where
-    E: FromNodeFailure
-        + FromFileStorageUnavailable
-        + FromFileNotFound
-        + FromFileSandboxViolated
-        + FromFileAlreadyExists,
-{
-    match err {
-        ServerRenameFileError::StorageMutexLocked => <E as FromFileStorageUnavailable>::from(),
-        ServerRenameFileError::FileNotFound => <E as FromFileNotFound>::from(),
-        ServerRenameFileError::FileSandboxViolated => <E as FromFileSandboxViolated>::from(),
-        ServerRenameFileError::FileAlreadyExists => <E as FromFileAlreadyExists>::from(),
-        ServerRenameFileError::Communication(_)
-        | ServerRenameFileError::AuthInvalid
-        | ServerRenameFileError::StorageNotFound
-        | ServerRenameFileError::StorageFailure
-        | ServerRenameFileError::SqlFailure => node_failure("rename file", err),
+file_failure! {
+    stat_failure(ServerStatFileError, "stat file") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
     }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
 }
 
-pub fn copy_failure<E>(err: ServerCopyFileError) -> E
-where
-    E: FromNodeFailure
-        + FromFileStorageUnavailable
-        + FromFileNotFound
-        + FromFileSandboxViolated
-        + FromFileIsDirectory
-        + FromFileQuotaExceeded,
-{
-    match err {
-        ServerCopyFileError::StorageMutexLocked => <E as FromFileStorageUnavailable>::from(),
-        ServerCopyFileError::FileNotFound => <E as FromFileNotFound>::from(),
-        ServerCopyFileError::FileSandboxViolated => <E as FromFileSandboxViolated>::from(),
-        ServerCopyFileError::FileIsDirectory => <E as FromFileIsDirectory>::from(),
-        ServerCopyFileError::StorageQuotaReached => <E as FromFileQuotaExceeded>::from(),
-        ServerCopyFileError::Communication(_)
-        | ServerCopyFileError::AuthInvalid
-        | ServerCopyFileError::StorageNotFound
-        | ServerCopyFileError::StorageFailure
-        | ServerCopyFileError::SqlFailure => node_failure("copy file", err),
+file_failure! {
+    rename_failure(ServerRenameFileError, "rename file") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        FileAlreadyExists => FromFileAlreadyExists,
     }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
 }
 
-pub fn delete_failure<E>(err: ServerDeleteFileError) -> E
-where
-    E: FromNodeFailure
-        + FromFileStorageUnavailable
-        + FromFileNotFound
-        + FromFileSandboxViolated
-        + FromFileNotDirectory
-        + FromFileIsDirectory,
-{
-    match err {
-        ServerDeleteFileError::StorageMutexLocked => <E as FromFileStorageUnavailable>::from(),
-        ServerDeleteFileError::FileNotFound => <E as FromFileNotFound>::from(),
-        ServerDeleteFileError::FileSandboxViolated => <E as FromFileSandboxViolated>::from(),
-        ServerDeleteFileError::FileNotDirectory => <E as FromFileNotDirectory>::from(),
-        ServerDeleteFileError::FileIsDirectory => <E as FromFileIsDirectory>::from(),
-        ServerDeleteFileError::Communication(_)
-        | ServerDeleteFileError::AuthInvalid
-        | ServerDeleteFileError::StorageNotFound
-        | ServerDeleteFileError::StorageFailure
-        | ServerDeleteFileError::SqlFailure => node_failure("delete file", err),
+file_failure! {
+    copy_failure(ServerCopyFileError, "copy file") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        FileIsDirectory => FromFileIsDirectory,
+        StorageQuotaReached => FromFileQuotaExceeded,
     }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
 }
 
-pub fn create_directory_failure<E>(err: ServerCreateDirectoryError) -> E
-where
-    E: FromNodeFailure
-        + FromFileStorageUnavailable
-        + FromFileNotFound
-        + FromFileSandboxViolated
-        + FromFileAlreadyExists
-        + FromFileQuotaExceeded,
-{
-    match err {
-        ServerCreateDirectoryError::StorageMutexLocked => <E as FromFileStorageUnavailable>::from(),
-        ServerCreateDirectoryError::FileNotFound => <E as FromFileNotFound>::from(),
-        ServerCreateDirectoryError::FileSandboxViolated => <E as FromFileSandboxViolated>::from(),
-        ServerCreateDirectoryError::FileAlreadyExists => <E as FromFileAlreadyExists>::from(),
-        ServerCreateDirectoryError::StorageQuotaReached => <E as FromFileQuotaExceeded>::from(),
-        ServerCreateDirectoryError::Communication(_)
-        | ServerCreateDirectoryError::AuthInvalid
-        | ServerCreateDirectoryError::StorageNotFound
-        | ServerCreateDirectoryError::StorageFailure
-        | ServerCreateDirectoryError::SqlFailure => node_failure("create directory", err),
+file_failure! {
+    delete_failure(ServerDeleteFileError, "delete file") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        FileNotDirectory => FromFileNotDirectory,
+        FileIsDirectory => FromFileIsDirectory,
     }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
+}
+
+file_failure! {
+    create_directory_failure(ServerCreateDirectoryError, "create directory") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        FileAlreadyExists => FromFileAlreadyExists,
+        StorageQuotaReached => FromFileQuotaExceeded,
+    }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
+}
+
+file_failure! {
+    symlink_failure(ServerSymlinkError, "create symlink") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        StorageQuotaReached => FromFileQuotaExceeded,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        FileAlreadyExists => FromFileAlreadyExists,
+    }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
+}
+
+file_failure! {
+    chmod_failure(ServerChmodError, "change file mode") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+    }
+    node { AuthInvalid, StorageNotFound, StorageFailure, StorageQuotaReached, SqlFailure }
+}
+
+file_failure! {
+    chown_failure(ServerChownError, "change file owner") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+    }
+    node { AuthInvalid, StorageNotFound, StorageFailure, StorageQuotaReached, SqlFailure }
+}
+
+file_failure! {
+    archive_failure(ServerCreateArchiveError, "create archive") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        StorageQuotaReached => FromFileQuotaExceeded,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        FileIsDirectory => FromFileIsDirectory,
+        CompressionUnsupported => FromFileCompressionUnsupported,
+    }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
+}
+
+file_failure! {
+    unpack_failure(ServerUnpackArchiveError, "unpack archive") {
+        StorageMutexLocked => FromFileStorageUnavailable,
+        StorageQuotaReached => FromFileQuotaExceeded,
+        FileNotFound => FromFileNotFound,
+        FileSandboxViolated => FromFileSandboxViolated,
+        CompressionUnsupported => FromFileCompressionUnsupported,
+    }
+    node { AuthInvalid, StorageNotFound, StorageFailure, SqlFailure }
 }
