@@ -32,6 +32,7 @@ import {
   Archive,
   CalendarClock,
   Database,
+  Download,
   FileText,
   FolderKanban,
   Gauge,
@@ -58,6 +59,8 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   project: FolderKanban,
   members: Users,
   databases: Database,
+  databaseUsers: Users,
+  export: Download,
   domains: Globe,
   power: Power,
   console: Terminal,
@@ -77,7 +80,7 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   limits: Gauge,
 };
 
-const PROJECT_SCOPES: PermissionScope[] = ["project", "server"];
+const PROJECT_SCOPES: PermissionScope[] = ["project", "server", "database"];
 
 type Grantable = (scope: PermissionScope, bits: number) => boolean;
 

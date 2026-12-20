@@ -31,10 +31,10 @@ import { authClient } from "@/lib/auth-client";
 import { useProjectRoute } from "@/lib/project-route";
 import {
   AdminPermission,
-  ProjectPermission,
+  DatabasePermission,
   hasAdminPermission,
   hasAnyAdminPermission,
-  hasServerPermission,
+  hasDatabasePermission,
   mergeGrants,
 } from "@/lib/permissions";
 import {
@@ -87,7 +87,10 @@ export function ProjectSidebar() {
       title: t("common:nav.databases"),
       href: `/${slug}/databases`,
       icon: Database,
-      permission: ProjectPermission.DATABASE_VIEW,
+      visible: hasDatabasePermission(
+        project?.permissions,
+        DatabasePermission.VIEW,
+      ),
     },
     {
       title: t("common:nav.domains"),
@@ -107,11 +110,7 @@ export function ProjectSidebar() {
   ];
 
   const visibleProjectItems = projectItems
-    .filter(
-      (item) =>
-        item.permission === undefined ||
-        hasServerPermission(project?.permissions, item.permission),
-    )
+    .filter((item) => !("visible" in item) || item.visible)
     .map((item) => ({
       title: item.title,
       href: item.href,

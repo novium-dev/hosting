@@ -11,11 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProjectInstances } from "@/hooks/use-shared-queries";
 import { getActiveInstanceSection } from "@/lib/instance-sections";
-import {
-  ProjectPermission,
-  hasProjectPermission,
-  type Grant,
-} from "@/lib/permissions";
+import { type Grant, databaseAccess } from "@/lib/permissions";
 
 export function InstanceView({
   projectId,
@@ -39,10 +35,7 @@ export function InstanceView({
     mutate,
   } = useProjectInstances(projectId, { refreshInterval: 10000 });
 
-  const canManage = hasProjectPermission(
-    permissions,
-    ProjectPermission.DATABASE_MANAGE,
-  );
+  const can = databaseAccess(permissions);
 
   if (isLoading) return <Skeleton className="h-64 w-full" />;
 
@@ -56,7 +49,7 @@ export function InstanceView({
       <InstanceManagementBar
         projectId={projectId}
         instance={instance}
-        canManage={canManage}
+        can={can}
         onChanged={() => void mutate()}
       />
 
@@ -75,17 +68,17 @@ export function InstanceView({
         <InstanceDatabases
           projectId={projectId}
           instanceId={instanceId}
-          canManage={canManage}
+          can={can}
         />
       ) : (
         <InstanceUsers
           projectId={projectId}
           instanceId={instanceId}
-          canManage={canManage}
+          can={can}
         />
       )}
 
-      {canManage ? (
+      {can.MANAGE ? (
         <InstanceDeleteCard
           projectId={projectId}
           slug={slug}

@@ -2,16 +2,14 @@ import type { Grant } from "@/lib/api";
 
 export type { Grant };
 
-export type PermissionScope = "project" | "server" | "admin";
+export type PermissionScope = "project" | "server" | "database" | "admin";
 
 export const ProjectPermission = {
   VIEW: 1 << 0,
   MEMBERS_VIEW: 1 << 1,
   MEMBERS_MANAGE: 1 << 2,
   SETTINGS_MANAGE: 1 << 3,
-  DATABASE_VIEW: 1 << 4,
-  DATABASE_MANAGE: 1 << 5,
-  DOMAINS_MANAGE: 1 << 6,
+  DOMAINS_MANAGE: 1 << 4,
 } as const;
 
 export const ServerPermission = {
@@ -32,6 +30,20 @@ export const ServerPermission = {
   ROUTES_MANAGE: 1 << 14,
   SCHEDULE_VIEW: 1 << 15,
   SCHEDULE_MANAGE: 1 << 16,
+} as const;
+
+export const DatabasePermission = {
+  VIEW: 1 << 0,
+  POWER: 1 << 1,
+  MANAGE: 1 << 2,
+  USERS_MANAGE: 1 << 3,
+  EXPORT: 1 << 4,
+  BACKUP_VIEW: 1 << 5,
+  BACKUP_CREATE: 1 << 6,
+  BACKUP_DOWNLOAD: 1 << 7,
+  BACKUP_RESTORE: 1 << 8,
+  BACKUP_MANAGE: 1 << 9,
+  BACKUP_SCHEDULE: 1 << 10,
 } as const;
 
 export const AdminPermission = {
@@ -60,6 +72,7 @@ export const AdminPermission = {
 const PERMISSIONS = {
   project: ProjectPermission,
   server: ServerPermission,
+  database: DatabasePermission,
   admin: AdminPermission,
 } as const;
 
@@ -67,10 +80,7 @@ const DEPENDENCIES: Record<
   PermissionScope,
   readonly (readonly [number, number])[]
 > = {
-  project: [
-    [ProjectPermission.MEMBERS_MANAGE, ProjectPermission.MEMBERS_VIEW],
-    [ProjectPermission.DATABASE_MANAGE, ProjectPermission.DATABASE_VIEW],
-  ],
+  project: [[ProjectPermission.MEMBERS_MANAGE, ProjectPermission.MEMBERS_VIEW]],
   server: [
     [ServerPermission.TERMINAL_WRITE, ServerPermission.TERMINAL_READ],
     [ServerPermission.BUILD_EDIT, ServerPermission.BUILD_VIEW],
@@ -82,6 +92,13 @@ const DEPENDENCIES: Record<
     [ServerPermission.ROUTES_MANAGE, ServerPermission.ROUTES_VIEW],
     [ServerPermission.ROUTES_VIEW, ServerPermission.NETWORK_VIEW],
     [ServerPermission.SCHEDULE_MANAGE, ServerPermission.SCHEDULE_VIEW],
+  ],
+  database: [
+    [DatabasePermission.BACKUP_CREATE, DatabasePermission.BACKUP_VIEW],
+    [DatabasePermission.BACKUP_DOWNLOAD, DatabasePermission.BACKUP_VIEW],
+    [DatabasePermission.BACKUP_RESTORE, DatabasePermission.BACKUP_VIEW],
+    [DatabasePermission.BACKUP_MANAGE, DatabasePermission.BACKUP_VIEW],
+    [DatabasePermission.BACKUP_SCHEDULE, DatabasePermission.BACKUP_VIEW],
   ],
   admin: [
     [AdminPermission.USER_MANAGE, AdminPermission.USER_VIEW],
@@ -95,7 +112,12 @@ const DEPENDENCIES: Record<
   ],
 };
 
-export const EMPTY_GRANT: Grant = { project: 0, server: 0, admin: 0 };
+export const EMPTY_GRANT: Grant = {
+  project: 0,
+  server: 0,
+  database: 0,
+  admin: 0,
+};
 
 export function allPermissions(scope: PermissionScope) {
   return Object.values(PERMISSIONS[scope]).reduce((all, bit) => all | bit, 0);
@@ -115,10 +137,15 @@ function expand(scope: PermissionScope, bits: number) {
 
 export function withDependencies(grant: Grant): Grant {
   let project = expand("project", grant.project);
-  if (project !== 0 || grant.server !== 0) project |= ProjectPermission.VIEW;
+  let database = expand("database", grant.database);
+  if (database !== 0) database |= DatabasePermission.VIEW;
+  if (project !== 0 || grant.server !== 0 || database !== 0) {
+    project |= ProjectPermission.VIEW;
+  }
   return {
     project,
     server: expand("server", grant.server),
+    database,
     admin: expand("admin", grant.admin),
   };
 }
@@ -153,6 +180,27 @@ export function hasServerPermission(
   );
 }
 
+export function hasDatabasePermission(
+  grant: Grant | undefined,
+  permission: number,
+) {
+  return (
+    hasPermission(grant, "project", ProjectPermission.VIEW) &&
+    hasPermission(grant, "database", permission | DatabasePermission.VIEW)
+  );
+}
+
+export type DatabaseAccess = Record<keyof typeof DatabasePermission, boolean>;
+
+export function databaseAccess(grant: Grant | undefined): DatabaseAccess {
+  return Object.fromEntries(
+    Object.entries(DatabasePermission).map(([name, bit]) => [
+      name,
+      hasDatabasePermission(grant, bit),
+    ]),
+  ) as DatabaseAccess;
+}
+
 export function hasAdminPermission(
   grant: Grant | undefined,
   permission: number,
@@ -169,6 +217,7 @@ export function mergeGrants(...grants: (Grant | undefined)[]): Grant {
     (total, grant) => ({
       project: total.project | (grant?.project ?? 0),
       server: total.server | (grant?.server ?? 0),
+      database: total.database | (grant?.database ?? 0),
       admin: total.admin | (grant?.admin ?? 0),
     }),
     EMPTY_GRANT,
@@ -179,6 +228,7 @@ export function intersectGrants(grant: Grant, mask: Grant): Grant {
   return {
     project: grant.project & mask.project,
     server: grant.server & mask.server,
+    database: grant.database & mask.database,
     admin: grant.admin & mask.admin,
   };
 }
@@ -187,6 +237,7 @@ export function grantContains(grant: Grant, other: Grant) {
   return (
     contains(grant.project, other.project) &&
     contains(grant.server, other.server) &&
+    contains(grant.database, other.database) &&
     contains(grant.admin, other.admin)
   );
 }
@@ -231,10 +282,6 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ["MEMBERS_VIEW", "view"],
     ["MEMBERS_MANAGE", "manage"],
   ]),
-  group("project", "databases", [
-    ["DATABASE_VIEW", "view"],
-    ["DATABASE_MANAGE", "manage"],
-  ]),
   group("project", "domains", [], ["DOMAINS_MANAGE"]),
   group("server", "power", [], ["POWER"]),
   group("server", "console", [
@@ -264,6 +311,25 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ["SCHEDULE_VIEW", "view"],
     ["SCHEDULE_MANAGE", "manage"],
   ]),
+  group("database", "databases", [
+    ["VIEW", "view"],
+    ["MANAGE", "manage"],
+  ]),
+  group("database", "power", [], ["POWER"]),
+  group("database", "databaseUsers", [], ["USERS_MANAGE"]),
+  group("database", "export", [], ["EXPORT"]),
+  group(
+    "database",
+    "backups",
+    [["BACKUP_VIEW", "view"]],
+    [
+      "BACKUP_DOWNLOAD",
+      "BACKUP_CREATE",
+      "BACKUP_RESTORE",
+      "BACKUP_MANAGE",
+      "BACKUP_SCHEDULE",
+    ],
+  ),
   group(
     "admin",
     "servers",
@@ -388,7 +454,7 @@ export function setScope(
 
 export function grantedPermissionKeys(
   grant: Grant,
-  scopes: PermissionScope[] = ["project", "server", "admin"],
+  scopes: PermissionScope[] = ["project", "server", "database", "admin"],
 ) {
   const resolved = withDependencies(grant);
   return PERMISSION_GROUPS.filter((group) =>

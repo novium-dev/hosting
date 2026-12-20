@@ -121,7 +121,7 @@ export function MembersTable({
             members.map((member) => {
               const permissionLabels = grantedPermissionKeys(
                 member.permissions,
-                ["project", "server"],
+                ["project", "server", "database"],
               ).map((key) => t(key));
               const manageable =
                 member.id !== ownerId &&

@@ -35,7 +35,7 @@ import { appConfig } from "@/constants/config";
 import { useProject } from "@/hooks/use-project";
 import { authClient } from "@/lib/auth-client";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
-import { ProjectPermission, hasProjectPermission } from "@/lib/permissions";
+import { DatabasePermission, hasDatabasePermission } from "@/lib/permissions";
 
 type CommandMenuItem = {
   icon: LucideIcon;
@@ -105,10 +105,7 @@ export function SidebarCommand() {
             ]
           : []),
         ...(slug &&
-        hasProjectPermission(
-          project?.permissions,
-          ProjectPermission.DATABASE_VIEW,
-        )
+        hasDatabasePermission(project?.permissions, DatabasePermission.VIEW)
           ? [
               {
                 icon: DatabaseIcon,

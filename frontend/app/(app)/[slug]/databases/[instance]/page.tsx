@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { MainLayout } from "@/components/sidebar/main-layout";
 import { NotFoundView } from "@/components/not-found-view";
 import { useProject } from "@/hooks/use-project";
-import { ProjectPermission, hasProjectPermission } from "@/lib/permissions";
+import { DatabasePermission, hasDatabasePermission } from "@/lib/permissions";
 import { InstanceView } from "./instance-view";
 
 export default function DatabaseInstancePage() {
@@ -18,9 +18,7 @@ export default function DatabaseInstancePage() {
   if (isLoading) return null;
   if (!project || !instance) return <NotFoundView />;
 
-  if (
-    !hasProjectPermission(project.permissions, ProjectPermission.DATABASE_VIEW)
-  ) {
+  if (!hasDatabasePermission(project.permissions, DatabasePermission.VIEW)) {
     return <NotFoundView />;
   }
 

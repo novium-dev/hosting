@@ -2047,7 +2047,7 @@ export const runSchedule = <ThrowOnError extends boolean = false>(options: Optio
  *  Lists the project's database instances with their live state.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
 export const listProjectInstances = <ThrowOnError extends boolean = false>(options: Options<ListProjectInstancesData, ThrowOnError>): RequestResult<ListProjectInstancesResponses, ListProjectInstancesErrors, ThrowOnError> => (options.client ?? client).get<ListProjectInstancesResponses, ListProjectInstancesErrors, ThrowOnError>({ url: '/project/{project_id}/instance', ...options });
 
@@ -2061,7 +2061,7 @@ export const listProjectInstances = <ThrowOnError extends boolean = false>(optio
  * instances, or more with `AdminPermissions::LIMITS_BYPASS`.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const createProjectInstance = <ThrowOnError extends boolean = false>(options: Options<CreateProjectInstanceData, ThrowOnError>): RequestResult<CreateProjectInstanceResponses, CreateProjectInstanceErrors, ThrowOnError> => (options.client ?? client).put<CreateProjectInstanceResponses, CreateProjectInstanceErrors, ThrowOnError>({
     url: '/project/{project_id}/instance',
@@ -2078,7 +2078,7 @@ export const createProjectInstance = <ThrowOnError extends boolean = false>(opti
  *  Deletes an instance together with everything stored in it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const deleteProjectInstance = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectInstanceData, ThrowOnError>): RequestResult<DeleteProjectInstanceResponses, DeleteProjectInstanceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectInstanceResponses, DeleteProjectInstanceErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}', ...options });
 
@@ -2088,7 +2088,7 @@ export const deleteProjectInstance = <ThrowOnError extends boolean = false>(opti
  *  Starts, stops, restarts or kills an instance.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::POWER`.
  */
 export const powerProjectInstance = <ThrowOnError extends boolean = false>(options: Options<PowerProjectInstanceData, ThrowOnError>): RequestResult<PowerProjectInstanceResponses, PowerProjectInstanceErrors, ThrowOnError> => (options.client ?? client).post<PowerProjectInstanceResponses, PowerProjectInstanceErrors, ThrowOnError>({
     url: '/project/{project_id}/instance/{instance_id}/power',
@@ -2105,7 +2105,7 @@ export const powerProjectInstance = <ThrowOnError extends boolean = false>(optio
  *  Lists the databases on one of the project's instances.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
 export const listInstanceDatabases = <ThrowOnError extends boolean = false>(options: Options<ListInstanceDatabasesData, ThrowOnError>): RequestResult<ListInstanceDatabasesResponses, ListInstanceDatabasesErrors, ThrowOnError> => (options.client ?? client).get<ListInstanceDatabasesResponses, ListInstanceDatabasesErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database', ...options });
 
@@ -2116,7 +2116,7 @@ export const listInstanceDatabases = <ThrowOnError extends boolean = false>(opti
  * on how many an instance may hold.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const createInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<CreateInstanceDatabaseData, ThrowOnError>): RequestResult<CreateInstanceDatabaseResponses, CreateInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).put<CreateInstanceDatabaseResponses, CreateInstanceDatabaseErrors, ThrowOnError>({
     url: '/project/{project_id}/instance/{instance_id}/database',
@@ -2133,7 +2133,7 @@ export const createInstanceDatabase = <ThrowOnError extends boolean = false>(opt
  *  Deletes a database together with every user granted on it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const deleteInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<DeleteInstanceDatabaseData, ThrowOnError>): RequestResult<DeleteInstanceDatabaseResponses, DeleteInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteInstanceDatabaseResponses, DeleteInstanceDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}', ...options });
 
@@ -2143,7 +2143,7 @@ export const deleteInstanceDatabase = <ThrowOnError extends boolean = false>(opt
  *  Downloads a dump of a database without storing it as a backup.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::EXPORT`.
  */
 export const exportInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<ExportInstanceDatabaseData, ThrowOnError>): RequestResult<ExportInstanceDatabaseResponses, ExportInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).get<ExportInstanceDatabaseResponses, ExportInstanceDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/export', ...options });
 
@@ -2154,7 +2154,7 @@ export const exportInstanceDatabase = <ThrowOnError extends boolean = false>(opt
  * string each of them uses.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
 export const listInstanceUsers = <ThrowOnError extends boolean = false>(options: Options<ListInstanceUsersData, ThrowOnError>): RequestResult<ListInstanceUsersResponses, ListInstanceUsersErrors, ThrowOnError> => (options.client ?? client).get<ListInstanceUsersResponses, ListInstanceUsersErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/user', ...options });
 
@@ -2165,7 +2165,7 @@ export const listInstanceUsers = <ThrowOnError extends boolean = false>(options:
  * payload lists, each read-only or read-write.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
 export const createInstanceUser = <ThrowOnError extends boolean = false>(options: Options<CreateInstanceUserData, ThrowOnError>): RequestResult<CreateInstanceUserResponses, CreateInstanceUserErrors, ThrowOnError> => (options.client ?? client).put<CreateInstanceUserResponses, CreateInstanceUserErrors, ThrowOnError>({
     url: '/project/{project_id}/instance/{instance_id}/user',
@@ -2183,7 +2183,7 @@ export const createInstanceUser = <ThrowOnError extends boolean = false>(options
  * lose their access.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
 export const setInstanceUserGrants = <ThrowOnError extends boolean = false>(options: Options<SetInstanceUserGrantsData, ThrowOnError>): RequestResult<SetInstanceUserGrantsResponses, SetInstanceUserGrantsErrors, ThrowOnError> => (options.client ?? client).put<SetInstanceUserGrantsResponses, SetInstanceUserGrantsErrors, ThrowOnError>({
     url: '/project/{project_id}/instance/{instance_id}/user/{user_id}/grants',
@@ -2200,7 +2200,7 @@ export const setInstanceUserGrants = <ThrowOnError extends boolean = false>(opti
  *  Deletes a user.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
 export const deleteInstanceUser = <ThrowOnError extends boolean = false>(options: Options<DeleteInstanceUserData, ThrowOnError>): RequestResult<DeleteInstanceUserResponses, DeleteInstanceUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteInstanceUserResponses, DeleteInstanceUserErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/user/{user_id}', ...options });
 
@@ -2210,7 +2210,7 @@ export const deleteInstanceUser = <ThrowOnError extends boolean = false>(options
  *  Replaces a user's password with a freshly generated one.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
 export const rotateInstanceUserPassword = <ThrowOnError extends boolean = false>(options: Options<RotateInstanceUserPasswordData, ThrowOnError>): RequestResult<RotateInstanceUserPasswordResponses, RotateInstanceUserPasswordErrors, ThrowOnError> => (options.client ?? client).post<RotateInstanceUserPasswordResponses, RotateInstanceUserPasswordErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/user/{user_id}/rotate', ...options });
 
@@ -2221,7 +2221,7 @@ export const rotateInstanceUserPassword = <ThrowOnError extends boolean = false>
  * automatic backup job.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::BACKUP_VIEW`.
  */
 export const listDatabaseBackups = <ThrowOnError extends boolean = false>(options: Options<ListDatabaseBackupsData, ThrowOnError>): RequestResult<ListDatabaseBackupsResponses, ListDatabaseBackupsErrors, ThrowOnError> => (options.client ?? client).get<ListDatabaseBackupsResponses, ListDatabaseBackupsErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup', ...options });
 
@@ -2232,7 +2232,7 @@ export const listDatabaseBackups = <ThrowOnError extends boolean = false>(option
  * is listed once it completed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`. The backup limit does<br/>
+ * Requires `DatabasePermissions::BACKUP_CREATE`. The backup limit does<br/>
  * not apply with `AdminPermissions::LIMITS_BYPASS`.
  */
 export const createDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<CreateDatabaseBackupData, ThrowOnError>): RequestResult<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).put<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup', ...options });
@@ -2243,7 +2243,7 @@ export const createDatabaseBackup = <ThrowOnError extends boolean = false>(optio
  *  Deletes a backup.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_MANAGE`.
  */
 export const deleteDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseBackupData, ThrowOnError>): RequestResult<DeleteDatabaseBackupResponses, DeleteDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseBackupResponses, DeleteDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}', ...options });
 
@@ -2253,7 +2253,7 @@ export const deleteDatabaseBackup = <ThrowOnError extends boolean = false>(optio
  *  Downloads a backup as a zstd-compressed dump.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_DOWNLOAD`.
  */
 export const downloadDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<DownloadDatabaseBackupData, ThrowOnError>): RequestResult<DownloadDatabaseBackupResponses, DownloadDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).get<DownloadDatabaseBackupResponses, DownloadDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}', ...options });
 
@@ -2265,7 +2265,7 @@ export const downloadDatabaseBackup = <ThrowOnError extends boolean = false>(opt
  * are never removed by automatic backups.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_MANAGE`.
  */
 export const updateDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseBackupData, ThrowOnError>): RequestResult<UpdateDatabaseBackupResponses, UpdateDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseBackupResponses, UpdateDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}', ...options });
 
@@ -2276,7 +2276,7 @@ export const updateDatabaseBackup = <ThrowOnError extends boolean = false>(optio
  * the background; the backup listing reports it as running until it ends.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_RESTORE`.
  */
 export const restoreDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<RestoreDatabaseBackupData, ThrowOnError>): RequestResult<RestoreDatabaseBackupResponses, RestoreDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).post<RestoreDatabaseBackupResponses, RestoreDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}/restore', ...options });
 
@@ -2286,7 +2286,7 @@ export const restoreDatabaseBackup = <ThrowOnError extends boolean = false>(opti
  *  Removes the database's automatic backup job. Existing backups are kept.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_SCHEDULE`.
  */
 export const deleteDatabaseBackupJob = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseBackupJobData, ThrowOnError>): RequestResult<DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupJobErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupJobErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/job', ...options });
 
@@ -2300,7 +2300,7 @@ export const deleteDatabaseBackupJob = <ThrowOnError extends boolean = false>(op
  * The policy must keep at least one backup and at most the backup limit.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`. The backup limit does<br/>
+ * Requires `DatabasePermissions::BACKUP_SCHEDULE`. The backup limit does<br/>
  * not apply with `AdminPermissions::LIMITS_BYPASS`.
  */
 export const setDatabaseBackupJob = <ThrowOnError extends boolean = false>(options: Options<SetDatabaseBackupJobData, ThrowOnError>): RequestResult<SetDatabaseBackupJobResponses, SetDatabaseBackupJobErrors, ThrowOnError> => (options.client ?? client).put<SetDatabaseBackupJobResponses, SetDatabaseBackupJobErrors, ThrowOnError>({
@@ -2321,7 +2321,7 @@ export const setDatabaseBackupJob = <ThrowOnError extends boolean = false>(optio
  * Engines without named databases (Redis) are listed once per instance.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
 export const listProjectDatabases = <ThrowOnError extends boolean = false>(options: Options<ListProjectDatabasesData, ThrowOnError>): RequestResult<ListProjectDatabasesResponses, ListProjectDatabasesErrors, ThrowOnError> => (options.client ?? client).get<ListProjectDatabasesResponses, ListProjectDatabasesErrors, ThrowOnError>({ url: '/project/{project_id}/database', ...options });
 
@@ -2336,7 +2336,7 @@ export const listProjectDatabases = <ThrowOnError extends boolean = false>(optio
  * project, so a second one is refused.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const createProjectDatabase = <ThrowOnError extends boolean = false>(options: Options<CreateProjectDatabaseData, ThrowOnError>): RequestResult<CreateProjectDatabaseResponses, CreateProjectDatabaseErrors, ThrowOnError> => (options.client ?? client).put<CreateProjectDatabaseResponses, CreateProjectDatabaseErrors, ThrowOnError>({
     url: '/project/{project_id}/database',
@@ -2355,7 +2355,7 @@ export const createProjectDatabase = <ThrowOnError extends boolean = false>(opti
  * the whole instance is deleted.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const deleteProjectDatabase = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectDatabaseData, ThrowOnError>): RequestResult<DeleteProjectDatabaseResponses, DeleteProjectDatabaseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectDatabaseResponses, DeleteProjectDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/database/{instance_id}/{database_id}', ...options });
 

@@ -10,9 +10,9 @@ import {
   useProjectInstances,
 } from "@/hooks/use-shared-queries";
 import {
-  ProjectPermission,
-  hasProjectPermission,
+  DatabasePermission,
   type Grant,
+  hasDatabasePermission,
 } from "@/lib/permissions";
 
 interface DatabasesViewProps {
@@ -36,9 +36,9 @@ export function DatabasesView({
     void databases.mutate();
   };
 
-  const canManage = hasProjectPermission(
+  const canManage = hasDatabasePermission(
     permissions,
-    ProjectPermission.DATABASE_MANAGE,
+    DatabasePermission.MANAGE,
   );
   const unavailableTypes = (instances.data ?? [])
     .map((instance) => instance.type)

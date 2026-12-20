@@ -226,20 +226,21 @@
       "routeDomains": "Routen-Domains",
       "diagnostics": "Diagnose",
       "storageNetwork": "Speicher & Netzwerk",
-      "limits": "Limits"
+      "limits": "Limits",
+      "databaseUsers": "Datenbank-Benutzer",
+      "export": "Export"
     },
     "scopes": {
       "project": "Projekt",
       "server": "Server",
-      "admin": "Instanz"
+      "admin": "Instanz",
+      "database": "Datenbanken"
     },
     "project": {
       "VIEW": "Projekt & Server ansehen",
       "SETTINGS_MANAGE": "Projekt- & Servernamen, alle API-Schlüssel und geheime Variablen verwalten",
       "MEMBERS_VIEW": "Mitglieder ansehen",
       "MEMBERS_MANAGE": "Mitglieder verwalten",
-      "DATABASE_VIEW": "Datenbanken & Zugangsdaten ansehen",
-      "DATABASE_MANAGE": "Datenbanken erstellen & löschen",
       "DOMAINS_MANAGE": "Eigene Domains hinzufügen & entfernen"
     },
     "server": {
@@ -293,6 +294,19 @@
       "edit": "Bearbeiten",
       "manage": "Verwalten",
       "routes": "Routen"
+    },
+    "database": {
+      "VIEW": "Datenbanken & Zugangsdaten ansehen",
+      "POWER": "Instanzen starten, stoppen & neu starten",
+      "MANAGE": "Instanzen und Datenbanken erstellen & löschen",
+      "USERS_MANAGE": "Datenbank-Benutzer & Passwörter verwalten",
+      "EXPORT": "Datenbank-Dumps exportieren",
+      "BACKUP_VIEW": "Backups ansehen",
+      "BACKUP_CREATE": "Backups erstellen",
+      "BACKUP_DOWNLOAD": "Backups herunterladen",
+      "BACKUP_RESTORE": "Backups wiederherstellen",
+      "BACKUP_MANAGE": "Backups umbenennen, schützen & löschen",
+      "BACKUP_SCHEDULE": "Automatische Backups verwalten"
     }
   },
   "policy": {

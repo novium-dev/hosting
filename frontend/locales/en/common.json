@@ -226,20 +226,21 @@
       "routeDomains": "Route domains",
       "diagnostics": "Diagnostics",
       "storageNetwork": "Storage & network",
-      "limits": "Limits"
+      "limits": "Limits",
+      "databaseUsers": "Database users",
+      "export": "Export"
     },
     "scopes": {
       "project": "Project",
       "server": "Servers",
-      "admin": "Instance"
+      "admin": "Instance",
+      "database": "Databases"
     },
     "project": {
       "VIEW": "View project & servers",
       "SETTINGS_MANAGE": "Manage project & server names, all API keys and secret variables",
       "MEMBERS_VIEW": "View members",
       "MEMBERS_MANAGE": "Manage members",
-      "DATABASE_VIEW": "View databases & credentials",
-      "DATABASE_MANAGE": "Create & delete databases",
       "DOMAINS_MANAGE": "Add & remove custom domains"
     },
     "server": {
@@ -293,6 +294,19 @@
       "edit": "Edit",
       "manage": "Manage",
       "routes": "Routes"
+    },
+    "database": {
+      "VIEW": "View databases & credentials",
+      "POWER": "Start, stop & restart instances",
+      "MANAGE": "Create & delete instances and databases",
+      "USERS_MANAGE": "Manage database users & passwords",
+      "EXPORT": "Export database dumps",
+      "BACKUP_VIEW": "View backups",
+      "BACKUP_CREATE": "Create backups",
+      "BACKUP_DOWNLOAD": "Download backups",
+      "BACKUP_RESTORE": "Restore backups",
+      "BACKUP_MANAGE": "Rename, protect & delete backups",
+      "BACKUP_SCHEDULE": "Manage automatic backups"
     }
   },
   "policy": {

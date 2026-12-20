@@ -247,6 +247,7 @@ export type DomainCertificateInfo = {
 
 export type Grant = {
     admin: number;
+    database: number;
     project: number;
     server: number;
 };

@@ -32,7 +32,7 @@ export function ApiKeyPermissionsField({
         {t("project:apiKeys.permissionsField.serverDescription")}
       </FieldDescription>
       <PermissionsField
-        scopes={["admin", "project", "server"]}
+        scopes={["admin", "project", "server", "database"]}
         value={value}
         onChange={onChange}
         grantable={grantable}

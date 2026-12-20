@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseAccess } from "@/lib/permissions";
 import { useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -62,12 +63,12 @@ const COMMAND_SENT_KEYS: Record<PowerAction, string> = {
 export function InstanceManagementBar({
   projectId,
   instance,
-  canManage,
+  can,
   onChanged,
 }: {
   projectId: string;
   instance: ProjectInstance;
-  canManage: boolean;
+  can: DatabaseAccess;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
@@ -78,7 +79,7 @@ export function InstanceManagementBar({
   const status = statusFromLabel(instance.state);
   const controls = useMemo(() => controlsFromState(status), [status]);
   const disableAllButtons =
-    !canManage || pendingAction !== null || instance.suspended;
+    !can.POWER || pendingAction !== null || instance.suspended;
 
   const power = useAction(powerInstanceAction, {
     onSuccess: () => {
@@ -177,7 +178,7 @@ export function InstanceManagementBar({
                   {formatUptime(uptimeMs)}
                 </span>
               )}
-              {!canManage && (
+              {!can.POWER && (
                 <span className="inline-flex items-center gap-1.5 text-destructive">
                   {t("project:databases.managementBar.noPowerPermission")}
                 </span>
