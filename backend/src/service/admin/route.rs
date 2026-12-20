@@ -2,7 +2,8 @@ use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::AdminPermissions;
 use crate::db::project::ProjectId;
-use crate::db::route::RouteStatus;
+use crate::db::route::domain::{self, DomainSettings, NewPlatformDomain};
+use crate::db::route::{self, RouteStatus};
 use crate::db::server::ServerId;
 use crate::routes::{RouteError, RouteKind, is_valid_domain, route_fqdn};
 use crate::service::admin::route::route_admin_service_error::{
@@ -10,9 +11,9 @@ use crate::service::admin::route::route_admin_service_error::{
     DenyDomainProjectError, ListDomainRoutesError, ListRouteDomainsAdminError,
     ResolveDomainZoneError, RouteBackendsError, UpdateRouteDomainError,
 };
+use crate::service::route::route_address;
 use crate::service::*;
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_scalar};
 use tracing::warn;
 use zelus::service;
 
@@ -106,22 +107,14 @@ pub(crate) impl RouteAdminService for Backend {
         auth.require::<_, _, ListRouteDomainsAdminError>((), AdminPermissions::DOMAINS_VIEW)?;
 
         let mut domains = Vec::new();
-        for domain in self.route_domains(&*self.database).await? {
+        for domain in domain::list(&*self.database).await? {
             if !domain.is_platform() {
                 continue;
             }
 
-            let routes = query_scalar!(
-                r#"SELECT COUNT(*) AS "count!" FROM routes WHERE domain = $1"#,
-                domain.id
-            )
-            .fetch_one(&*self.database)
-            .await?;
-
             domains.push(RouteDomainAdminInfo {
-                projects: self
-                    .route_domain_projects(&*self.database, domain.id)
-                    .await?,
+                routes: route::count_for_domain(&*self.database, domain.id).await?,
+                projects: domain::projects(&*self.database, domain.id).await?,
                 http_available: self.route_backends.supports(RouteKind::Http)
                     && domain.pangolin_domain_id.is_some(),
                 tcp_available: self.route_backends.supports(RouteKind::Tcp)
@@ -132,7 +125,6 @@ pub(crate) impl RouteAdminService for Backend {
                 cloudflare_zone_id: domain.cloudflare_zone_id,
                 https: domain.https,
                 private: domain.private,
-                routes,
             });
         }
 
@@ -152,54 +144,21 @@ pub(crate) impl RouteAdminService for Backend {
     ) -> Result<Vec<DomainRouteInfo>, _> {
         auth.require::<_, _, ListDomainRoutesError>((), AdminPermissions::DOMAINS_VIEW)?;
 
-        let domain = self
-            .route_domain(&*self.database, domain_id)
+        let domain = domain::find(&*self.database, domain_id)
             .await?
             .ok_or(ListDomainRoutesError::RouteDomainNotFound)?;
 
-        let rows = query!(
-            r#"SELECT
-                routes.id,
-                routes.subdomain,
-                routes.port,
-                routes.kind AS "kind: RouteKind",
-                routes.service,
-                routes.https,
-                routes.status AS "status: RouteStatus",
-                lower(server_ports.external_port) AS "external_port!",
-                servers.id AS "server: ServerId",
-                servers.name AS server_name,
-                projects.id AS "project: ProjectId",
-                projects.slug AS project_slug,
-                projects.name AS project_name
-               FROM routes
-               JOIN servers ON servers.id = routes.server
-               JOIN projects ON projects.id = servers.project
-               JOIN server_ports ON server_ports.id = routes.port
-               WHERE routes.domain = $1
-               ORDER BY routes.subdomain"#,
-            domain_id
-        )
-        .fetch_all(&*self.database)
-        .await?;
-
-        Ok(rows
+        Ok(route::list_for_domain(&*self.database, domain_id)
+            .await?
             .into_iter()
             .map(|row| {
                 let fqdn = route_fqdn(&row.subdomain, &domain.domain);
-                let address = match row.kind {
-                    RouteKind::Http => {
-                        let scheme = if row.https { "https" } else { "http" };
-                        format!("{scheme}://{fqdn}")
-                    }
-                    RouteKind::Tcp | RouteKind::Udp => fqdn.clone(),
-                };
 
                 DomainRouteInfo {
                     id: row.id,
                     subdomain: row.subdomain,
+                    address: route_address(row.kind, row.https, &fqdn),
                     fqdn,
-                    address,
                     kind: row.kind,
                     service: row.service,
                     https: row.https,
@@ -239,31 +198,20 @@ pub(crate) impl RouteAdminService for Backend {
             return Err(CreateRouteDomainError::RouteDomainInvalid);
         }
 
-        let id = query!(
-            r#"INSERT INTO route_domains (domain, pangolin_domain_id, https, private)
-               VALUES ($1, $2, $3, $4)
-               ON CONFLICT (domain) WHERE project IS NULL OR verified_at IS NOT NULL DO NOTHING
-               RETURNING id"#,
-            domain,
-            payload.pangolin_domain_id,
-            payload.https.unwrap_or(true),
-            payload.private.unwrap_or(false),
-        )
-        .fetch_optional(&*self.database)
+        let id = NewPlatformDomain {
+            domain: &domain,
+            pangolin_domain_id: payload.pangolin_domain_id.as_deref(),
+            https: payload.https.unwrap_or(true),
+            private: payload.private.unwrap_or(false),
+        }
+        .insert(&*self.database)
         .await?
-        .map(|row| row.id)
         .ok_or(CreateRouteDomainError::RouteDomainExists)?;
 
         if self.route_backends.supports(RouteKind::Tcp) {
             match self.route_backends.zone(&domain).await {
                 Ok(zone) => {
-                    query!(
-                        "UPDATE route_domains SET cloudflare_zone_id = $1 WHERE id = $2",
-                        zone,
-                        id,
-                    )
-                    .execute(&*self.database)
-                    .await?;
+                    domain::set_zone(&*self.database, id, &zone).await?;
                 }
                 Err(err) => {
                     warn!("Unable to resolve the Cloudflare zone of {domain}: {err:?}");
@@ -290,8 +238,7 @@ pub(crate) impl RouteAdminService for Backend {
     ) -> Result<String, _> {
         auth.require::<_, _, ResolveDomainZoneError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        let domain = self
-            .route_domain(&*self.database, domain_id)
+        let domain = domain::find(&*self.database, domain_id)
             .await?
             .ok_or(ResolveDomainZoneError::RouteDomainNotFound)?;
 
@@ -311,13 +258,7 @@ pub(crate) impl RouteAdminService for Backend {
                 RouteError::Rejected => ResolveDomainZoneError::RouteBackendError,
             })?;
 
-        query!(
-            "UPDATE route_domains SET cloudflare_zone_id = $1 WHERE id = $2",
-            zone,
-            domain_id,
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::set_zone(&*self.database, domain_id, &zone).await?;
 
         Ok(zone)
     }
@@ -338,24 +279,19 @@ pub(crate) impl RouteAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        let domain = self
-            .route_domain(&*self.database, domain_id)
+        let domain = domain::find(&*self.database, domain_id)
             .await?
             .ok_or(UpdateRouteDomainError::RouteDomainNotFound)?;
 
-        query!(
-            r#"UPDATE route_domains
-               SET pangolin_domain_id = $1, https = $2, private = $3
-               WHERE id = $4"#,
-            payload.pangolin_domain_id.or(domain.pangolin_domain_id),
-            payload.https.unwrap_or(domain.https),
-            payload.private.unwrap_or(domain.private),
-            domain_id,
-        )
-        .execute(&*self.database)
-        .await?;
-
-        Ok(())
+        DomainSettings {
+            pangolin_domain_id: payload.pangolin_domain_id.or(domain.pangolin_domain_id),
+            https: payload.https.unwrap_or(domain.https),
+            private: payload.private.unwrap_or(domain.private),
+        }
+        .update(&*self.database, domain_id)
+        .await?
+        .then_some(())
+        .ok_or(UpdateRouteDomainError::RouteDomainNotFound)
     }
 
     /// Deletes a route domain.
@@ -373,28 +309,15 @@ pub(crate) impl RouteAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        if self
-            .route_domain(&*self.database, domain_id)
-            .await?
-            .is_none()
-        {
+        if domain::find(&*self.database, domain_id).await?.is_none() {
             return Err(DeleteRouteDomainError::RouteDomainNotFound);
         }
 
-        let routes = query_scalar!(
-            r#"SELECT COUNT(*) AS "count!" FROM routes WHERE domain = $1"#,
-            domain_id
-        )
-        .fetch_one(&*self.database)
-        .await?;
-
-        if routes > 0 {
+        if route::count_for_domain(&*self.database, domain_id).await? > 0 {
             return Err(DeleteRouteDomainError::RouteDomainInUse);
         }
 
-        query!("DELETE FROM route_domains WHERE id = $1", domain_id)
-            .execute(&*self.database)
-            .await?;
+        domain::delete(&*self.database, domain_id).await?;
 
         Ok(())
     }
@@ -413,23 +336,11 @@ pub(crate) impl RouteAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, AllowDomainProjectError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        if self
-            .route_domain(&*self.database, domain_id)
-            .await?
-            .is_none()
-        {
+        if domain::find(&*self.database, domain_id).await?.is_none() {
             return Err(AllowDomainProjectError::RouteDomainNotFound);
         }
 
-        query!(
-            r#"INSERT INTO route_domain_projects (domain, project)
-               VALUES ($1, $2)
-               ON CONFLICT (domain, project) DO NOTHING"#,
-            domain_id,
-            &project_id,
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::grant(&*self.database, domain_id, project_id).await?;
 
         Ok(())
     }
@@ -448,13 +359,7 @@ pub(crate) impl RouteAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DenyDomainProjectError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        query!(
-            "DELETE FROM route_domain_projects WHERE domain = $1 AND project = $2",
-            domain_id,
-            &project_id,
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::revoke(&*self.database, domain_id, project_id).await?;
 
         Ok(())
     }

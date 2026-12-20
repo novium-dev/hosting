@@ -2,7 +2,8 @@ use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, ProjectPermissions};
 use crate::db::project::ProjectId;
-use crate::db::route::ProjectRouteDomain;
+use crate::db::route;
+use crate::db::route::domain::{self, NewProjectDomain, ProjectRouteDomain};
 use crate::routes::acme::delegation_record;
 use crate::routes::verify::{VerifyError, generate_token, verification_record};
 use crate::routes::{RouteRecord, is_valid_domain};
@@ -13,7 +14,6 @@ use crate::service::domain::project_domain_service_error::{
 use crate::service::*;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_scalar};
 use zelus::service;
 
 const MAX_PROJECT_DOMAINS: i64 = 10;
@@ -118,8 +118,7 @@ pub(crate) impl ProjectDomainService for Backend {
     ) -> Result<Vec<ProjectDomainInfo>, _> {
         auth.require::<_, _, ListProjectDomainsError>(project_id, ProjectPermissions::VIEW)?;
 
-        Ok(self
-            .project_route_domains(&*self.database, project_id)
+        Ok(domain::list_for_project(&*self.database, project_id)
             .await?
             .into_iter()
             .map(|domain| self.project_domain_info(domain))
@@ -158,7 +157,7 @@ pub(crate) impl ProjectDomainService for Backend {
             return Err(CreateProjectDomainError::RouteDomainInvalid);
         }
 
-        let domains = self.route_domains(&*self.database).await?;
+        let domains = domain::list(&*self.database).await?;
 
         if domains
             .iter()
@@ -174,34 +173,23 @@ pub(crate) impl ProjectDomainService for Backend {
             return Err(CreateProjectDomainError::RouteDomainClaimed);
         }
 
-        if !auth.has((), AdminPermissions::LIMITS_BYPASS) {
-            let count = query_scalar!(
-                r#"SELECT COUNT(*) AS "count!" FROM route_domains WHERE project = $1"#,
-                &project_id
-            )
-            .fetch_one(&*self.database)
-            .await?;
-
-            if count >= MAX_PROJECT_DOMAINS {
-                return Err(CreateProjectDomainError::RouteDomainLimitExceeded);
-            }
+        if !auth.has((), AdminPermissions::LIMITS_BYPASS)
+            && domain::count_for_project(&*self.database, project_id).await? >= MAX_PROJECT_DOMAINS
+        {
+            return Err(CreateProjectDomainError::RouteDomainLimitExceeded);
         }
 
-        let id = query_scalar!(
-            r#"INSERT INTO route_domains (domain, project, created_by, verification_token)
-               VALUES ($1, $2, $3, $4)
-               ON CONFLICT (project, domain) WHERE project IS NOT NULL DO NOTHING
-               RETURNING id"#,
-            domain,
-            &project_id,
-            auth.user_id(),
-            generate_token(),
-        )
-        .fetch_optional(&*self.database)
+        let id = NewProjectDomain {
+            domain: &domain,
+            project: project_id,
+            created_by: auth.user_id(),
+            verification_token: &generate_token(),
+        }
+        .insert(&*self.database)
         .await?
         .ok_or(CreateProjectDomainError::RouteDomainExists)?;
 
-        self.project_route_domain(&*self.database, project_id, id)
+        domain::find_for_project(&*self.database, project_id, id)
             .await?
             .map(|domain| self.project_domain_info(domain))
             .ok_or(CreateProjectDomainError::DbFailure)
@@ -230,8 +218,7 @@ pub(crate) impl ProjectDomainService for Backend {
             ProjectPermissions::DOMAINS_MANAGE,
         )?;
 
-        if self
-            .project_route_domain(&*self.database, project_id, domain_id)
+        if domain::find_for_project(&*self.database, project_id, domain_id)
             .await?
             .is_none()
         {
@@ -247,7 +234,7 @@ pub(crate) impl ProjectDomainService for Backend {
                 VerifyError::Database => VerifyProjectDomainError::DbFailure,
             })?;
 
-        self.project_route_domain(&*self.database, project_id, domain_id)
+        domain::find_for_project(&*self.database, project_id, domain_id)
             .await?
             .map(|domain| self.project_domain_info(domain))
             .ok_or(VerifyProjectDomainError::RouteDomainNotFound)
@@ -275,32 +262,18 @@ pub(crate) impl ProjectDomainService for Backend {
             ProjectPermissions::DOMAINS_MANAGE,
         )?;
 
-        if self
-            .project_route_domain(&*self.database, project_id, domain_id)
+        if domain::find_for_project(&*self.database, project_id, domain_id)
             .await?
             .is_none()
         {
             return Err(DeleteProjectDomainError::RouteDomainNotFound);
         }
 
-        let routes = query_scalar!(
-            r#"SELECT COUNT(*) AS "count!" FROM routes WHERE domain = $1"#,
-            domain_id
-        )
-        .fetch_one(&*self.database)
-        .await?;
-
-        if routes > 0 {
+        if route::count_for_domain(&*self.database, domain_id).await? > 0 {
             return Err(DeleteProjectDomainError::RouteDomainInUse);
         }
 
-        query!(
-            "DELETE FROM route_domains WHERE id = $1 AND project = $2",
-            domain_id,
-            &project_id
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::delete_for_project(&*self.database, project_id, domain_id).await?;
 
         self.sync_edge().await;
 

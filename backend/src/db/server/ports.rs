@@ -2,7 +2,7 @@ use crate::db::server::ServerId;
 use core::fmt::{Display, Formatter};
 use core::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgExecutor, query, query_scalar};
+use sqlx::{PgExecutor, query, query_as, query_scalar};
 use uuid::Uuid;
 
 #[derive(Clone, Eq, PartialEq)]
@@ -361,4 +361,42 @@ pub(crate) fn merge_ports(ports: &mut Vec<NetworkPort>) {
         }
         break;
     }
+}
+
+pub struct RoutablePort {
+    pub name: String,
+    pub host: String,
+    pub http: bool,
+    pub protocol: NetworkProtocol,
+    pub external_port: i32,
+}
+
+pub async fn find_routable(
+    executor: impl PgExecutor<'_>,
+    server: ServerId,
+    id: i32,
+) -> Result<Option<RoutablePort>, sqlx::Error> {
+    query_as!(
+        RoutablePort,
+        r#"SELECT name, host, http, protocol AS "protocol: NetworkProtocol",
+               lower(external_port) AS "external_port!"
+           FROM server_ports
+           WHERE id = $1 AND server = $2"#,
+        id,
+        &server
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub async fn external_port(
+    executor: impl PgExecutor<'_>,
+    id: i32,
+) -> Result<Option<i32>, sqlx::Error> {
+    query_scalar!(
+        r#"SELECT lower(external_port) AS "external_port!" FROM server_ports WHERE id = $1"#,
+        id
+    )
+    .fetch_optional(executor)
+    .await
 }

@@ -4,6 +4,7 @@ use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermi
 use crate::db::group::node_in_group;
 use crate::db::project;
 use crate::db::project::ProjectId;
+use crate::db::route;
 use crate::db::server::ports::{self, NetworkProtocol, NewPort, PortChanges};
 use crate::db::server::provision::ServerProvision;
 use crate::db::server::{
@@ -133,7 +134,7 @@ pub(crate) impl ServerAdminService for Backend {
         auth.require::<_, _, DeleteServerError>(server_id, ProjectPermissions::VIEW)?;
         auth.require::<_, _, DeleteServerError>((), AdminPermissions::SERVER_DELETE)?;
 
-        let routes = self.server_routes(server_id).await?;
+        let routes = route::list_for_server(&*self.database, server_id).await?;
 
         let backend = self.clone();
         detached_transaction(&self.database, move |tx| {
@@ -560,7 +561,7 @@ pub(crate) impl ServerAdminService for Backend {
 
         let server = self.find_server::<DeletePortError>(server_id).await?;
         let build = template_build::<DeletePortError>(self, &server).await?;
-        let routes = self.port_routes(port_id).await?;
+        let routes = route::list_for_port(&*self.database, port_id).await?;
 
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {

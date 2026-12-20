@@ -421,3 +421,21 @@ pub async fn has_routes_outside(
     .fetch_one(executor)
     .await
 }
+
+pub struct ServerLabel {
+    pub name: String,
+    pub project: ProjectId,
+}
+
+pub async fn label(
+    executor: impl PgExecutor<'_>,
+    id: ServerId,
+) -> Result<Option<ServerLabel>, sqlx::Error> {
+    query_as!(
+        ServerLabel,
+        r#"SELECT name, project AS "project: ProjectId" FROM servers WHERE id = $1"#,
+        &id
+    )
+    .fetch_optional(executor)
+    .await
+}
