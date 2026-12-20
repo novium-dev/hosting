@@ -439,3 +439,38 @@ pub async fn label(
     .fetch_optional(executor)
     .await
 }
+
+pub async fn template_counts(
+    executor: impl PgExecutor<'_>,
+) -> Result<HashMap<String, i64>, sqlx::Error> {
+    Ok(
+        query!(r#"SELECT template, COUNT(*) AS "servers!" FROM servers GROUP BY template"#)
+            .fetch_all(executor)
+            .await?
+            .into_iter()
+            .map(|row| (row.template, row.servers))
+            .collect(),
+    )
+}
+
+pub struct ServerOnNode {
+    pub id: ServerId,
+    pub name: String,
+    pub node_server_id: i32,
+}
+
+pub async fn list_on_node(
+    executor: impl PgExecutor<'_>,
+    node: Uuid,
+) -> Result<Vec<ServerOnNode>, sqlx::Error> {
+    query_as!(
+        ServerOnNode,
+        r#"SELECT id AS "id: ServerId", name, node_server_id
+         FROM servers
+         WHERE node = $1
+         ORDER BY node_server_id"#,
+        node
+    )
+    .fetch_all(executor)
+    .await
+}

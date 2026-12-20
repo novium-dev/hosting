@@ -336,3 +336,47 @@ pub async fn sessions(
     .fetch_all(executor)
     .await
 }
+
+pub struct UserAccess {
+    pub id: i32,
+    pub role: i32,
+}
+
+pub async fn find_by_ssh_key(
+    executor: impl PgExecutor<'_>,
+    username: &str,
+    fingerprint_sha512: &str,
+) -> Result<Option<UserAccess>, sqlx::Error> {
+    query_as!(
+        UserAccess,
+        r#"SELECT DISTINCT users.id, users.role
+         FROM users
+         JOIN user_ssh_keys ON user_ssh_keys."user" = users.id
+         WHERE users.username = $1
+           AND user_ssh_keys.fingerprint_sha512 = $2
+         LIMIT 1"#,
+        username,
+        fingerprint_sha512
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub async fn find_by_daemon_password(
+    executor: impl PgExecutor<'_>,
+    username: &str,
+    hash: &str,
+) -> Result<Option<UserAccess>, sqlx::Error> {
+    query_as!(
+        UserAccess,
+        "SELECT id, role
+         FROM users
+         WHERE username = $1
+           AND daemon_password = $2
+         LIMIT 1",
+        username,
+        hash
+    )
+    .fetch_optional(executor)
+    .await
+}

@@ -330,3 +330,32 @@ pub async fn delete(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx:
         .await?;
     Ok(())
 }
+
+pub struct NewNode<'a> {
+    pub id: Uuid,
+    pub display: &'a str,
+    pub url: &'a str,
+    pub default_bind: &'a str,
+    pub default_host: &'a str,
+    pub ssh_host: Option<&'a str>,
+    pub ssh_port: Option<i32>,
+}
+
+impl NewNode<'_> {
+    pub async fn insert(&self, executor: impl PgExecutor<'_>) -> Result<(), sqlx::Error> {
+        query!(
+            "INSERT INTO nodes (id, display, url, default_bind, default_host, ssh_host, ssh_port)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            self.id,
+            self.display,
+            self.url,
+            self.default_bind,
+            self.default_host,
+            self.ssh_host,
+            self.ssh_port
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
+    }
+}

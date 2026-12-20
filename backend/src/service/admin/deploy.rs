@@ -1,9 +1,9 @@
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::AdminPermissions;
-use crate::db::deploy::DeployConfig;
+use crate::db::deploy::{self, DeployConfig, DeployConfigFields};
 use crate::db::group::node_in_group;
-use crate::db::project::ProjectId;
+use crate::db::project::{self, ProjectId};
 use crate::db::server::ServerId;
 use crate::db::server::provision::ServerProvision;
 use crate::service::admin::deploy::deploy_admin_service_error::{
@@ -23,8 +23,6 @@ use crate::utils::name::display_name;
 use daemon_common::service::server::ServerResourcePayload;
 use redis::RedisError;
 use serde::{Deserialize, Serialize};
-use sqlx::types::Json;
-use sqlx::{query, query_scalar};
 use std::collections::HashMap;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -48,6 +46,23 @@ pub(crate) struct DeployConfigPayload {
     pub(crate) disk: Option<u64>,
     pub(crate) internet_access: bool,
     pub(crate) backup_limit: Option<u32>,
+}
+
+impl DeployConfigPayload {
+    fn fields(&self) -> DeployConfigFields<'_> {
+        DeployConfigFields {
+            name: &self.name,
+            group: self.group,
+            template: &self.template,
+            variables: &self.variables,
+            cpu: self.cpu,
+            ram: self.ram,
+            swap: self.swap,
+            disk: self.disk,
+            internet_access: self.internet_access,
+            backup_limit: self.backup_limit,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -94,22 +109,7 @@ pub(crate) impl DeployAdminService for Backend {
             .validate_deploy_config::<CreateDeployConfigError>(config)
             .await?;
 
-        Ok(query_scalar!(
-            r#"INSERT INTO deploy_configs (name, group_id, template, variables, cpu, ram, swap, disk, internet_access, backup_limit)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id"#,
-            config.name,
-            config.group,
-            config.template,
-            Json(&config.variables) as _,
-            config.cpu,
-            config.ram.cast_signed(),
-            config.swap.cast_signed(),
-            config.disk.map(u64::cast_signed),
-            config.internet_access,
-            config.backup_limit.map(u32::cast_signed),
-        )
-        .fetch_one(&*self.database)
-        .await?)
+        Ok(config.fields().insert(&*self.database).await?)
     }
 
     /// Replaces a deploy config. Servers deployed from it earlier are not changed.
@@ -132,30 +132,12 @@ pub(crate) impl DeployAdminService for Backend {
             .validate_deploy_config::<UpdateDeployConfigError>(config)
             .await?;
 
-        let updated = query!(
-            r#"UPDATE deploy_configs SET name = $2, group_id = $3, template = $4, variables = $5, cpu = $6,
-                      ram = $7, swap = $8, disk = $9, internet_access = $10, backup_limit = $11
-               WHERE id = $1"#,
-            config_id,
-            config.name,
-            config.group,
-            config.template,
-            Json(&config.variables) as _,
-            config.cpu,
-            config.ram.cast_signed(),
-            config.swap.cast_signed(),
-            config.disk.map(u64::cast_signed),
-            config.internet_access,
-            config.backup_limit.map(u32::cast_signed),
-        )
-        .execute(&*self.database)
-        .await?
-        .rows_affected();
-
-        if updated == 0 {
-            return Err(UpdateDeployConfigError::DeployConfigNotFound);
-        }
-        Ok(())
+        config
+            .fields()
+            .update(&*self.database, config_id)
+            .await?
+            .then_some(())
+            .ok_or(UpdateDeployConfigError::DeployConfigNotFound)
     }
 
     /// Deletes a deploy config. Servers deployed from it are not changed.
@@ -171,15 +153,10 @@ pub(crate) impl DeployAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteDeployConfigError>((), AdminPermissions::SERVER_MANAGE)?;
 
-        let deleted = query!("DELETE FROM deploy_configs WHERE id = $1", config_id)
-            .execute(&*self.database)
+        deploy::delete(&*self.database, config_id)
             .await?
-            .rows_affected();
-
-        if deleted == 0 {
-            return Err(DeleteDeployConfigError::DeployConfigNotFound);
-        }
-        Ok(())
+            .then_some(())
+            .ok_or(DeleteDeployConfigError::DeployConfigNotFound)
     }
 
     /// Deploys a server from a deploy config into a project.
@@ -212,13 +189,7 @@ pub(crate) impl DeployAdminService for Backend {
 
         let name = display_name(&name).ok_or(DeployServerError::InputNameInvalid)?;
 
-        let project_exists = query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1) AS "exists!""#,
-            &project
-        )
-        .fetch_one(&*self.database)
-        .await?;
-        if !project_exists {
+        if !project::exists(&*self.database, project).await? {
             return Err(DeployServerError::ProjectNotFound);
         }
 
@@ -229,7 +200,7 @@ pub(crate) impl DeployAdminService for Backend {
             .ok_or(DeployServerError::DeployConfigNotFound)?;
 
         if let Some(node) = node {
-            if self.nodes.read().await.get(&node).is_none() {
+            if !self.node_exists(node).await {
                 return Err(DeployServerError::NodeNotFound);
             }
             if !node_in_group(&*self.database, node, config.group.id).await? {

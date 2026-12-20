@@ -168,3 +168,18 @@ pub async fn available_by_load(executor: impl PgExecutor<'_>) -> Result<Vec<Uuid
     .fetch_all(executor)
     .await
 }
+
+pub async fn add_existing_groups(
+    executor: impl PgExecutor<'_>,
+    host: Uuid,
+    groups: &[i32],
+) -> Result<(), sqlx::Error> {
+    query!(
+        "INSERT INTO database_host_groups (host, group_id) SELECT $1, id FROM groups WHERE id = ANY($2)",
+        host,
+        groups
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}

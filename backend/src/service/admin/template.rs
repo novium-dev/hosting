@@ -1,6 +1,7 @@
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::AdminPermissions;
+use crate::db::server;
 use crate::db::server::resync::{ServerResyncPreview, ServerResyncResult, ServerResyncStatus};
 use crate::service::admin::template::template_admin_service_error::{
     ListTemplateUsageError, PreviewTemplateResyncError, RefreshTemplateCacheError,
@@ -10,8 +11,6 @@ use crate::service::template::*;
 use crate::service::*;
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
-use sqlx::query;
-use std::collections::HashMap;
 use tracing::error;
 use zelus::service;
 
@@ -58,13 +57,7 @@ pub(crate) impl TemplateAdminService for Backend {
     ) -> Result<Vec<TemplateUsageInfo>, _> {
         auth.require::<_, _, ListTemplateUsageError>((), AdminPermissions::SERVER_MANAGE)?;
 
-        let mut counts: HashMap<String, i64> =
-            query!(r#"SELECT template, COUNT(*) AS "servers!" FROM servers GROUP BY template"#)
-                .fetch_all(&*self.database)
-                .await?
-                .into_iter()
-                .map(|row| (row.template, row.servers))
-                .collect();
+        let mut counts = server::template_counts(&*self.database).await?;
 
         let mut templates: Vec<_> = self
             .templates
