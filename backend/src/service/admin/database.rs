@@ -14,14 +14,14 @@ use crate::service::admin::database::database_admin_service_error::{
 use crate::service::error_database_agent_error::FromDatabaseAgentError;
 use crate::service::*;
 use crate::utils::name::display_name;
-use crate::utils::task::detached;
+use crate::utils::task::detached_transaction;
 use core::str::FromStr as _;
 use database_agent_common::service::instance::InstanceService as _;
 use database_agent_common::types::{
     ApiInstance, DatabaseType, SetupAgentConfig, StoredInstanceUpdate,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, query, query_scalar};
+use sqlx::{query, query_scalar};
 use std::collections::HashMap;
 use url::Url;
 use uuid::Uuid;
@@ -544,61 +544,57 @@ pub(crate) impl DatabaseAdminService for Backend {
             .await
             .ok_or(UpdateDatabaseInstanceError::DatabaseHostNotFound)?;
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    if let Some(display) = payload.display {
-                        let updated = query!(
-                        "UPDATE database_instances SET display = $1 WHERE id = $2 AND host = $3",
-                        display,
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                if let Some(display) = payload.display {
+                    let updated = query!(
+                    "UPDATE database_instances SET display = $1 WHERE id = $2 AND host = $3",
+                    display,
+                    instance_id,
+                    host_id
+                )
+                .execute(&mut **tx)
+                .await?;
+                    if updated.rows_affected() == 0 {
+                        return Err(UpdateDatabaseInstanceError::DatabaseInstanceNotFound);
+                    }
+                }
+
+                let backup_limit = if payload.reset_backup_limit {
+                    Some(None)
+                } else {
+                    payload.backup_limit.map(Some)
+                };
+                if let Some(backup_limit) = backup_limit {
+                    let updated = query!(
+                        "UPDATE database_instances SET backup_limit = $1 WHERE id = $2 AND host = $3",
+                        backup_limit.map(u32::cast_signed),
                         instance_id,
                         host_id
                     )
                     .execute(&mut **tx)
                     .await?;
-                        if updated.rows_affected() == 0 {
-                            return Err(UpdateDatabaseInstanceError::DatabaseInstanceNotFound);
-                        }
+                    if updated.rows_affected() == 0 {
+                        return Err(UpdateDatabaseInstanceError::DatabaseInstanceNotFound);
                     }
+                }
 
-                    let backup_limit = if payload.reset_backup_limit {
-                        Some(None)
-                    } else {
-                        payload.backup_limit.map(Some)
-                    };
-                    if let Some(backup_limit) = backup_limit {
-                        let updated = query!(
-                            "UPDATE database_instances SET backup_limit = $1 WHERE id = $2 AND host = $3",
-                            backup_limit.map(u32::cast_signed),
-                            instance_id,
-                            host_id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                        if updated.rows_affected() == 0 {
-                            return Err(UpdateDatabaseInstanceError::DatabaseInstanceNotFound);
-                        }
-                    }
+                let update = StoredInstanceUpdate {
+                    memory: payload.memory,
+                    swap: payload.swap,
+                    disk: payload.disk,
+                    cpu: payload.cpu,
+                    suspended: payload.suspended,
+                    ..Default::default()
+                };
 
-                    let update = StoredInstanceUpdate {
-                        memory: payload.memory,
-                        swap: payload.swap,
-                        disk: payload.disk,
-                        cpu: payload.cpu,
-                        suspended: payload.suspended,
-                        ..Default::default()
-                    };
+                host.sdk
+                    .update_instance(instance_id, update)
+                    .await
+                    .map_err(|err| agent_failure::<UpdateDatabaseInstanceError>(&err))?;
 
-                    host.sdk
-                        .update_instance(instance_id, update)
-                        .await
-                        .map_err(|err| agent_failure::<UpdateDatabaseInstanceError>(&err))?;
-
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -627,30 +623,26 @@ pub(crate) impl DatabaseAdminService for Backend {
             .await
             .ok_or(DeleteDatabaseInstanceError::DatabaseHostNotFound)?;
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let deleted = query!(
-                        "DELETE FROM database_instances WHERE id = $1 AND host = $2",
-                        instance_id,
-                        host_id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-                    if deleted.rows_affected() == 0 {
-                        return Err(DeleteDatabaseInstanceError::DatabaseInstanceNotFound);
-                    }
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let deleted = query!(
+                    "DELETE FROM database_instances WHERE id = $1 AND host = $2",
+                    instance_id,
+                    host_id
+                )
+                .execute(&mut **tx)
+                .await?;
+                if deleted.rows_affected() == 0 {
+                    return Err(DeleteDatabaseInstanceError::DatabaseInstanceNotFound);
+                }
 
-                    host.sdk
-                        .delete_instance(instance_id)
-                        .await
-                        .map_err(|err| agent_failure::<DeleteDatabaseInstanceError>(&err))?;
+                host.sdk
+                    .delete_instance(instance_id)
+                    .await
+                    .map_err(|err| agent_failure::<DeleteDatabaseInstanceError>(&err))?;
 
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }

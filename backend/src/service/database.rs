@@ -18,7 +18,7 @@ use crate::service::error_database_limit_exceeded::FromDatabaseLimitExceeded;
 use crate::service::error_database_type_unavailable::FromDatabaseTypeUnavailable;
 use crate::service::error_project_not_found::FromProjectNotFound;
 use crate::utils::name::display_name;
-use crate::utils::task::detached;
+use crate::utils::task::detached_transaction;
 use database_agent_common::identifier::{LABEL_MAX_LENGTH, LABEL_MIN_LENGTH};
 use database_agent_common::service::FileResponse;
 use database_agent_common::service::database::DatabaseService as _;
@@ -30,7 +30,7 @@ use database_agent_common::types::{
     StoredUser, UserGrant, validate_database_name,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, query, query_scalar};
+use sqlx::{query, query_scalar};
 use std::sync::Arc;
 use tracing::debug;
 use uuid::Uuid;
@@ -201,81 +201,77 @@ impl Backend {
         let agent = Arc::clone(&host);
         let stored_display = display.clone();
         let created = chrono::Utc::now();
-        let mut conn = self.database.acquire().await?;
-        let slot = detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    query!(
-                        "SELECT id FROM projects WHERE id = $1 FOR UPDATE",
-                        &project_id
-                    )
-                    .fetch_optional(&mut **tx)
-                    .await?
-                    .ok_or_else(<E as FromProjectNotFound>::from)?;
+        let slot = detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                query!(
+                    "SELECT id FROM projects WHERE id = $1 FOR UPDATE",
+                    &project_id
+                )
+                .fetch_optional(&mut **tx)
+                .await?
+                .ok_or_else(<E as FromProjectNotFound>::from)?;
 
-                    match mode {
-                        Provision::Reuse => {
-                            let existing = query_scalar!(
-                                "SELECT id FROM database_instances
-                                 WHERE project = $1 AND kind = $2
-                                 ORDER BY created LIMIT 1",
-                                &project_id,
-                                kind.as_str()
-                            )
-                            .fetch_optional(&mut **tx)
-                            .await?;
+                match mode {
+                    Provision::Reuse => {
+                        let existing = query_scalar!(
+                            "SELECT id FROM database_instances
+                             WHERE project = $1 AND kind = $2
+                             ORDER BY created LIMIT 1",
+                            &project_id,
+                            kind.as_str()
+                        )
+                        .fetch_optional(&mut **tx)
+                        .await?;
 
-                            if let Some(id) = existing {
-                                return Ok(ProvisionedSlot::Existing(id));
-                            }
-                        }
-                        Provision::Fresh { bypass_limit } => {
-                            let count = query_scalar!(
-                                r#"SELECT COUNT(*) AS "count!" FROM database_instances WHERE project = $1"#,
-                                &project_id
-                            )
-                            .fetch_one(&mut **tx)
-                            .await?;
-
-                            if count >= MAX_PROJECT_INSTANCES && !bypass_limit {
-                                return Err(<E as FromDatabaseLimitExceeded>::from());
-                            }
+                        if let Some(id) = existing {
+                            return Ok(ProvisionedSlot::Existing(id));
                         }
                     }
+                    Provision::Fresh { bypass_limit } => {
+                        let count = query_scalar!(
+                            r#"SELECT COUNT(*) AS "count!" FROM database_instances WHERE project = $1"#,
+                            &project_id
+                        )
+                        .fetch_one(&mut **tx)
+                        .await?;
 
-                    let remote = agent
-                        .sdk
-                        .create_instance(create)
-                        .await
-                        .map_err(|err| agent_failure::<E>(&err))?;
-
-                    let stored = query!(
-                        "INSERT INTO database_instances (id, host, project, kind, display, created)
-                         VALUES ($1, $2, $3, $4, $5, $6)",
-                        remote.data.uuid,
-                        agent.id,
-                        &project_id,
-                        kind.as_str(),
-                        stored_display,
-                        created
-                    )
-                    .execute(&mut **tx)
-                    .await;
-
-                    if let Err(err) = stored {
-                        if let Err(cleanup) = agent.sdk.delete_instance(remote.data.uuid).await {
-                            tracing::error!(
-                                "Failed to roll back the remote instance {}: {cleanup:?}",
-                                remote.data.uuid
-                            );
+                        if count >= MAX_PROJECT_INSTANCES && !bypass_limit {
+                            return Err(<E as FromDatabaseLimitExceeded>::from());
                         }
-                        return Err(err.into());
                     }
+                }
 
-                    Ok(ProvisionedSlot::Created(Box::new(remote)))
-                })
+                let remote = agent
+                    .sdk
+                    .create_instance(create)
+                    .await
+                    .map_err(|err| agent_failure::<E>(&err))?;
+
+                let stored = query!(
+                    "INSERT INTO database_instances (id, host, project, kind, display, created)
+                     VALUES ($1, $2, $3, $4, $5, $6)",
+                    remote.data.uuid,
+                    agent.id,
+                    &project_id,
+                    kind.as_str(),
+                    stored_display,
+                    created
+                )
+                .execute(&mut **tx)
+                .await;
+
+                if let Err(err) = stored {
+                    if let Err(cleanup) = agent.sdk.delete_instance(remote.data.uuid).await {
+                        tracing::error!(
+                            "Failed to roll back the remote instance {}: {cleanup:?}",
+                            remote.data.uuid
+                        );
+                    }
+                    return Err(err.into());
+                }
+
+                Ok(ProvisionedSlot::Created(Box::new(remote)))
             })
-            .await
         })
         .await?;
 
@@ -318,25 +314,21 @@ impl Backend {
     where
         E: From<sqlx::Error> + FromDatabaseAgentError + Send + 'static,
     {
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    query!("DELETE FROM database_instances WHERE id = $1", instance.id)
-                        .execute(&mut **tx)
-                        .await?;
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                query!("DELETE FROM database_instances WHERE id = $1", instance.id)
+                    .execute(&mut **tx)
+                    .await?;
 
-                    instance
-                        .host
-                        .sdk
-                        .delete_instance(instance.id)
-                        .await
-                        .map_err(|err| agent_failure::<E>(&err))?;
+                instance
+                    .host
+                    .sdk
+                    .delete_instance(instance.id)
+                    .await
+                    .map_err(|err| agent_failure::<E>(&err))?;
 
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
