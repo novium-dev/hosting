@@ -6,13 +6,11 @@ use crate::db::group::{GroupRef, group_path, node_in_group};
 use crate::db::license::ServerLicenseInfo;
 use crate::db::project::ProjectId;
 use crate::db::server::ports::{self, NetworkPort, ServerPort};
-use crate::db::server::resync::is_running_label;
 use crate::db::server::{
     self as server, Change, Server, ServerChanges, ServerCustomization, ServerId, ServerQuery,
     ServerResources, store_template_rel,
 };
 use crate::service::error_license_not_accepted::FromLicenseNotAccepted;
-use crate::service::error_node_failure::FromNodeFailure;
 use crate::service::server::server_service_error::{
     AcceptServerLicenseError, KillServerError, RestartServerError, ServerInfoError,
     ServerLicensesError, ServerStartupError, ServerStatsError, ServerTerminalError,
@@ -25,19 +23,14 @@ use crate::service::template::*;
 use crate::templates::variable::VariablePayload;
 use crate::templates::{ENV_FILE_ENVIRONMENT, TemplateError};
 use crate::utils::name::display_name;
-use crate::utils::task::detached;
+use crate::utils::server::node_failure;
+use crate::utils::task::{detached, detached_transaction};
 use crate::utils::{PageSplit, Paged, SortOrder, search_pattern};
-use core::fmt::Debug;
-use daemon_common::service::backup::backup_service_error::{
-    ServerCreateBackupOrderError, ServerListBackupsError,
-};
-use daemon_common::service::files::files_service_error::WipeServerError as DaemonWipeServerError;
 use daemon_common::service::server::{
     ServerBuildPayload, ServerNetworkPayload, ServerResourcePayload, ServerStats,
 };
 use redis::RedisError;
 use serde::{Deserialize, Serialize};
-use sqlx::Connection as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tracing::{error, warn};
@@ -522,52 +515,44 @@ pub(crate) impl ServerService for Backend {
         };
 
         let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    server::update(&mut **tx, server_id, changes)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                server::update(&mut **tx, server_id, changes)
+                    .await
+                    .inspect_err(|err| {
+                        error!("Failed to update server {server_id}: {err:?}");
+                    })?;
+
+                if let Some(rel) = rebuilt_rel {
+                    store_template_rel(&mut **tx, server_id, rel).await?;
+                }
+
+                if let Some(backup_limit) = backup_limit {
+                    backend
+                        .push_schedule_backup_limit::<UpdateServerError>(tx, &server, backup_limit)
+                        .await?;
+                }
+
+                if updates_daemon {
+                    server
+                        .node
+                        .update_server(
+                            server.node_server_id,
+                            resource,
+                            new_build,
+                            None,
+                            internet_access.map(|internet_access| ServerNetworkPayload {
+                                internet_access,
+                                networks: Vec::new(),
+                            }),
+                            daemon_group,
+                        )
                         .await
-                        .inspect_err(|err| {
-                            error!("Failed to update server {server_id}: {err:?}");
-                        })?;
+                        .map_err(node_failure::<_, UpdateServerError>("update server"))?;
+                }
 
-                    if let Some(rel) = rebuilt_rel {
-                        store_template_rel(&mut **tx, server_id, rel).await?;
-                    }
-
-                    if let Some(backup_limit) = backup_limit {
-                        backend
-                            .push_schedule_backup_limit::<UpdateServerError>(
-                                tx,
-                                &server,
-                                backup_limit,
-                            )
-                            .await?;
-                    }
-
-                    if updates_daemon {
-                        server
-                            .node
-                            .update_server(
-                                server.node_server_id,
-                                resource,
-                                new_build,
-                                None,
-                                internet_access.map(|internet_access| ServerNetworkPayload {
-                                    internet_access,
-                                    networks: Vec::new(),
-                                }),
-                                daemon_group,
-                            )
-                            .await
-                            .map_err(node_failure::<_, UpdateServerError>("update server"))?;
-                    }
-
-                    Ok::<_, UpdateServerError>(())
-                })
+                Ok::<_, UpdateServerError>(())
             })
-            .await
         })
         .await?;
 
@@ -747,83 +732,20 @@ pub(crate) impl ServerService for Backend {
         }
 
         let server = self.find_server::<WipeServerError>(server_id).await?;
-
-        if server
-            .node
-            .server_status(server.node_server_id)
-            .await
-            .is_ok_and(|status| is_running_label(&status.state.label))
-        {
+        if server.is_running().await {
             return Err(WipeServerError::ServerUnavailable);
         }
 
         if backup {
-            if !auth.has((), AdminPermissions::LIMITS_BYPASS)
-                && let Some(limit) = server.backup_limit
-            {
-                let used = server
-                    .node
-                    .server_list_backups(server.node_server_id)
-                    .await
-                    .map_err(|err| match err {
-                        ServerListBackupsError::StorageMutexLocked => {
-                            WipeServerError::BackupStorageUnavailable
-                        }
-                        err @ (ServerListBackupsError::Communication(_)
-                        | ServerListBackupsError::AuthInvalid
-                        | ServerListBackupsError::StorageNotFound
-                        | ServerListBackupsError::SqlFailure
-                        | ServerListBackupsError::StorageFailure) => {
-                            error!("Failed to list backups of server {server_id}: {err:?}");
-                            WipeServerError::NodeFailure
-                        }
-                    })?
-                    .len();
-
-                if used as u64 >= u64::from(limit) {
-                    return Err(WipeServerError::BackupLimitExceeded);
-                }
-            }
-
             server
-                .node
-                .server_create_backup_order(server.node_server_id, None)
-                .await
-                .map_err(|err| match err {
-                    ServerCreateBackupOrderError::StorageMutexLocked => {
-                        WipeServerError::BackupStorageUnavailable
-                    }
-                    ServerCreateBackupOrderError::BackupStorageNoSuitableFound => {
-                        WipeServerError::BackupNoSuitableStorageFound
-                    }
-                    err @ (ServerCreateBackupOrderError::Communication(_)
-                    | ServerCreateBackupOrderError::AuthInvalid
-                    | ServerCreateBackupOrderError::StorageNotFound
-                    | ServerCreateBackupOrderError::SqlFailure
-                    | ServerCreateBackupOrderError::StorageFailure) => {
-                        error!("Failed to back up server {server_id} before wipe: {err:?}");
-                        WipeServerError::NodeFailure
-                    }
-                })?;
+                .ensure_backup_slot::<WipeServerError>(
+                    auth.has((), AdminPermissions::LIMITS_BYPASS),
+                )
+                .await?;
+            server.create_backup::<WipeServerError>(None).await?;
         }
 
-        server
-            .node
-            .wipe_server(server.node_server_id)
-            .await
-            .map_err(|err| match err {
-                DaemonWipeServerError::StorageMutexLocked => {
-                    WipeServerError::FileStorageUnavailable
-                }
-                err @ (DaemonWipeServerError::Communication(_)
-                | DaemonWipeServerError::AuthInvalid
-                | DaemonWipeServerError::StorageNotFound
-                | DaemonWipeServerError::StorageFailure
-                | DaemonWipeServerError::SqlFailure) => {
-                    error!("Failed to wipe server {server_id}: {err:?}");
-                    WipeServerError::NodeFailure
-                }
-            })
+        server.wipe_files().await
     }
 
     /// Gets the server's template-defined build variables.
@@ -999,34 +921,30 @@ pub(crate) impl ServerService for Backend {
         let variables = variables.clone();
         let env_file_path = env_file_path.clone();
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    server::set_startup(
-                        &mut **tx,
-                        server_id,
-                        &variables,
-                        env_file_enabled,
-                        &env_file_path,
-                    )
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                server::set_startup(
+                    &mut **tx,
+                    server_id,
+                    &variables,
+                    env_file_enabled,
+                    &env_file_path,
+                )
+                .await
+                .inspect_err(|err| error!("Failed to update server startup: {err:?}"))?;
+
+                store_template_rel(&mut **tx, server_id, server.template.rel()).await?;
+
+                server
+                    .node
+                    .update_server(server.node_server_id, None, Some(build), None, None, None)
                     .await
-                    .inspect_err(|err| error!("Failed to update server startup: {err:?}"))?;
+                    .map_err(node_failure::<_, UpdateStartupError>(
+                        "update server startup",
+                    ))?;
 
-                    store_template_rel(&mut **tx, server_id, server.template.rel()).await?;
-
-                    server
-                        .node
-                        .update_server(server.node_server_id, None, Some(build), None, None, None)
-                        .await
-                        .map_err(node_failure::<_, UpdateStartupError>(
-                            "update server startup",
-                        ))?;
-
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -1122,13 +1040,6 @@ impl Backend {
     }
 }
 
-fn node_failure<D: Debug, E: FromNodeFailure>(action: &'static str) -> impl FnOnce(D) -> E {
-    move |err| {
-        error!("Failed to {action}: {err:?}");
-        <E as FromNodeFailure>::from()
-    }
-}
-
 fn environment_key_valid(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= MAX_ENVIRONMENT_KEY_LENGTH
@@ -1193,29 +1104,25 @@ impl Backend {
         let rel = server.template.rel();
         let node = Arc::clone(&server.node);
         let node_server_id = server.node_server_id;
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    server::set_template_extra(&mut **tx, server_id, &new_extra)
-                        .await
-                        .inspect_err(|err| {
-                            error!("Failed to update server variables (template_extra): {err:?}");
-                        })?;
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                server::set_template_extra(&mut **tx, server_id, &new_extra)
+                    .await
+                    .inspect_err(|err| {
+                        error!("Failed to update server variables (template_extra): {err:?}");
+                    })?;
 
-                    store_template_rel(&mut **tx, server_id, rel).await?;
+                store_template_rel(&mut **tx, server_id, rel).await?;
 
-                    node.update_server(node_server_id, None, Some(new_build), None, None, None)
-                        .await
-                        .map_err(|err| {
-                            error!("Failed to update server variables: {err:?}");
-                            BuildPushError::Node
-                        })?;
+                node.update_server(node_server_id, None, Some(new_build), None, None, None)
+                    .await
+                    .map_err(|err| {
+                        error!("Failed to update server variables: {err:?}");
+                        BuildPushError::Node
+                    })?;
 
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }

@@ -7,7 +7,6 @@ use crate::db::server::resources::{
     ModpackFileRecord, ModpackRecord, delete_installed_files, delete_modpack, get_modpack,
     list_installed, replace_modpack,
 };
-use crate::db::server::resync::is_running_label;
 use crate::db::server::{Server, ServerId};
 use crate::resources::modpack::{
     CURSEFORGE_MANIFEST, MODRINTH_INDEX, Modpack, ModpackFile, OVERRIDES_DIR, PackLoader,
@@ -18,7 +17,6 @@ use crate::resources::{
     ProjectDetails, ResourceError, ResourceKind, ResourceLoader, ResourceProvider, ResourceType,
     ResourceVersion, ResourceVersionType, safe_page_url, sanitize_file_name,
 };
-use crate::service::backup::backup_limit_reached;
 use crate::service::modpack::modpack_service_error::{
     InstallModpackError, ModpackStatusError, ModpackVersionsError, UnlinkModpackError,
 };
@@ -842,14 +840,6 @@ impl Backend {
             .collect()
     }
 
-    async fn server_running(&self, server: &Server) -> bool {
-        server
-            .node
-            .server_status(server.node_server_id)
-            .await
-            .is_ok_and(|status| is_running_label(&status.state.label))
-    }
-
     async fn prepare_pack(
         &self,
         server: &Server,
@@ -1182,7 +1172,7 @@ impl Backend {
             .pack_identities(payload.provider, &files, identities)
             .await;
 
-        if self.server_running(server).await {
+        if server.is_running().await {
             return Err(InstallFailure::from(
                 "The server was started during the install, so nothing on it was changed",
             ));
@@ -1190,7 +1180,8 @@ impl Backend {
 
         if payload.backup {
             self.set_step(server_id, ModpackStep::BackingUp).await;
-            if backup_limit_reached(server, backup_limit)
+            if server
+                .backup_limit_reached(backup_limit)
                 .await
                 .map_err(|err| {
                     error!("Failed to list backups of server {server_id}: {err:?}");
@@ -1384,7 +1375,7 @@ pub(crate) impl ModpackService for Backend {
             return Err(InstallModpackError::ResourceWrongTemplate);
         }
 
-        if self.server_running(&server).await {
+        if server.is_running().await {
             return Err(InstallModpackError::ModpackServerRunning);
         }
 
@@ -1398,7 +1389,8 @@ pub(crate) impl ModpackService for Backend {
             server.backup_limit
         };
         if payload.backup
-            && backup_limit_reached(&server, backup_limit)
+            && server
+                .backup_limit_reached(backup_limit)
                 .await
                 .map_err(|err| match err {
                     ServerListBackupsError::StorageMutexLocked => {

@@ -2,7 +2,7 @@ use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, ServerPermissions};
-use crate::db::server::{Server, ServerId};
+use crate::db::server::ServerId;
 use crate::service::backup::backup_service_error::{
     CreateBackupError, CreateBackupWithStorageError, DeleteBackupError, DownloadBackupError,
     ListBackupsError, RealtimeDownloadBackupError, RestoreBackupError, UpdateBackupError,
@@ -10,8 +10,8 @@ use crate::service::backup::backup_service_error::{
 use crate::utils::{PageSplit, PageSplitExtension as _, Paged};
 use daemon_common::service::backup::BackupResponseEntry;
 use daemon_common::service::backup::backup_service_error::{
-    ServerCreateBackupError, ServerCreateBackupOrderError, ServerDeleteBackupError,
-    ServerListBackupsError, ServerRestoreBackupError, ServerUpdateBackupError,
+    ServerCreateBackupError, ServerDeleteBackupError, ServerListBackupsError,
+    ServerRestoreBackupError, ServerUpdateBackupError,
 };
 use tracing::error;
 use zelus::{define_query_variable, service};
@@ -22,21 +22,6 @@ define_query_variable!(protected "Whether the backup is exempt from retention po
 fn backup_name(name: Option<String>) -> Option<String> {
     name.map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-}
-
-pub(crate) async fn backup_limit_reached(
-    server: &Server,
-    limit: Option<u32>,
-) -> Result<bool, ServerListBackupsError> {
-    let Some(limit) = limit else {
-        return Ok(false);
-    };
-    let used = server
-        .node
-        .server_list_backups(server.node_server_id)
-        .await?
-        .len();
-    Ok(used as u64 >= u64::from(limit))
 }
 
 #[service(path = "/backup/{server_id}", tag = "backup", no_sdk)]
@@ -97,60 +82,10 @@ pub(crate) impl BackupService for Backend {
         auth.require::<_, _, CreateBackupError>(server_id, ServerPermissions::BACKUP_CREATE)?;
 
         let server = self.find_server::<CreateBackupError>(server_id).await?;
-
-        if !auth.has((), AdminPermissions::LIMITS_BYPASS)
-            && let Some(limit) = server.backup_limit
-        {
-            let current = server
-                .node
-                .server_list_backups(server.node_server_id)
-                .await
-                .map_err(|err| match err {
-                    ServerListBackupsError::Communication(_) => {
-                        error!("Failed to request backup listing: {:?}", err);
-                        CreateBackupError::NodeFailure
-                    }
-                    ServerListBackupsError::AuthInvalid
-                    | ServerListBackupsError::StorageNotFound
-                    | ServerListBackupsError::SqlFailure
-                    | ServerListBackupsError::StorageFailure => {
-                        error!("Failed to list backups: {:?}", err);
-                        CreateBackupError::NodeFailure
-                    }
-                    ServerListBackupsError::StorageMutexLocked => {
-                        CreateBackupError::BackupStorageUnavailable
-                    }
-                })?
-                .len();
-
-            if (current as u64) >= u64::from(limit) {
-                return Err(CreateBackupError::BackupLimitExceeded);
-            }
-        }
-
         server
-            .node
-            .server_create_backup_order(server.node_server_id, backup_name(name))
-            .await
-            .map_err(|err| match err {
-                ServerCreateBackupOrderError::Communication(_) => {
-                    error!("Failed to request backup creation (by order): {:?}", err);
-                    CreateBackupError::NodeFailure
-                }
-                ServerCreateBackupOrderError::AuthInvalid
-                | ServerCreateBackupOrderError::StorageNotFound
-                | ServerCreateBackupOrderError::SqlFailure
-                | ServerCreateBackupOrderError::StorageFailure => {
-                    error!("Failed to create backup (by order): {:?}", err);
-                    CreateBackupError::NodeFailure
-                }
-                ServerCreateBackupOrderError::StorageMutexLocked => {
-                    CreateBackupError::BackupStorageUnavailable
-                }
-                ServerCreateBackupOrderError::BackupStorageNoSuitableFound => {
-                    CreateBackupError::BackupNoSuitableStorageFound
-                }
-            })
+            .ensure_backup_slot::<CreateBackupError>(auth.has((), AdminPermissions::LIMITS_BYPASS))
+            .await?;
+        server.create_backup(backup_name(name)).await
     }
 
     /// Creates a backup on the given storage.
@@ -178,36 +113,11 @@ pub(crate) impl BackupService for Backend {
         let server = self
             .find_server::<CreateBackupWithStorageError>(server_id)
             .await?;
-
-        if !auth.has((), AdminPermissions::LIMITS_BYPASS)
-            && let Some(limit) = server.backup_limit
-        {
-            let current = server
-                .node
-                .server_list_backups(server.node_server_id)
-                .await
-                .map_err(|err| match err {
-                    ServerListBackupsError::Communication(_) => {
-                        error!("Failed to request backup listing: {:?}", err);
-                        CreateBackupWithStorageError::NodeFailure
-                    }
-                    ServerListBackupsError::AuthInvalid
-                    | ServerListBackupsError::StorageNotFound
-                    | ServerListBackupsError::SqlFailure
-                    | ServerListBackupsError::StorageFailure => {
-                        error!("Failed to list backups: {:?}", err);
-                        CreateBackupWithStorageError::NodeFailure
-                    }
-                    ServerListBackupsError::StorageMutexLocked => {
-                        CreateBackupWithStorageError::BackupStorageUnavailable
-                    }
-                })?
-                .len();
-
-            if (current as u64) >= u64::from(limit) {
-                return Err(CreateBackupWithStorageError::BackupLimitExceeded);
-            }
-        }
+        server
+            .ensure_backup_slot::<CreateBackupWithStorageError>(
+                auth.has((), AdminPermissions::LIMITS_BYPASS),
+            )
+            .await?;
 
         server
             .node
