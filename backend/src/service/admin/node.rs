@@ -3,7 +3,6 @@ use crate::utils::name::display_name;
 use tracing::error;
 
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, query, query_scalar};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 use zelus::service;
@@ -12,7 +11,7 @@ use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::AdminPermissions;
 use crate::db::group::{GroupLimits, GroupRef, group_labels, group_refs};
-use crate::db::node::{NodePortAllocation, replace_storages, used_ports};
+use crate::db::node::{self, NodePortAllocation, ports, replace_storages, used_ports};
 use crate::db::server::ports::NetworkProtocol;
 use crate::registration::{NodeRegistration, Pending};
 use crate::service::admin::node::node_admin_service_error::{
@@ -167,11 +166,8 @@ pub(crate) impl NodeAdminService for Backend {
         auth.require::<_, _, UpdateNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
             .ok_or(UpdateNodeError::NodeNotFound)?;
 
         let BackendNodeConfig {
@@ -184,30 +180,20 @@ pub(crate) impl NodeAdminService for Backend {
             UpdateNodeError::NodeFailure
         })?;
 
-        let ssh_port: Option<i32> = ssh_port.map(i32::from);
-
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                query!(
-                    "UPDATE nodes SET url = $1, ssh_port = $2 WHERE id = $3",
-                    base_url.as_str(),
-                    ssh_port,
-                    node_id
-                )
-                .execute(&mut **tx)
-                .await
-                .inspect_err(|err| error!("Unable to update node config: {err:?}"))?;
-
-                replace_storages(tx, &node_id, storages, backups).await?;
-
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
+        let mut tx = self.database.begin().await?;
+        node::set_connection(
+            &mut *tx,
+            node_id,
+            base_url.as_str(),
+            ssh_port.map(i32::from),
+        )
         .await
+        .inspect_err(|err| error!("Unable to update node config: {err:?}"))?;
+        replace_storages(&mut tx, &node_id, storages, backups).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
+
+        Ok(())
     }
 
     /// Lists all nodes.
@@ -219,22 +205,9 @@ pub(crate) impl NodeAdminService for Backend {
     async fn list_nodes(&self, #[special] auth: Authentication) -> Result<Vec<NodeInfo>, _> {
         auth.require::<_, _, ListNodesError>((), AdminPermissions::NODES_VIEW)?;
 
-        let server_counts: HashMap<Uuid, i64> =
-            query!(r#"SELECT node, COUNT(*) AS "count!" FROM servers GROUP BY node"#)
-                .fetch_all(&*self.database)
-                .await?
-                .into_iter()
-                .map(|row| (row.node, row.count))
-                .collect();
-
+        let server_counts = node::server_counts(&*self.database).await?;
         let labels = group_labels(&*self.database).await?;
-        let mut group_ids: HashMap<Uuid, Vec<i32>> = HashMap::new();
-        for row in query!("SELECT node, group_id FROM node_groups")
-            .fetch_all(&*self.database)
-            .await?
-        {
-            group_ids.entry(row.node).or_default().push(row.group_id);
-        }
+        let mut group_ids = node::group_ids(&*self.database).await?;
 
         Ok(self
             .nodes
@@ -357,35 +330,19 @@ pub(crate) impl NodeAdminService for Backend {
     async fn delete_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
         auth.require::<_, _, DeleteNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
-        if !self.nodes.read().await.contains_key(&node_id) {
+        if !self.node_exists(node_id).await {
             return Err(DeleteNodeError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                let has_servers = query_scalar!(
-                    r#"SELECT (COUNT(*) > 0) AS "exists!" FROM servers WHERE node = $1"#,
-                    node_id
-                )
-                .fetch_one(&mut **tx)
-                .await?;
+        let mut tx = self.database.begin().await?;
+        if node::has_servers(&mut *tx, node_id).await? {
+            return Err(DeleteNodeError::NodeNotEmpty);
+        }
+        node::delete(&mut *tx, node_id).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                if has_servers {
-                    return Err(DeleteNodeError::NodeNotEmpty);
-                }
-
-                query!("DELETE FROM nodes WHERE id = $1", node_id)
-                    .execute(&mut **tx)
-                    .await?;
-
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
+        Ok(())
     }
 
     /// Updates maintenance mode for a node.
@@ -402,28 +359,16 @@ pub(crate) impl NodeAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateMaintenanceError>((), AdminPermissions::NODES_MANAGE)?;
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(UpdateMaintenanceError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                query!(
-                    "UPDATE nodes SET maintenance = $1 WHERE id = $2",
-                    maintenance,
-                    node_id
-                )
-                .execute(&mut **tx)
-                .await?;
+        let mut tx = self.database.begin().await?;
+        node::set_maintenance(&mut *tx, node_id, maintenance).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
+        Ok(())
     }
 
     /// Gets live resource usage for a node.
@@ -442,11 +387,8 @@ pub(crate) impl NodeAdminService for Backend {
         auth.require::<_, _, MetricsNodeError>((), AdminPermissions::NODES_VIEW)?;
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
             .ok_or(MetricsNodeError::NodeNotFound)?;
 
         node.resource_info().await.map_err(|err| match err {
@@ -477,11 +419,8 @@ pub(crate) impl NodeAdminService for Backend {
         auth.require::<_, _, AvailablePortsError>((), AdminPermissions::NODES_VIEW)?;
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
             .ok_or(AvailablePortsError::NodeNotFound)?;
 
         let used = used_ports(&*self.database, node_id).await?;
@@ -530,31 +469,16 @@ pub(crate) impl NodeAdminService for Backend {
             return Err(AddNodePortError::PortInvalid);
         }
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(AddNodePortError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                let id = query!(
-                    r#"INSERT INTO node_ports (node, protocol, start, "end") VALUES ($1, $2, $3, $4) RETURNING id"#,
-                    node_id,
-                    protocol as NetworkProtocol,
-                    i32::from(start),
-                    i32::from(end),
-                )
-                .fetch_one(&mut **tx)
-                .await?
-                .id;
+        let mut tx = self.database.begin().await?;
+        let id = ports::insert(&mut *tx, node_id, protocol, start, end).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(id)
-            })
-        })
-        .await
+        Ok(id)
     }
 
     /// Removes a port range from the node.
@@ -571,59 +495,24 @@ pub(crate) impl NodeAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteNodePortError>((), AdminPermissions::NODES_MANAGE)?;
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(DeleteNodePortError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                let Some(port) = query!(
-                    r#"SELECT protocol AS "protocol: NetworkProtocol", start, "end" FROM node_ports WHERE id = $1 AND node = $2 FOR UPDATE"#,
-                    port_id,
-                    node_id,
-                )
-                .fetch_optional(&mut **tx)
-                .await?
-                else {
-                    return Ok(());
-                };
+        let mut tx = self.database.begin().await?;
+        let Some(range) = ports::lock(&mut *tx, node_id, port_id).await? else {
+            return Ok(());
+        };
+        if ports::range_in_use(&mut *tx, node_id, &range).await? {
+            return Err(DeleteNodePortError::PortInUse);
+        }
+        ports::delete(&mut *tx, node_id, port_id).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                let in_use = query_scalar!(
-                    r#"SELECT (COUNT(*) > 0) AS "exists!"
-                       FROM server_ports
-                       JOIN servers ON server_ports.server = servers.id
-                       WHERE servers.node = $1
-                       AND server_ports.protocol = $2
-                       AND server_ports.external_port && int4range($3, $4, '[]')"#,
-                    node_id,
-                    port.protocol as NetworkProtocol,
-                    port.start,
-                    port.end,
-                )
-                .fetch_one(&mut **tx)
-                .await?;
-
-                if in_use {
-                    return Err(DeleteNodePortError::PortInUse);
-                }
-
-                query!(
-                    "DELETE FROM node_ports WHERE id = $1 AND node = $2",
-                    port_id,
-                    node_id,
-                )
-                .execute(&mut **tx)
-                .await?;
-
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
+        Ok(())
     }
+
     /// Lists the groups the node is assigned to in tree order, with the limits each group has
     /// on this node, the number of the node's servers in it and the name the daemon reports
     /// the group's usage under.
@@ -639,40 +528,27 @@ pub(crate) impl NodeAdminService for Backend {
     ) -> Result<Vec<NodeGroupInfo>, _> {
         auth.require::<_, _, ListNodeGroupsError>((), AdminPermissions::NODES_VIEW)?;
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(ListNodeGroupsError::NodeNotFound);
         }
 
-        Ok(query!(
-            r#"SELECT node_groups.group_id, group_paths.parent, group_paths.name AS "name!", group_paths.label AS "label!",
-                      group_paths.daemon_name AS "daemon_name!", node_groups.cpu, node_groups.ram, node_groups.swap,
-                      COUNT(servers.id) AS "server_count!"
-               FROM node_groups
-               JOIN group_paths ON group_paths.id = node_groups.group_id
-               LEFT JOIN servers ON servers.node = node_groups.node AND servers.group_id = node_groups.group_id
-               WHERE node_groups.node = $1
-               GROUP BY node_groups.node, node_groups.group_id, group_paths.parent, group_paths.name, group_paths.label,
-                        group_paths.daemon_name, group_paths.path
-               ORDER BY group_paths.path"#,
-            node_id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|row| NodeGroupInfo {
-            id: row.group_id,
-            parent: row.parent,
-            name: row.name,
-            label: row.label,
-            daemon_name: row.daemon_name,
-            limits: GroupLimits {
-                cpu: row.cpu,
-                ram: row.ram.map(i32::cast_unsigned),
-                swap: row.swap.map(i32::cast_unsigned),
-            },
-            server_count: row.server_count,
-        })
-        .collect())
+        Ok(node::groups(&*self.database, node_id)
+            .await?
+            .into_iter()
+            .map(|row| NodeGroupInfo {
+                id: row.group_id,
+                parent: row.parent,
+                name: row.name,
+                label: row.label,
+                daemon_name: row.daemon_name,
+                limits: GroupLimits {
+                    cpu: row.cpu,
+                    ram: row.ram.map(i32::cast_unsigned),
+                    swap: row.swap.map(i32::cast_unsigned),
+                },
+                server_count: row.server_count,
+            })
+            .collect())
     }
 
     /// Sets how far the node may be allocated beyond its hardware when servers are deployed
@@ -695,27 +571,15 @@ pub(crate) impl NodeAdminService for Backend {
             return Err(UpdateNodeOverallocationError::NodeOverallocationInvalid);
         }
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(UpdateNodeOverallocationError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                query!(
-                    "UPDATE nodes SET overallocation = $1 WHERE id = $2",
-                    i32::from(overallocation),
-                    node_id
-                )
-                .execute(&mut **tx)
-                .await?;
+        let mut tx = self.database.begin().await?;
+        node::set_overallocation(&mut *tx, node_id, overallocation).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
+        Ok(())
     }
 }
