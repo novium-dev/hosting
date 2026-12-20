@@ -1,6 +1,8 @@
+use crate::db::server::ServerId;
 use core::fmt::{Display, Formatter};
 use core::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
+use sqlx::{PgExecutor, query};
 
 #[derive(Clone, Eq, PartialEq)]
 pub struct ServerPort {
@@ -35,6 +37,66 @@ pub struct NetworkPort {
     pub protocol: NetworkProtocol,
     pub bind: Option<String>,
     pub http: bool,
+}
+
+impl NetworkPort {
+    pub fn from_server_port(id: u32, port: &ServerPort) -> Self {
+        Self {
+            id,
+            name: port.name.clone(),
+            http: port.http,
+            protocol: port.protocol,
+            internal_port: port.internal_port,
+            external_port_start: *port.external_port.start(),
+            external_port_end: *port.external_port.end(),
+            host: port.host.clone(),
+            bind: port.bind.clone(),
+        }
+    }
+}
+
+pub async fn list(
+    executor: impl PgExecutor<'_>,
+    server: ServerId,
+) -> Result<Vec<(u32, ServerPort)>, sqlx::Error> {
+    let ports = query!(
+        r#"SELECT
+            id,
+            name,
+            host,
+            protocol AS "protocol: NetworkProtocol",
+            bind,
+            internal_port,
+            http,
+            lower(external_port) AS "external_port_start!",
+            upper(external_port) - 1 AS "external_port_end!"
+         FROM server_ports WHERE server = $1"#,
+        &server
+    )
+    .fetch_all(executor)
+    .await?;
+
+    Ok(ports
+        .into_iter()
+        .map(|port| {
+            (
+                port.id.cast_unsigned(),
+                ServerPort {
+                    host: port.host,
+                    http: port.http,
+                    bind: Some(port.bind),
+                    name: port.name,
+                    protocol: port.protocol,
+                    internal_port: u16::try_from(port.internal_port)
+                        .expect("database port constraints ensure a u16 value"),
+                    external_port: u16::try_from(port.external_port_start)
+                        .expect("database port constraints ensure a u16 value")
+                        ..=u16::try_from(port.external_port_end)
+                            .expect("database port constraints ensure a u16 value"),
+                },
+            )
+        })
+        .collect())
 }
 
 impl Display for NetworkProtocol {
