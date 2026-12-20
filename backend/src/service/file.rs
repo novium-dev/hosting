@@ -10,14 +10,16 @@ use crate::service::file::file_service_error::{
     SetConfigError, StatFileError, SymlinkFileError, UnarchiveFileError, UploadUserError,
     WatchUserError,
 };
+use crate::utils::files::{
+    copy_failure, create_directory_failure, delete_failure, list_failure, rename_failure,
+    stat_failure,
+};
 use crate::utils::{FileResponseExtension as _, PageSplit, PageSplitExtension as _, Paged};
 use daemon_common::service::DataStream;
 use daemon_common::service::files::FileEntry;
 use daemon_common::service::files::files_service_error::{
-    ServerChmodError, ServerChownError, ServerCopyFileError, ServerCreateArchiveError,
-    ServerCreateDirectoryError, ServerDeleteFileError, ServerDownloadFileError,
-    ServerListFilesError, ServerRenameFileError, ServerStatFileError, ServerSymlinkError,
-    ServerUnpackArchiveError, ServerWriteFileByTemplateError,
+    ServerChmodError, ServerChownError, ServerCreateArchiveError, ServerDownloadFileError,
+    ServerSymlinkError, ServerUnpackArchiveError, ServerWriteFileByTemplateError,
 };
 use daemon_common::service::server::ServerFileWrite;
 use serde::Serialize;
@@ -57,23 +59,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_list_files(server.node_server_id, file)
             .await
-            .map_err(|err| match err {
-                ServerListFilesError::Communication(_) => {
-                    error!("Failed to request file listing: {:?}", err);
-                    ListFilesError::NodeFailure
-                }
-                ServerListFilesError::AuthInvalid
-                | ServerListFilesError::StorageNotFound
-                | ServerListFilesError::StorageFailure
-                | ServerListFilesError::SqlFailure => {
-                    error!("Failed to list files: {:?}", err);
-                    ListFilesError::NodeFailure
-                }
-                ServerListFilesError::StorageMutexLocked => ListFilesError::FileStorageUnavailable,
-                ServerListFilesError::FileNotFound => ListFilesError::FileNotFound,
-                ServerListFilesError::FileSandboxViolated => ListFilesError::FileSandboxViolated,
-                ServerListFilesError::FileNotDirectory => ListFilesError::FileNotDirectory,
-            })?
+            .map_err(list_failure::<ListFilesError>)?
             .into_iter()
             .apply_pagesplit(&mut page)
             .collect_paged(page))
@@ -99,22 +85,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_stat_file(server.node_server_id, file)
             .await
-            .map_err(|err| match err {
-                ServerStatFileError::Communication(_) => {
-                    error!("Failed to request file stat: {:?}", err);
-                    StatFileError::NodeFailure
-                }
-                ServerStatFileError::AuthInvalid
-                | ServerStatFileError::StorageNotFound
-                | ServerStatFileError::StorageFailure
-                | ServerStatFileError::SqlFailure => {
-                    error!("Failed to stat file: {:?}", err);
-                    StatFileError::NodeFailure
-                }
-                ServerStatFileError::StorageMutexLocked => StatFileError::FileStorageUnavailable,
-                ServerStatFileError::FileNotFound => StatFileError::FileNotFound,
-                ServerStatFileError::FileSandboxViolated => StatFileError::FileSandboxViolated,
-            })
+            .map_err(stat_failure::<StatFileError>)
     }
 
     /// Renames or moves a file or directory on the server.
@@ -138,25 +109,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_rename_file(server.node_server_id, from, to)
             .await
-            .map_err(|err| match err {
-                ServerRenameFileError::Communication(_) => {
-                    error!("Failed to request file rename: {:?}", err);
-                    RenameFileError::NodeFailure
-                }
-                ServerRenameFileError::AuthInvalid
-                | ServerRenameFileError::StorageNotFound
-                | ServerRenameFileError::StorageFailure
-                | ServerRenameFileError::SqlFailure => {
-                    error!("Failed to rename file: {:?}", err);
-                    RenameFileError::NodeFailure
-                }
-                ServerRenameFileError::StorageMutexLocked => {
-                    RenameFileError::FileStorageUnavailable
-                }
-                ServerRenameFileError::FileNotFound => RenameFileError::FileNotFound,
-                ServerRenameFileError::FileSandboxViolated => RenameFileError::FileSandboxViolated,
-                ServerRenameFileError::FileAlreadyExists => RenameFileError::FileAlreadyExists,
-            })?;
+            .map_err(rename_failure::<RenameFileError>)?;
 
         Ok(())
     }
@@ -182,24 +135,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_copy_file(server.node_server_id, from, to)
             .await
-            .map_err(|err| match err {
-                ServerCopyFileError::Communication(_) => {
-                    error!("Failed to request file copy: {:?}", err);
-                    CopyFileError::NodeFailure
-                }
-                ServerCopyFileError::AuthInvalid
-                | ServerCopyFileError::StorageNotFound
-                | ServerCopyFileError::StorageFailure
-                | ServerCopyFileError::SqlFailure => {
-                    error!("Failed to copy file: {:?}", err);
-                    CopyFileError::NodeFailure
-                }
-                ServerCopyFileError::StorageMutexLocked => CopyFileError::FileStorageUnavailable,
-                ServerCopyFileError::FileNotFound => CopyFileError::FileNotFound,
-                ServerCopyFileError::FileSandboxViolated => CopyFileError::FileSandboxViolated,
-                ServerCopyFileError::FileIsDirectory => CopyFileError::FileIsDirectory,
-                ServerCopyFileError::StorageQuotaReached => CopyFileError::FileQuotaExceeded,
-            })?;
+            .map_err(copy_failure::<CopyFileError>)?;
 
         Ok(())
     }
@@ -225,26 +161,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_delete_file(server.node_server_id, file, recursive)
             .await
-            .map_err(|err| match err {
-                ServerDeleteFileError::Communication(_) => {
-                    error!("Failed to request file delete: {:?}", err);
-                    DeleteFileError::NodeFailure
-                }
-                ServerDeleteFileError::AuthInvalid
-                | ServerDeleteFileError::StorageNotFound
-                | ServerDeleteFileError::StorageFailure
-                | ServerDeleteFileError::SqlFailure => {
-                    error!("Failed to delete file: {:?}", err);
-                    DeleteFileError::NodeFailure
-                }
-                ServerDeleteFileError::StorageMutexLocked => {
-                    DeleteFileError::FileStorageUnavailable
-                }
-                ServerDeleteFileError::FileNotFound => DeleteFileError::FileNotFound,
-                ServerDeleteFileError::FileSandboxViolated => DeleteFileError::FileSandboxViolated,
-                ServerDeleteFileError::FileNotDirectory => DeleteFileError::FileNotDirectory,
-                ServerDeleteFileError::FileIsDirectory => DeleteFileError::FileIsDirectory,
-            })?;
+            .map_err(delete_failure::<DeleteFileError>)?;
 
         Ok(())
     }
@@ -270,32 +187,7 @@ pub(crate) impl FileService for Backend {
             .node
             .server_create_directory(server.node_server_id, file, recursive)
             .await
-            .map_err(|err| match err {
-                ServerCreateDirectoryError::Communication(_) => {
-                    error!("Failed to request directory creation: {:?}", err);
-                    CreateDirectoryError::NodeFailure
-                }
-                ServerCreateDirectoryError::AuthInvalid
-                | ServerCreateDirectoryError::StorageNotFound
-                | ServerCreateDirectoryError::StorageFailure
-                | ServerCreateDirectoryError::SqlFailure => {
-                    error!("Failed to create directory: {:?}", err);
-                    CreateDirectoryError::NodeFailure
-                }
-                ServerCreateDirectoryError::StorageMutexLocked => {
-                    CreateDirectoryError::FileStorageUnavailable
-                }
-                ServerCreateDirectoryError::FileNotFound => CreateDirectoryError::FileNotFound,
-                ServerCreateDirectoryError::FileSandboxViolated => {
-                    CreateDirectoryError::FileSandboxViolated
-                }
-                ServerCreateDirectoryError::FileAlreadyExists => {
-                    CreateDirectoryError::FileAlreadyExists
-                }
-                ServerCreateDirectoryError::StorageQuotaReached => {
-                    CreateDirectoryError::FileQuotaExceeded
-                }
-            })?;
+            .map_err(create_directory_failure::<CreateDirectoryError>)?;
 
         Ok(())
     }
