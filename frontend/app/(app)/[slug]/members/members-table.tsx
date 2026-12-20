@@ -34,7 +34,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { removePermissions, serverPermissionLabels } from "@/lib/permissions";
+import {
+  type Grant,
+  grantContains,
+  grantedPermissionKeys,
+} from "@/lib/permissions";
 import { Crown, MoreHorizontal, Users } from "lucide-react";
 import { useAction } from "@/lib/action-hooks";
 import { useState } from "react";
@@ -59,7 +63,7 @@ interface MembersTableProps {
   projectId: string;
   ownerId: number;
   /** The permissions the viewer may grant in this project. */
-  grantable: number;
+  grantable: Grant;
 }
 
 export function MembersTable({
@@ -115,12 +119,13 @@ export function MembersTable({
             </TableRow>
           ) : (
             members.map((member) => {
-              const permissionLabels = serverPermissionLabels(
+              const permissionLabels = grantedPermissionKeys(
                 member.permissions,
-              );
+                ["project", "server"],
+              ).map((key) => t(key));
               const manageable =
                 member.id !== ownerId &&
-                removePermissions(member.permissions, grantable) === 0;
+                grantContains(grantable, member.permissions);
 
               return (
                 <TableRow key={member.id}>

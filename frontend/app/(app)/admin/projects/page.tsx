@@ -2,20 +2,14 @@ import useSWR from "swr";
 
 import { listUsers } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { ProjectsTable } from "./projects-table";
 
 export default function AdminProjectsPage() {
   const { data: session, isLoading } = authClient.useSession();
 
   const canManageUsers = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.USER_MANAGE,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.USER_MANAGE)
     : false;
 
   const { data: owners } = useSWR(

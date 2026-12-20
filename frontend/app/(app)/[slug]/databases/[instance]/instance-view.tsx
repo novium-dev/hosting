@@ -11,7 +11,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProjectInstances } from "@/hooks/use-shared-queries";
 import { getActiveInstanceSection } from "@/lib/instance-sections";
-import { ServerPermission, hasServerPermission } from "@/lib/permissions";
+import {
+  ProjectPermission,
+  hasProjectPermission,
+  type Grant,
+} from "@/lib/permissions";
 
 export function InstanceView({
   projectId,
@@ -24,7 +28,7 @@ export function InstanceView({
   slug: string;
   instanceId: string;
   section: string;
-  permissions: number;
+  permissions: Grant;
 }) {
   const { t } = useTranslation();
   const activeSection = getActiveInstanceSection(section);
@@ -35,9 +39,9 @@ export function InstanceView({
     mutate,
   } = useProjectInstances(projectId, { refreshInterval: 10000 });
 
-  const canManage = hasServerPermission(
+  const canManage = hasProjectPermission(
     permissions,
-    ServerPermission.DATABASE_MANAGE,
+    ProjectPermission.DATABASE_MANAGE,
   );
 
   if (isLoading) return <Skeleton className="h-64 w-full" />;

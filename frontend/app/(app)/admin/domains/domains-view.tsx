@@ -56,10 +56,7 @@ import {
   updateRouteDomain,
   type ListRouteDomainsAdminResponse,
 } from "@/lib/api";
-import {
-  ManagementPermission,
-  hasManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { authClient } from "@/lib/auth-client";
 import { useRouteDomains } from "@/hooks/use-shared-queries";
 import { apiErrorMessage } from "@/lib/api-error";
@@ -69,9 +66,9 @@ type Domain = ListRouteDomainsAdminResponse[number];
 export function AdminDomainsView() {
   const { t } = useTranslation();
   const { data: session } = authClient.useSession();
-  const canManage = hasManagementPermission(
-    session?.user.permissions ?? 0,
-    ManagementPermission.DOMAINS_MANAGE,
+  const canManage = hasAdminPermission(
+    session?.user.permissions,
+    AdminPermission.DOMAINS_MANAGE,
   );
 
   const { data: domains, isLoading, mutate } = useRouteDomains(true);

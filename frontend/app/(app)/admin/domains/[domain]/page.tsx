@@ -5,10 +5,7 @@ import { NotFoundView } from "@/components/not-found-view";
 import { useRouteDomains } from "@/hooks/use-shared-queries";
 import { listDomainRoutes } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import {
-  ManagementPermission,
-  hasManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { DomainRoutesTable } from "./domain-routes-table";
 
 export default function AdminDomainPage() {
@@ -17,10 +14,7 @@ export default function AdminDomainPage() {
   const domainId = Number(domainParam);
 
   const canView = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.DOMAINS_VIEW,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.DOMAINS_VIEW)
     : false;
 
   const { data: domains } = useRouteDomains(canView);

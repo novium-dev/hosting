@@ -16,10 +16,7 @@ import {
 import { NotFoundView } from "@/components/not-found-view";
 import { getUser, listUserProjects } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,16 +60,10 @@ export default function AdminUserPage() {
 
   const { data: session, isLoading } = authClient.useSession();
   const canView = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.USER_VIEW,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.USER_VIEW)
     : false;
   const canManage = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.USER_MANAGE,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.USER_MANAGE)
     : false;
 
   const { data: user, mutate } = useSWR(

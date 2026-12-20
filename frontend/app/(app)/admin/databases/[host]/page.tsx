@@ -5,10 +5,7 @@ import { NotFoundView } from "@/components/not-found-view";
 import { useDatabaseHosts } from "@/hooks/use-shared-queries";
 import { listDatabaseInstances } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { DatabaseInstancesTable } from "./database-instances-table";
 
 export default function AdminDatabaseHostPage() {
@@ -16,15 +13,15 @@ export default function AdminDatabaseHostPage() {
   const { data: session, isLoading } = authClient.useSession();
 
   const canView = session
-    ? hasManagementPermission(
+    ? hasAdminPermission(
         session.user.permissions,
-        ManagementPermission.DATABASE_HOSTS_VIEW,
+        AdminPermission.DATABASE_HOSTS_VIEW,
       )
     : false;
   const canManage = session
-    ? hasManagementPermission(
+    ? hasAdminPermission(
         session.user.permissions,
-        ManagementPermission.DATABASE_HOSTS_MANAGE,
+        AdminPermission.DATABASE_HOSTS_MANAGE,
       )
     : false;
 

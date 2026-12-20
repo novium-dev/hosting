@@ -4,17 +4,14 @@ import { listNodes, listTemplates } from "@/lib/api";
 import { ServerCreateForm } from "@/app/(app)/admin/servers/create/server-create-form";
 import { getAllProjectsAction } from "@/actions/projects";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 
 export default function CreateServerPage() {
   const { data: session, isLoading } = authClient.useSession();
   const canManage = session
-    ? hasManagementPermission(
+    ? hasAdminPermission(
         session.user.permissions,
-        ManagementPermission.SERVER_MANAGE,
+        AdminPermission.SERVER_MANAGE,
       )
     : false;
 

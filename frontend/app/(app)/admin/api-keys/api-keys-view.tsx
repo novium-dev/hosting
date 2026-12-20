@@ -12,9 +12,10 @@ import { PAGE_SIZE, toPage } from "@/hooks/use-paged-table";
 import { listAllApiKeys } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import {
-  ManagementPermission,
-  hasManagementPermission,
-  removePermissions,
+  AdminPermission,
+  EMPTY_GRANT,
+  grantContains,
+  hasAdminPermission,
 } from "@/lib/permissions";
 
 export function AdminApiKeysView() {
@@ -37,9 +38,9 @@ export function AdminApiKeysView() {
     { keepPreviousData: true },
   );
 
-  const canManage = hasManagementPermission(
-    session?.user.permissions ?? 0,
-    ManagementPermission.API_KEYS_MANAGE,
+  const canManage = hasAdminPermission(
+    session?.user.permissions,
+    AdminPermission.API_KEYS_MANAGE,
   );
 
   return (
@@ -65,10 +66,10 @@ export function AdminApiKeysView() {
         canEdit={(apiKey) =>
           String(apiKey.user) === session?.user.id ||
           (canManage &&
-            removePermissions(
+            grantContains(
+              session?.user.permissions ?? EMPTY_GRANT,
               apiKey.permissions,
-              session?.user.permissions ?? 0,
-            ) === 0)
+            ))
         }
         canDelete={() => canManage}
         onChanged={() =>

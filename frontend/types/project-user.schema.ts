@@ -1,15 +1,10 @@
+import { grantSchema } from "@/types/grant.schema";
 import { z } from "zod";
 
 export const setProjectUserSchema = z.object({
   projectId: z.string().min(1, "Project ID is required"),
   email: z.string().email("Invalid email address"),
-  permissions: z
-    .number()
-    .int()
-    .min(0)
-    .refine((permissions) => permissions > 0, {
-      message: "Select at least one permission",
-    }),
+  permissions: grantSchema,
   expiresAt: z
     .string()
     .datetime()

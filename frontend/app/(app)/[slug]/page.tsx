@@ -25,11 +25,11 @@ import { useProject } from "@/hooks/use-project";
 import { listServers } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import {
-  ManagementPermission,
+  AdminPermission,
   ServerPermission,
-  hasManagementPermission,
+  hasAdminPermission,
   hasServerPermission,
-  mergePermissions,
+  mergeGrants,
 } from "@/lib/permissions";
 
 import { Badge } from "@/components/ui/badge";
@@ -382,8 +382,8 @@ export default function ProjectPage() {
   }
 
   const servers = serversData ?? [];
-  const effectivePermissions = mergePermissions(
-    session?.user.permissions ?? 0,
+  const effectivePermissions = mergeGrants(
+    session?.user.permissions,
     project.permissions,
   );
   const hasPowerPermission = hasServerPermission(
@@ -391,14 +391,8 @@ export default function ProjectPage() {
     ServerPermission.POWER,
   );
   const bypassesSuspension =
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.SERVER_SUSPEND,
-    ) ||
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.LIMITS_BYPASS,
-    );
+    hasAdminPermission(effectivePermissions, AdminPermission.SERVER_SUSPEND) ||
+    hasAdminPermission(effectivePermissions, AdminPermission.LIMITS_BYPASS);
 
   return (
     <MainLayout

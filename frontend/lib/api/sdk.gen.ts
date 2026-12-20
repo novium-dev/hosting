@@ -44,11 +44,11 @@ export const serverInfo = <ThrowOnError extends boolean = false>(options: Option
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::VIEW`.<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT` to rename a server.<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE` to update resources, internet access,<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE` to rename a server.<br/>
+ * Requires `AdminPermissions::SERVER_MANAGE` to update resources, internet access,<br/>
  * backup limits, custom dockerfile or the resource group. `group` with an `id` of `null`<br/>
  * removes the server from its group; the change applies on the server's next start.<br/>
- * Requires `ManagementPermissions::SERVER_SUSPEND` to (un)suspend a server or to change<br/>
+ * Requires `AdminPermissions::SERVER_SUSPEND` to (un)suspend a server or to change<br/>
  * the reason a server is suspended for.
  */
 export const updateServer = <ThrowOnError extends boolean = false>(options: Options<UpdateServerData, ThrowOnError>): RequestResult<UpdateServerResponses, UpdateServerErrors, ThrowOnError> => (options.client ?? client).patch<UpdateServerResponses, UpdateServerErrors, ThrowOnError>({
@@ -433,7 +433,7 @@ export const createBackup = <ThrowOnError extends boolean = false>(options: Opti
  *  Creates a backup on the given storage.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ServerPermissions::BACKUP_CREATE` and `ManagementPermissions::BACKUP_STORAGE_SELECT`.
+ * Requires `ServerPermissions::BACKUP_CREATE` and `AdminPermissions::BACKUP_STORAGE_SELECT`.
  */
 export const createBackupWithStorage = <ThrowOnError extends boolean = false>(options: Options<CreateBackupWithStorageData, ThrowOnError>): RequestResult<CreateBackupWithStorageResponses, CreateBackupWithStorageErrors, ThrowOnError> => (options.client ?? client).put<CreateBackupWithStorageResponses, CreateBackupWithStorageErrors, ThrowOnError>({ url: '/backup/{server_id}/{backup_storage}', ...options });
 
@@ -494,7 +494,7 @@ export const realtimeDownloadBackup = <ThrowOnError extends boolean = false>(opt
  *  Creates a new server, optionally inside one of the node's resource groups.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const createServer = <ThrowOnError extends boolean = false>(options: Options<CreateServerData, ThrowOnError>): RequestResult<CreateServerResponses, CreateServerErrors, ThrowOnError> => (options.client ?? client).put<CreateServerResponses, CreateServerErrors, ThrowOnError>({
     url: '/admin/server',
@@ -511,7 +511,7 @@ export const createServer = <ThrowOnError extends boolean = false>(options: Opti
  *  Deletes a server<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_DELETE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_DELETE`.
  */
 export const deleteServer = <ThrowOnError extends boolean = false>(options: Options<DeleteServerData, ThrowOnError>): RequestResult<DeleteServerResponses, DeleteServerErrors, ThrowOnError> => (options.client ?? client).delete<DeleteServerResponses, DeleteServerErrors, ThrowOnError>({ url: '/admin/server/{server_id}', ...options });
 
@@ -536,7 +536,7 @@ export const deleteServer = <ThrowOnError extends boolean = false>(options: Opti
  * wipe never happens without the backup that was asked for.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.<br/>
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.<br/>
  * Requires `ServerPermissions::BACKUP_CREATE` and a free backup slot to<br/>
  * take a backup, and `ServerPermissions::FILES_WRITE` to wipe.
  */
@@ -564,7 +564,7 @@ export const changeServerTemplate = <ThrowOnError extends boolean = false>(optio
  * project's databases.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
 export const moveServer = <ThrowOnError extends boolean = false>(options: Options<MoveServerData, ThrowOnError>): RequestResult<MoveServerResponses, MoveServerErrors, ThrowOnError> => (options.client ?? client).post<MoveServerResponses, MoveServerErrors, ThrowOnError>({
     url: '/admin/server/{server_id}/project',
@@ -584,7 +584,7 @@ export const moveServer = <ThrowOnError extends boolean = false>(options: Option
  * but it is the only kind of port a route (subdomain) can be created for.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
 export const addPort = <ThrowOnError extends boolean = false>(options: Options<AddPortData, ThrowOnError>): RequestResult<AddPortResponses, AddPortErrors, ThrowOnError> => (options.client ?? client).put<AddPortResponses, AddPortErrors, ThrowOnError>({
     url: '/admin/server/{server_id}/ports',
@@ -601,7 +601,7 @@ export const addPort = <ThrowOnError extends boolean = false>(options: Options<A
  *  Removes a port allocation from the server.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
 export const deletePort = <ThrowOnError extends boolean = false>(options: Options<DeletePortData, ThrowOnError>): RequestResult<DeletePortResponses, DeletePortErrors, ThrowOnError> => (options.client ?? client).delete<DeletePortResponses, DeletePortErrors, ThrowOnError>({ url: '/admin/server/{server_id}/ports/{port_id}', ...options });
 
@@ -613,7 +613,7 @@ export const deletePort = <ThrowOnError extends boolean = false>(options: Option
  * Changing only `http` is a backend-side change and does not touch the node.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
 export const updatePort = <ThrowOnError extends boolean = false>(options: Options<UpdatePortData, ThrowOnError>): RequestResult<UpdatePortResponses, UpdatePortErrors, ThrowOnError> => (options.client ?? client).post<UpdatePortResponses, UpdatePortErrors, ThrowOnError>({
     url: '/admin/server/{server_id}/ports/{port_id}',
@@ -630,7 +630,7 @@ export const updatePort = <ThrowOnError extends boolean = false>(options: Option
  *  Lists all nodes.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listNodes = <ThrowOnError extends boolean = false>(options?: Options<ListNodesData, ThrowOnError>): RequestResult<ListNodesResponses, ListNodesErrors, ThrowOnError> => (options?.client ?? client).get<ListNodesResponses, ListNodesErrors, ThrowOnError>({ url: '/admin/node', ...options });
 
@@ -643,7 +643,7 @@ export const listNodes = <ThrowOnError extends boolean = false>(options?: Option
  * using the returned code and registers itself against it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const createNode = <ThrowOnError extends boolean = false>(options: Options<CreateNodeData, ThrowOnError>): RequestResult<CreateNodeResponses, CreateNodeErrors, ThrowOnError> => (options.client ?? client).put<CreateNodeResponses, CreateNodeErrors, ThrowOnError>({
     url: '/admin/node',
@@ -660,7 +660,7 @@ export const createNode = <ThrowOnError extends boolean = false>(options: Option
  *  Deletes a node. Nodes that still carry servers are rejected.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const deleteNode = <ThrowOnError extends boolean = false>(options: Options<DeleteNodeData, ThrowOnError>): RequestResult<DeleteNodeResponses, DeleteNodeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteNodeResponses, DeleteNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}', ...options });
 
@@ -671,7 +671,7 @@ export const deleteNode = <ThrowOnError extends boolean = false>(options: Option
  * reconciles it into the backend's stored config.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const updateNode = <ThrowOnError extends boolean = false>(options: Options<UpdateNodeData, ThrowOnError>): RequestResult<UpdateNodeResponses, UpdateNodeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateNodeResponses, UpdateNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}', ...options });
 
@@ -683,7 +683,7 @@ export const updateNode = <ThrowOnError extends boolean = false>(options: Option
  * Expired registrations are pruned and never returned.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listNodeRegistrations = <ThrowOnError extends boolean = false>(options?: Options<ListNodeRegistrationsData, ThrowOnError>): RequestResult<ListNodeRegistrationsResponses, ListNodeRegistrationsErrors, ThrowOnError> => (options?.client ?? client).get<ListNodeRegistrationsResponses, ListNodeRegistrationsErrors, ThrowOnError>({ url: '/admin/node/registrations', ...options });
 
@@ -696,7 +696,7 @@ export const listNodeRegistrations = <ThrowOnError extends boolean = false>(opti
  * pulled its config yet picks up the new one.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const updateNodeRegistration = <ThrowOnError extends boolean = false>(options: Options<UpdateNodeRegistrationData, ThrowOnError>): RequestResult<UpdateNodeRegistrationResponses, UpdateNodeRegistrationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateNodeRegistrationResponses, UpdateNodeRegistrationErrors, ThrowOnError>({
     url: '/admin/node/registrations/{code}',
@@ -714,7 +714,7 @@ export const updateNodeRegistration = <ThrowOnError extends boolean = false>(opt
  * claimed yet, so the same setup code stays usable.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const extendNodeRegistration = <ThrowOnError extends boolean = false>(options: Options<ExtendNodeRegistrationData, ThrowOnError>): RequestResult<ExtendNodeRegistrationResponses, ExtendNodeRegistrationErrors, ThrowOnError> => (options.client ?? client).post<ExtendNodeRegistrationResponses, ExtendNodeRegistrationErrors, ThrowOnError>({ url: '/admin/node/registrations/{code}/extend', ...options });
 
@@ -724,7 +724,7 @@ export const extendNodeRegistration = <ThrowOnError extends boolean = false>(opt
  *  Updates maintenance mode for a node.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const updateMaintenance = <ThrowOnError extends boolean = false>(options: Options<UpdateMaintenanceData, ThrowOnError>): RequestResult<UpdateMaintenanceResponses, UpdateMaintenanceErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMaintenanceResponses, UpdateMaintenanceErrors, ThrowOnError>({
     url: '/admin/node/{node_id}/maintenance',
@@ -741,7 +741,7 @@ export const updateMaintenance = <ThrowOnError extends boolean = false>(options:
  *  Gets live resource usage for a node.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const metricsNode = <ThrowOnError extends boolean = false>(options: Options<MetricsNodeData, ThrowOnError>): RequestResult<MetricsNodeResponses, MetricsNodeErrors, ThrowOnError> => (options.client ?? client).get<MetricsNodeResponses, MetricsNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}/metrics', ...options });
 
@@ -751,7 +751,7 @@ export const metricsNode = <ThrowOnError extends boolean = false>(options: Optio
  *  Lists the node's port ranges, keyed by port allocation id, with each range's already-used ports excluded.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const availablePorts = <ThrowOnError extends boolean = false>(options: Options<AvailablePortsData, ThrowOnError>): RequestResult<AvailablePortsResponses, AvailablePortsErrors, ThrowOnError> => (options.client ?? client).get<AvailablePortsResponses, AvailablePortsErrors, ThrowOnError>({ url: '/admin/node/{node_id}/ports', ...options });
 
@@ -761,7 +761,7 @@ export const availablePorts = <ThrowOnError extends boolean = false>(options: Op
  *  Adds a port range the node can allocate to servers.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const addNodePort = <ThrowOnError extends boolean = false>(options: Options<AddNodePortData, ThrowOnError>): RequestResult<AddNodePortResponses, AddNodePortErrors, ThrowOnError> => (options.client ?? client).put<AddNodePortResponses, AddNodePortErrors, ThrowOnError>({
     url: '/admin/node/{node_id}/ports',
@@ -778,7 +778,7 @@ export const addNodePort = <ThrowOnError extends boolean = false>(options: Optio
  *  Removes a port range from the node.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const deleteNodePort = <ThrowOnError extends boolean = false>(options: Options<DeleteNodePortData, ThrowOnError>): RequestResult<DeleteNodePortResponses, DeleteNodePortErrors, ThrowOnError> => (options.client ?? client).delete<DeleteNodePortResponses, DeleteNodePortErrors, ThrowOnError>({ url: '/admin/node/{node_id}/ports/{port_id}', ...options });
 
@@ -790,7 +790,7 @@ export const deleteNodePort = <ThrowOnError extends boolean = false>(options: Op
  * the group's usage under.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listNodeGroups = <ThrowOnError extends boolean = false>(options: Options<ListNodeGroupsData, ThrowOnError>): RequestResult<ListNodeGroupsResponses, ListNodeGroupsErrors, ThrowOnError> => (options.client ?? client).get<ListNodeGroupsResponses, ListNodeGroupsErrors, ThrowOnError>({ url: '/admin/node/{node_id}/groups', ...options });
 
@@ -802,7 +802,7 @@ export const listNodeGroups = <ThrowOnError extends boolean = false>(options: Op
  * allocated than the node has.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const updateNodeOverallocation = <ThrowOnError extends boolean = false>(options: Options<UpdateNodeOverallocationData, ThrowOnError>): RequestResult<UpdateNodeOverallocationResponses, UpdateNodeOverallocationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateNodeOverallocationResponses, UpdateNodeOverallocationErrors, ThrowOnError>({
     url: '/admin/node/{node_id}/overallocation',
@@ -831,7 +831,7 @@ export const listUsers = <ThrowOnError extends boolean = false>(options?: Option
  * for trusted tokens.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE`.
+ * Requires `AdminPermissions::USER_MANAGE`.
  */
 export const createUser = <ThrowOnError extends boolean = false>(options: Options<CreateUserData, ThrowOnError>): RequestResult<CreateUserResponses, CreateUserErrors, ThrowOnError> => (options.client ?? client).put<CreateUserResponses, CreateUserErrors, ThrowOnError>({
     url: '/admin/user',
@@ -848,7 +848,7 @@ export const createUser = <ThrowOnError extends boolean = false>(options: Option
  *  Deletes a user if they do not own projects.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE`. The user's role may never<br/>
+ * Requires `AdminPermissions::USER_MANAGE`. The user's role may never<br/>
  * exceed your own permissions.
  */
 export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, DeleteUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, DeleteUserErrors, ThrowOnError>({ url: '/admin/user/{user_id}', ...options });
@@ -866,7 +866,7 @@ export const getUser = <ThrowOnError extends boolean = false>(options: Options<G
  *  Updates a user.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE`. Both the user's current role<br/>
+ * Requires `AdminPermissions::USER_MANAGE`. Both the user's current role<br/>
  * and the assigned one may never exceed your own permissions.
  */
 export const updateUser = <ThrowOnError extends boolean = false>(options: Options<UpdateUserData, ThrowOnError>): RequestResult<UpdateUserResponses, UpdateUserErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserResponses, UpdateUserErrors, ThrowOnError>({
@@ -989,11 +989,11 @@ export const listProjects = <ThrowOnError extends boolean = false>(options?: Opt
  *  Creates a new project owned by the current user, or, with
  *
  *  Creates a new project owned by the current user, or, with<br/>
- * `ManagementPermissions::USER_MANAGE`, another user.<br/>
+ * `AdminPermissions::USER_MANAGE`, another user.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE` if `owner` is set.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `AdminPermissions::USER_MANAGE` if `owner` is set.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users create projects themselves.
  */
 export const createProject = <ThrowOnError extends boolean = false>(options: Options<CreateProjectData, ThrowOnError>): RequestResult<CreateProjectResponses, CreateProjectErrors, ThrowOnError> => (options.client ?? client).put<CreateProjectResponses, CreateProjectErrors, ThrowOnError>({
@@ -1032,10 +1032,10 @@ export const getProject = <ThrowOnError extends boolean = false>(options: Option
  *  Updates project metadata.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` to change the<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` to change the<br/>
  * name or the slug if this instance does not let users rename their own projects.<br/>
- * Only the current owner or a holder of `ManagementPermissions::USER_MANAGE`<br/>
+ * Only the current owner or a holder of `AdminPermissions::USER_MANAGE`<br/>
  * may transfer the ownership.
  */
 export const updateProject = <ThrowOnError extends boolean = false>(options: Options<UpdateProjectData, ThrowOnError>): RequestResult<UpdateProjectResponses, UpdateProjectErrors, ThrowOnError> => (options.client ?? client).patch<UpdateProjectResponses, UpdateProjectErrors, ThrowOnError>({
@@ -1053,8 +1053,8 @@ export const updateProject = <ThrowOnError extends boolean = false>(options: Opt
  *  Removes the project logo.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users update their own projects.
  */
 export const deleteProjectLogo = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectLogoData, ThrowOnError>): RequestResult<DeleteProjectLogoResponses, DeleteProjectLogoErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectLogoResponses, DeleteProjectLogoErrors, ThrowOnError>({ url: '/project/{project_id}/logo', ...options });
@@ -1067,8 +1067,8 @@ export const deleteProjectLogo = <ThrowOnError extends boolean = false>(options:
  * The request body is the raw image: PNG, JPEG, GIF or WebP, at most 2 MiB.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users update their own projects.
  */
 export const uploadProjectLogo = <ThrowOnError extends boolean = false>(options: Options<UploadProjectLogoData, ThrowOnError>): RequestResult<UploadProjectLogoResponses, UploadProjectLogoErrors, ThrowOnError> => (options.client ?? client).post<UploadProjectLogoResponses, UploadProjectLogoErrors, ThrowOnError>({
@@ -1088,8 +1088,8 @@ export const uploadProjectLogo = <ThrowOnError extends boolean = false>(options:
  * trusted logo URLs.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users update their own projects.
  */
 export const setProjectLogo = <ThrowOnError extends boolean = false>(options: Options<SetProjectLogoData, ThrowOnError>): RequestResult<SetProjectLogoResponses, SetProjectLogoErrors, ThrowOnError> => (options.client ?? client).put<SetProjectLogoResponses, SetProjectLogoErrors, ThrowOnError>({
@@ -1118,7 +1118,7 @@ export const listProjectUsers = <ThrowOnError extends boolean = false>(options: 
  * always holds every permission and cannot be changed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::USER_EDIT`. Both the granted permissions<br/>
+ * Requires `ProjectPermissions::MEMBERS_MANAGE`. Both the granted permissions<br/>
  * and the member's current ones may never exceed your own.
  */
 export const setProjectUser = <ThrowOnError extends boolean = false>(options: Options<SetProjectUserData, ThrowOnError>): RequestResult<SetProjectUserResponses, SetProjectUserErrors, ThrowOnError> => (options.client ?? client).put<SetProjectUserResponses, SetProjectUserErrors, ThrowOnError>({
@@ -1138,7 +1138,7 @@ export const setProjectUser = <ThrowOnError extends boolean = false>(options: Op
  * The project owner cannot be removed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::USER_EDIT`. The member's permissions may<br/>
+ * Requires `ProjectPermissions::MEMBERS_MANAGE`. The member's permissions may<br/>
  * never exceed your own.
  */
 export const removeProjectUser = <ThrowOnError extends boolean = false>(options: Options<RemoveProjectUserData, ThrowOnError>): RequestResult<RemoveProjectUserResponses, RemoveProjectUserErrors, ThrowOnError> => (options.client ?? client).delete<RemoveProjectUserResponses, RemoveProjectUserErrors, ThrowOnError>({ url: '/project/{project_id}/users/{user_id}', ...options });
@@ -1534,7 +1534,7 @@ export const listApiKeys = <ThrowOnError extends boolean = false>(options?: Opti
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::VIEW` on the project a key is scoped to.<br/>
- * Requires `ManagementPermissions::API_KEYS_MANAGE` for an instance-wide<br/>
+ * Requires `AdminPermissions::API_KEYS_MANAGE` for an instance-wide<br/>
  * key (`project` omitted).<br/>
  * The requested permissions may never exceed your own.
  */
@@ -1554,7 +1554,7 @@ export const createApiKey = <ThrowOnError extends boolean = false>(options: Opti
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::VIEW`, which lists your own keys.<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT` to also see the keys<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE` to also see the keys<br/>
  * other members created for this project.
  */
 export const listProjectApiKeys = <ThrowOnError extends boolean = false>(options: Options<ListProjectApiKeysData, ThrowOnError>): RequestResult<ListProjectApiKeysResponses, ListProjectApiKeysErrors, ThrowOnError> => (options.client ?? client).get<ListProjectApiKeysResponses, ListProjectApiKeysErrors, ThrowOnError>({ url: '/api-key/project/{project_id}', ...options });
@@ -1565,7 +1565,7 @@ export const listProjectApiKeys = <ThrowOnError extends boolean = false>(options
  *  Deletes an API key, revoking it immediately.<br/>
  * <br/>
  * # Permissions<br/>
- * Your own keys always. Requires `ProjectPermissions::ADMIN_MANAGEMENT` to<br/>
+ * Your own keys always. Requires `ProjectPermissions::SETTINGS_MANAGE` to<br/>
  * revoke someone else's key in a project you administrate; instance-wide<br/>
  * keys can only be revoked by their owner or through the admin route.
  */
@@ -1599,7 +1599,7 @@ export const updateApiKey = <ThrowOnError extends boolean = false>(options: Opti
  * when it is created.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::API_KEYS_VIEW`.
+ * Requires `AdminPermissions::API_KEYS_VIEW`.
  */
 export const listAllApiKeys = <ThrowOnError extends boolean = false>(options?: Options<ListAllApiKeysData, ThrowOnError>): RequestResult<ListAllApiKeysResponses, ListAllApiKeysErrors, ThrowOnError> => (options?.client ?? client).get<ListAllApiKeysResponses, ListAllApiKeysErrors, ThrowOnError>({ url: '/admin/api-key', ...options });
 
@@ -1609,7 +1609,7 @@ export const listAllApiKeys = <ThrowOnError extends boolean = false>(options?: O
  *  Deletes any API key on this instance, revoking it immediately.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::API_KEYS_MANAGE`.
+ * Requires `AdminPermissions::API_KEYS_MANAGE`.
  */
 export const deleteAnyApiKey = <ThrowOnError extends boolean = false>(options: Options<DeleteAnyApiKeyData, ThrowOnError>): RequestResult<DeleteAnyApiKeyResponses, DeleteAnyApiKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteAnyApiKeyResponses, DeleteAnyApiKeyErrors, ThrowOnError>({ url: '/admin/api-key/{api_key_id}', ...options });
 
@@ -1621,7 +1621,7 @@ export const deleteAnyApiKey = <ThrowOnError extends boolean = false>(options: O
  * The scope (project or instance-wide) is fixed at creation.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::API_KEYS_MANAGE`. Both the key's current<br/>
+ * Requires `AdminPermissions::API_KEYS_MANAGE`. Both the key's current<br/>
  * permissions and the new ones may never exceed your own.
  */
 export const updateAnyApiKey = <ThrowOnError extends boolean = false>(options: Options<UpdateAnyApiKeyData, ThrowOnError>): RequestResult<UpdateAnyApiKeyResponses, UpdateAnyApiKeyErrors, ThrowOnError> => (options.client ?? client).patch<UpdateAnyApiKeyResponses, UpdateAnyApiKeyErrors, ThrowOnError>({
@@ -1639,7 +1639,7 @@ export const updateAnyApiKey = <ThrowOnError extends boolean = false>(options: O
  *  Lists every template with the number of servers running it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const listTemplateUsage = <ThrowOnError extends boolean = false>(options?: Options<ListTemplateUsageData, ThrowOnError>): RequestResult<ListTemplateUsageResponses, ListTemplateUsageErrors, ThrowOnError> => (options?.client ?? client).get<ListTemplateUsageResponses, ListTemplateUsageErrors, ThrowOnError>({ url: '/admin/template', ...options });
 
@@ -1655,7 +1655,7 @@ export const listTemplateUsage = <ThrowOnError extends boolean = false>(options?
  * whose template no longer exists.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const previewTemplateResync = <ThrowOnError extends boolean = false>(options?: Options<PreviewTemplateResyncData, ThrowOnError>): RequestResult<PreviewTemplateResyncResponses, PreviewTemplateResyncErrors, ThrowOnError> => (options?.client ?? client).get<PreviewTemplateResyncResponses, PreviewTemplateResyncErrors, ThrowOnError>({ url: '/admin/template/resync', ...options });
 
@@ -1672,7 +1672,7 @@ export const previewTemplateResync = <ThrowOnError extends boolean = false>(opti
  * cycles the servers that are running so it applies immediately.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const resyncTemplate = <ThrowOnError extends boolean = false>(options: Options<ResyncTemplateData, ThrowOnError>): RequestResult<ResyncTemplateResponses, ResyncTemplateErrors, ThrowOnError> => (options.client ?? client).post<ResyncTemplateResponses, ResyncTemplateErrors, ThrowOnError>({
     url: '/admin/template/resync',
@@ -1693,7 +1693,7 @@ export const resyncTemplate = <ThrowOnError extends boolean = false>(options: Op
  * individually — one that fails to refresh never stops the rest.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const refreshTemplateCache = <ThrowOnError extends boolean = false>(options: Options<RefreshTemplateCacheData, ThrowOnError>): RequestResult<RefreshTemplateCacheResponses, RefreshTemplateCacheErrors, ThrowOnError> => (options.client ?? client).post<RefreshTemplateCacheResponses, RefreshTemplateCacheErrors, ThrowOnError>({
     url: '/admin/template/cache/refresh',
@@ -1715,7 +1715,7 @@ export const refreshTemplateCache = <ThrowOnError extends boolean = false>(optio
  * routes are always available since their records are created by the domain's owner.<br/>
  * <br/>
  * Private domains are only listed when the given project has been granted access to them,<br/>
- * or when the caller holds `ManagementPermissions::DOMAINS_VIEW`. The given project's own<br/>
+ * or when the caller holds `AdminPermissions::DOMAINS_VIEW`. The given project's own<br/>
  * verified domains are listed with `custom` set.
  */
 export const listRouteDomains = <ThrowOnError extends boolean = false>(options?: Options<ListRouteDomainsData, ThrowOnError>): RequestResult<ListRouteDomainsResponses, ListRouteDomainsErrors, ThrowOnError> => (options?.client ?? client).get<ListRouteDomainsResponses, ListRouteDomainsErrors, ThrowOnError>({ url: '/route/domains', ...options });
@@ -1751,7 +1751,7 @@ export const listRoutes = <ThrowOnError extends boolean = false>(options: Option
  * the project's own domains, never on a domain provided by this instance.<br/>
  * <br/>
  * A port carries one route, or any number of routes with<br/>
- * `ManagementPermissions::LIMITS_BYPASS`.<br/>
+ * `AdminPermissions::LIMITS_BYPASS`.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ServerPermissions::ROUTES_MANAGE`.
@@ -1783,7 +1783,7 @@ export const deleteRoute = <ThrowOnError extends boolean = false>(options: Optio
  * Cloudflare carries TCP routes (SRV records), Pangolin carries HTTP routes.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_VIEW`.
+ * Requires `AdminPermissions::DOMAINS_VIEW`.
  */
 export const routeBackends = <ThrowOnError extends boolean = false>(options?: Options<RouteBackendsData, ThrowOnError>): RequestResult<RouteBackendsResponses, RouteBackendsErrors, ThrowOnError> => (options?.client ?? client).get<RouteBackendsResponses, RouteBackendsErrors, ThrowOnError>({ url: '/admin/route/backends', ...options });
 
@@ -1793,7 +1793,7 @@ export const routeBackends = <ThrowOnError extends boolean = false>(options?: Op
  *  Lists every route domain on this instance.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_VIEW`.
+ * Requires `AdminPermissions::DOMAINS_VIEW`.
  */
 export const listRouteDomainsAdmin = <ThrowOnError extends boolean = false>(options?: Options<ListRouteDomainsAdminData, ThrowOnError>): RequestResult<ListRouteDomainsAdminResponses, ListRouteDomainsAdminErrors, ThrowOnError> => (options?.client ?? client).get<ListRouteDomainsAdminResponses, ListRouteDomainsAdminErrors, ThrowOnError>({ url: '/admin/route/domains', ...options });
 
@@ -1808,7 +1808,7 @@ export const listRouteDomainsAdmin = <ThrowOnError extends boolean = false>(opti
  * until the zone is resolved (see the zone endpoint).<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const createRouteDomain = <ThrowOnError extends boolean = false>(options: Options<CreateRouteDomainData, ThrowOnError>): RequestResult<CreateRouteDomainResponses, CreateRouteDomainErrors, ThrowOnError> => (options.client ?? client).put<CreateRouteDomainResponses, CreateRouteDomainErrors, ThrowOnError>({
     url: '/admin/route/domains',
@@ -1825,7 +1825,7 @@ export const createRouteDomain = <ThrowOnError extends boolean = false>(options:
  *  Lists every route pointing at the domain, across all projects.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_VIEW`.
+ * Requires `AdminPermissions::DOMAINS_VIEW`.
  */
 export const listDomainRoutes = <ThrowOnError extends boolean = false>(options: Options<ListDomainRoutesData, ThrowOnError>): RequestResult<ListDomainRoutesResponses, ListDomainRoutesErrors, ThrowOnError> => (options.client ?? client).get<ListDomainRoutesResponses, ListDomainRoutesErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/routes', ...options });
 
@@ -1838,7 +1838,7 @@ export const listDomainRoutes = <ThrowOnError extends boolean = false>(options: 
  * instance because it was added to Cloudflare afterwards.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const resolveDomainZone = <ThrowOnError extends boolean = false>(options: Options<ResolveDomainZoneData, ThrowOnError>): RequestResult<ResolveDomainZoneResponses, ResolveDomainZoneErrors, ThrowOnError> => (options.client ?? client).post<ResolveDomainZoneResponses, ResolveDomainZoneErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/zone', ...options });
 
@@ -1850,7 +1850,7 @@ export const resolveDomainZone = <ThrowOnError extends boolean = false>(options:
  * A domain that still has routes cannot be deleted.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const deleteRouteDomain = <ThrowOnError extends boolean = false>(options: Options<DeleteRouteDomainData, ThrowOnError>): RequestResult<DeleteRouteDomainResponses, DeleteRouteDomainErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRouteDomainResponses, DeleteRouteDomainErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}', ...options });
 
@@ -1862,7 +1862,7 @@ export const deleteRouteDomain = <ThrowOnError extends boolean = false>(options:
  * Existing routes keep the settings they were provisioned with.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const updateRouteDomain = <ThrowOnError extends boolean = false>(options: Options<UpdateRouteDomainData, ThrowOnError>): RequestResult<UpdateRouteDomainResponses, UpdateRouteDomainErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRouteDomainResponses, UpdateRouteDomainErrors, ThrowOnError>({
     url: '/admin/route/domains/{domain_id}',
@@ -1879,7 +1879,7 @@ export const updateRouteDomain = <ThrowOnError extends boolean = false>(options:
  *  Revokes a project's access to a private route domain.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const denyDomainProject = <ThrowOnError extends boolean = false>(options: Options<DenyDomainProjectData, ThrowOnError>): RequestResult<DenyDomainProjectResponses, DenyDomainProjectErrors, ThrowOnError> => (options.client ?? client).delete<DenyDomainProjectResponses, DenyDomainProjectErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/projects/{project_id}', ...options });
 
@@ -1889,7 +1889,7 @@ export const denyDomainProject = <ThrowOnError extends boolean = false>(options:
  *  Grants a project access to a private route domain.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const allowDomainProject = <ThrowOnError extends boolean = false>(options: Options<AllowDomainProjectData, ThrowOnError>): RequestResult<AllowDomainProjectResponses, AllowDomainProjectErrors, ThrowOnError> => (options.client ?? client).put<AllowDomainProjectResponses, AllowDomainProjectErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/projects/{project_id}', ...options });
 
@@ -1917,7 +1917,7 @@ export const listProjectDomains = <ThrowOnError extends boolean = false>(options
  * The domain stays unverified until the returned TXT record is found in DNS. Pending<br/>
  * domains are checked periodically and removed when they are not verified within a week.<br/>
  * A project may add up to ten domains, or more with<br/>
- * `ManagementPermissions::LIMITS_BYPASS`.<br/>
+ * `AdminPermissions::LIMITS_BYPASS`.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::DOMAINS_MANAGE`.
@@ -1977,10 +1977,10 @@ export const listSchedules = <ThrowOnError extends boolean = false>(options: Opt
  * Requires `ServerPermissions::SCHEDULE_MANAGE`,<br/>
  * `ServerPermissions::POWER` for a power task,<br/>
  * `ServerPermissions::TERMINAL_WRITE` for a console command task,<br/>
- * `ManagementPermissions::SERVER_MANAGE` for a container command task,<br/>
+ * `AdminPermissions::SERVER_MANAGE` for a container command task,<br/>
  * `ServerPermissions::BACKUP_CREATE` for a backup task,<br/>
  * `ServerPermissions::BACKUP_DELETE` for a task with a retention policy<br/>
- * and `ManagementPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
+ * and `AdminPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
  * names a backup storage.
  */
 export const createSchedule = <ThrowOnError extends boolean = false>(options: Options<CreateScheduleData, ThrowOnError>): RequestResult<CreateScheduleResponses, CreateScheduleErrors, ThrowOnError> => (options.client ?? client).put<CreateScheduleResponses, CreateScheduleErrors, ThrowOnError>({
@@ -2011,10 +2011,10 @@ export const deleteSchedule = <ThrowOnError extends boolean = false>(options: Op
  * Requires `ServerPermissions::SCHEDULE_MANAGE`,<br/>
  * `ServerPermissions::POWER` for a power task,<br/>
  * `ServerPermissions::TERMINAL_WRITE` for a console command task,<br/>
- * `ManagementPermissions::SERVER_MANAGE` for a container command task,<br/>
+ * `AdminPermissions::SERVER_MANAGE` for a container command task,<br/>
  * `ServerPermissions::BACKUP_CREATE` for a backup task,<br/>
  * `ServerPermissions::BACKUP_DELETE` for a task with a retention policy<br/>
- * and `ManagementPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
+ * and `AdminPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
  * names a backup storage.
  */
 export const updateSchedule = <ThrowOnError extends boolean = false>(options: Options<UpdateScheduleData, ThrowOnError>): RequestResult<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError>({
@@ -2058,7 +2058,7 @@ export const listProjectInstances = <ThrowOnError extends boolean = false>(optio
  * <br/>
  * The project picks only the engine; its image and limits come from the<br/>
  * instance defaults in the backend config. A project may own up to four<br/>
- * instances, or more with `ManagementPermissions::LIMITS_BYPASS`.<br/>
+ * instances, or more with `AdminPermissions::LIMITS_BYPASS`.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::DATABASE_MANAGE`.
@@ -2233,7 +2233,7 @@ export const listDatabaseBackups = <ThrowOnError extends boolean = false>(option
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::DATABASE_MANAGE`. The backup limit does<br/>
- * not apply with `ManagementPermissions::LIMITS_BYPASS`.
+ * not apply with `AdminPermissions::LIMITS_BYPASS`.
  */
 export const createDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<CreateDatabaseBackupData, ThrowOnError>): RequestResult<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).put<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup', ...options });
 
@@ -2301,7 +2301,7 @@ export const deleteDatabaseBackupJob = <ThrowOnError extends boolean = false>(op
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::DATABASE_MANAGE`. The backup limit does<br/>
- * not apply with `ManagementPermissions::LIMITS_BYPASS`.
+ * not apply with `AdminPermissions::LIMITS_BYPASS`.
  */
 export const setDatabaseBackupJob = <ThrowOnError extends boolean = false>(options: Options<SetDatabaseBackupJobData, ThrowOnError>): RequestResult<SetDatabaseBackupJobResponses, SetDatabaseBackupJobErrors, ThrowOnError> => (options.client ?? client).put<SetDatabaseBackupJobResponses, SetDatabaseBackupJobErrors, ThrowOnError>({
     url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/job',
@@ -2365,7 +2365,7 @@ export const deleteProjectDatabase = <ThrowOnError extends boolean = false>(opti
  *  Lists every registered database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_VIEW`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_VIEW`.
  */
 export const listDatabaseHosts = <ThrowOnError extends boolean = false>(options?: Options<ListDatabaseHostsData, ThrowOnError>): RequestResult<ListDatabaseHostsResponses, ListDatabaseHostsErrors, ThrowOnError> => (options?.client ?? client).get<ListDatabaseHostsResponses, ListDatabaseHostsErrors, ThrowOnError>({ url: '/admin/database/host', ...options });
 
@@ -2378,7 +2378,7 @@ export const listDatabaseHosts = <ThrowOnError extends boolean = false>(options?
  * using the returned code and registers itself against it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const createDatabaseHost = <ThrowOnError extends boolean = false>(options: Options<CreateDatabaseHostData, ThrowOnError>): RequestResult<CreateDatabaseHostResponses, CreateDatabaseHostErrors, ThrowOnError> => (options.client ?? client).put<CreateDatabaseHostResponses, CreateDatabaseHostErrors, ThrowOnError>({
     url: '/admin/database/host',
@@ -2398,7 +2398,7 @@ export const createDatabaseHost = <ThrowOnError extends boolean = false>(options
  * Expired registrations are pruned and never returned.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_VIEW`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_VIEW`.
  */
 export const listDatabaseHostRegistrations = <ThrowOnError extends boolean = false>(options?: Options<ListDatabaseHostRegistrationsData, ThrowOnError>): RequestResult<ListDatabaseHostRegistrationsResponses, ListDatabaseHostRegistrationsErrors, ThrowOnError> => (options?.client ?? client).get<ListDatabaseHostRegistrationsResponses, ListDatabaseHostRegistrationsErrors, ThrowOnError>({ url: '/admin/database/host/registrations', ...options });
 
@@ -2412,7 +2412,7 @@ export const listDatabaseHostRegistrations = <ThrowOnError extends boolean = fal
  * pulled its config yet picks up the new one.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const updateDatabaseHostRegistration = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseHostRegistrationData, ThrowOnError>): RequestResult<UpdateDatabaseHostRegistrationResponses, UpdateDatabaseHostRegistrationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseHostRegistrationResponses, UpdateDatabaseHostRegistrationErrors, ThrowOnError>({
     url: '/admin/database/host/registrations/{code}',
@@ -2430,7 +2430,7 @@ export const updateDatabaseHostRegistration = <ThrowOnError extends boolean = fa
  * been claimed yet, so the same setup code stays usable.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const extendDatabaseHostRegistration = <ThrowOnError extends boolean = false>(options: Options<ExtendDatabaseHostRegistrationData, ThrowOnError>): RequestResult<ExtendDatabaseHostRegistrationResponses, ExtendDatabaseHostRegistrationErrors, ThrowOnError> => (options.client ?? client).post<ExtendDatabaseHostRegistrationResponses, ExtendDatabaseHostRegistrationErrors, ThrowOnError>({ url: '/admin/database/host/registrations/{code}/extend', ...options });
 
@@ -2440,7 +2440,7 @@ export const extendDatabaseHostRegistration = <ThrowOnError extends boolean = fa
  *  Unregisters a database host that carries no instances.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const deleteDatabaseHost = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseHostData, ThrowOnError>): RequestResult<DeleteDatabaseHostResponses, DeleteDatabaseHostErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseHostResponses, DeleteDatabaseHostErrors, ThrowOnError>({ url: '/admin/database/host/{host_id}', ...options });
 
@@ -2450,7 +2450,7 @@ export const deleteDatabaseHost = <ThrowOnError extends boolean = false>(options
  *  Updates a registered database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const updateDatabaseHost = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseHostData, ThrowOnError>): RequestResult<UpdateDatabaseHostResponses, UpdateDatabaseHostErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseHostResponses, UpdateDatabaseHostErrors, ThrowOnError>({
     url: '/admin/database/host/{host_id}',
@@ -2467,7 +2467,7 @@ export const updateDatabaseHost = <ThrowOnError extends boolean = false>(options
  *  Lists the database instances of a host, enriched with their live state.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_VIEW`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_VIEW`.
  */
 export const listDatabaseInstances = <ThrowOnError extends boolean = false>(options: Options<ListDatabaseInstancesData, ThrowOnError>): RequestResult<ListDatabaseInstancesResponses, ListDatabaseInstancesErrors, ThrowOnError> => (options.client ?? client).get<ListDatabaseInstancesResponses, ListDatabaseInstancesErrors, ThrowOnError>({ url: '/admin/database/host/{host_id}/instance', ...options });
 
@@ -2477,7 +2477,7 @@ export const listDatabaseInstances = <ThrowOnError extends boolean = false>(opti
  *  Deletes a database instance and everything stored in it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const deleteDatabaseInstance = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseInstanceData, ThrowOnError>): RequestResult<DeleteDatabaseInstanceResponses, DeleteDatabaseInstanceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseInstanceResponses, DeleteDatabaseInstanceErrors, ThrowOnError>({ url: '/admin/database/host/{host_id}/instance/{instance_id}', ...options });
 
@@ -2490,7 +2490,7 @@ export const deleteDatabaseInstance = <ThrowOnError extends boolean = false>(opt
  * where that happens.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const updateDatabaseInstance = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseInstanceData, ThrowOnError>): RequestResult<UpdateDatabaseInstanceResponses, UpdateDatabaseInstanceErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseInstanceResponses, UpdateDatabaseInstanceErrors, ThrowOnError>({
     url: '/admin/database/host/{host_id}/instance/{instance_id}',
@@ -2508,7 +2508,7 @@ export const updateDatabaseInstance = <ThrowOnError extends boolean = false>(opt
  * backend, each node and each database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
 export const listIntegrityChecks = <ThrowOnError extends boolean = false>(options?: Options<ListIntegrityChecksData, ThrowOnError>): RequestResult<ListIntegrityChecksResponses, ListIntegrityChecksErrors, ThrowOnError> => (options?.client ?? client).get<ListIntegrityChecksResponses, ListIntegrityChecksErrors, ThrowOnError>({ url: '/admin/integrity/checks', ...options });
 
@@ -2519,7 +2519,7 @@ export const listIntegrityChecks = <ThrowOnError extends boolean = false>(option
  * every report it produced.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
 export const integrityReport = <ThrowOnError extends boolean = false>(options?: Options<IntegrityReportData, ThrowOnError>): RequestResult<IntegrityReportResponses, IntegrityReportErrors, ThrowOnError> => (options?.client ?? client).get<IntegrityReportResponses, IntegrityReportErrors, ThrowOnError>({ url: '/admin/integrity', ...options });
 
@@ -2532,7 +2532,7 @@ export const integrityReport = <ThrowOnError extends boolean = false>(options?: 
  * `deep` is set. Deep checks read every backup on every node in full.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
 export const runIntegrityChecks = <ThrowOnError extends boolean = false>(options: Options<RunIntegrityChecksData, ThrowOnError>): RequestResult<RunIntegrityChecksResponses, RunIntegrityChecksErrors, ThrowOnError> => (options.client ?? client).put<RunIntegrityChecksResponses, RunIntegrityChecksErrors, ThrowOnError>({
     url: '/admin/integrity/run',
@@ -2550,7 +2550,7 @@ export const runIntegrityChecks = <ThrowOnError extends boolean = false>(options
  * database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
 export const integritySchema = <ThrowOnError extends boolean = false>(options?: Options<IntegritySchemaData, ThrowOnError>): RequestResult<IntegritySchemaResponses, IntegritySchemaErrors, ThrowOnError> => (options?.client ?? client).get<IntegritySchemaResponses, IntegritySchemaErrors, ThrowOnError>({ url: '/admin/integrity/schema', ...options });
 
@@ -2560,7 +2560,7 @@ export const integritySchema = <ThrowOnError extends boolean = false>(options?: 
  *  Lists the self-service actions this instance allows the caller.<br/>
  * <br/>
  * An action the instance withdraws stays available to callers holding<br/>
- * `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`; `bypassed` marks an<br/>
+ * `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`; `bypassed` marks an<br/>
  * action that is only allowed through that bypass. Owning the project is checked<br/>
  * separately, when the action itself is performed.
  */
@@ -2574,7 +2574,7 @@ export const instancePolicy = <ThrowOnError extends boolean = false>(options?: O
  * database hosts use the group.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listGroups = <ThrowOnError extends boolean = false>(options?: Options<ListGroupsData, ThrowOnError>): RequestResult<ListGroupsResponses, ListGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListGroupsResponses, ListGroupsErrors, ThrowOnError>({ url: '/admin/group', ...options });
 
@@ -2589,7 +2589,7 @@ export const listGroups = <ThrowOnError extends boolean = false>(options?: Optio
  * free text and only have to be unique among the groups sharing a parent.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const createGroup = <ThrowOnError extends boolean = false>(options: Options<CreateGroupData, ThrowOnError>): RequestResult<CreateGroupResponses, CreateGroupErrors, ThrowOnError> => (options.client ?? client).put<CreateGroupResponses, CreateGroupErrors, ThrowOnError>({
     url: '/admin/group',
@@ -2608,7 +2608,7 @@ export const createGroup = <ThrowOnError extends boolean = false>(options: Optio
  * can't be deleted.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const deleteGroup = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupData, ThrowOnError>): RequestResult<DeleteGroupResponses, DeleteGroupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupResponses, DeleteGroupErrors, ThrowOnError>({ url: '/admin/group/{group_id}', ...options });
 
@@ -2619,7 +2619,7 @@ export const deleteGroup = <ThrowOnError extends boolean = false>(options: Optio
  * change on their next start. The node has to be removed from the group's subgroups first.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const removeGroupNode = <ThrowOnError extends boolean = false>(options: Options<RemoveGroupNodeData, ThrowOnError>): RequestResult<RemoveGroupNodeResponses, RemoveGroupNodeErrors, ThrowOnError> => (options.client ?? client).delete<RemoveGroupNodeResponses, RemoveGroupNodeErrors, ThrowOnError>({ url: '/admin/group/{group_id}/nodes/{node_id}', ...options });
 
@@ -2631,7 +2631,7 @@ export const removeGroupNode = <ThrowOnError extends boolean = false>(options: O
  * assigned to.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const assignGroupNode = <ThrowOnError extends boolean = false>(options: Options<AssignGroupNodeData, ThrowOnError>): RequestResult<AssignGroupNodeResponses, AssignGroupNodeErrors, ThrowOnError> => (options.client ?? client).put<AssignGroupNodeResponses, AssignGroupNodeErrors, ThrowOnError>({
     url: '/admin/group/{group_id}/nodes/{node_id}',
@@ -2648,7 +2648,7 @@ export const assignGroupNode = <ThrowOnError extends boolean = false>(options: O
  *  Lists all deploy configs.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const listDeployConfigs = <ThrowOnError extends boolean = false>(options?: Options<ListDeployConfigsData, ThrowOnError>): RequestResult<ListDeployConfigsResponses, ListDeployConfigsErrors, ThrowOnError> => (options?.client ?? client).get<ListDeployConfigsResponses, ListDeployConfigsErrors, ThrowOnError>({ url: '/admin/deploy/configs', ...options });
 
@@ -2660,7 +2660,7 @@ export const listDeployConfigs = <ThrowOnError extends boolean = false>(options?
  * against the template.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const createDeployConfig = <ThrowOnError extends boolean = false>(options: Options<CreateDeployConfigData, ThrowOnError>): RequestResult<CreateDeployConfigResponses, CreateDeployConfigErrors, ThrowOnError> => (options.client ?? client).put<CreateDeployConfigResponses, CreateDeployConfigErrors, ThrowOnError>({
     url: '/admin/deploy/configs',
@@ -2677,7 +2677,7 @@ export const createDeployConfig = <ThrowOnError extends boolean = false>(options
  *  Deletes a deploy config. Servers deployed from it are not changed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const deleteDeployConfig = <ThrowOnError extends boolean = false>(options: Options<DeleteDeployConfigData, ThrowOnError>): RequestResult<DeleteDeployConfigResponses, DeleteDeployConfigErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDeployConfigResponses, DeleteDeployConfigErrors, ThrowOnError>({ url: '/admin/deploy/configs/{config_id}', ...options });
 
@@ -2687,7 +2687,7 @@ export const deleteDeployConfig = <ThrowOnError extends boolean = false>(options
  *  Replaces a deploy config. Servers deployed from it earlier are not changed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const updateDeployConfig = <ThrowOnError extends boolean = false>(options: Options<UpdateDeployConfigData, ThrowOnError>): RequestResult<UpdateDeployConfigResponses, UpdateDeployConfigErrors, ThrowOnError> => (options.client ?? client).put<UpdateDeployConfigResponses, UpdateDeployConfigErrors, ThrowOnError>({
     url: '/admin/deploy/configs/{config_id}',
@@ -2712,7 +2712,7 @@ export const updateDeployConfig = <ThrowOnError extends boolean = false>(options
  * server is placed in the config's group.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_DEPLOY`.
+ * Requires `AdminPermissions::SERVER_DEPLOY`.
  */
 export const deployServer = <ThrowOnError extends boolean = false>(options: Options<DeployServerData, ThrowOnError>): RequestResult<DeployServerResponses, DeployServerErrors, ThrowOnError> => (options.client ?? client).post<DeployServerResponses, DeployServerErrors, ThrowOnError>({
     url: '/admin/deploy/configs/{config_id}/deploy',

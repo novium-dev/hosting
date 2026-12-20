@@ -106,7 +106,7 @@ export type ContainerState = typeof ContainerState[keyof typeof ContainerState];
 
 export type CreateApiKeyPayload = {
     name: string;
-    permissions: number;
+    permissions: Grant;
     project?: NanoId | null;
 };
 
@@ -243,6 +243,12 @@ export type DomainCertificateInfo = {
     error?: string | null;
     expires_at?: string | null;
     issued_at?: string | null;
+};
+
+export type Grant = {
+    admin: number;
+    project: number;
+    server: number;
 };
 
 export type GroupLimits = {
@@ -890,7 +896,7 @@ export type SetProjectLogo = {
 export type SetProjectUserPayload = {
     email: string;
     expires_at?: string | null;
-    permissions: number;
+    permissions: Grant;
 };
 
 export type SetupNodeConfigRequest = {
@@ -1061,12 +1067,12 @@ export type UnresolvedDependency = {
 
 export type UpdateAnyApiKeyPayload = {
     name?: string | null;
-    permissions?: number | null;
+    permissions?: Grant | null;
 };
 
 export type UpdateApiKeyPayload = {
     name?: string | null;
-    permissions?: number | null;
+    permissions?: Grant | null;
 };
 
 export type UpdateDatabaseHost = {
@@ -3034,6 +3040,9 @@ export type ListFilesResponses = {
         mode: number;
         name: string;
         path?: string | null;
+        /**
+         * @deprecated
+         */
         relative_path: string;
         size: number;
         uid: number;
@@ -3161,6 +3170,9 @@ export type StatFileResponses = {
         mode: number;
         name: string;
         path?: string | null;
+        /**
+         * @deprecated
+         */
         relative_path: string;
         size: number;
         uid: number;
@@ -8662,7 +8674,7 @@ export type ListUserProjectsResponses = {
         id: NanoId;
         name: string;
         owner: boolean;
-        permissions: number;
+        permissions: Grant;
         server_count: number;
         slug: string;
     }>;
@@ -8933,7 +8945,7 @@ export type MeResponses = {
         first_name?: string | null;
         id: number;
         last_name?: string | null;
-        permissions: number;
+        permissions: Grant;
         role: Role;
         username: string;
     };
@@ -9391,7 +9403,7 @@ export type ListProjectsResponses = {
         name: string;
         owner: number;
         owner_username: string;
-        permissions: number;
+        permissions: Grant;
         server_count: number;
         slug: string;
     }>;
@@ -9712,7 +9724,7 @@ export type GetProjectResponses = {
         name: string;
         owner: number;
         owner_username: string;
-        permissions: number;
+        permissions: Grant;
         server_count: number;
         slug: string;
     };
@@ -10177,7 +10189,7 @@ export type ListProjectUsersResponses = {
         email: string;
         expires_at?: string | null;
         id: number;
-        permissions: number;
+        permissions: Grant;
         username: string;
     }>;
 };
@@ -13388,6 +13400,15 @@ export type InstallModpackErrors = {
         };
     };
     /**
+     * The server backup limit has been reached
+     */
+    '400⁦': {
+        error?: {
+            id?: 'backup/limit_exceeded';
+            msg?: 'The server backup limit has been reached';
+        };
+    };
+    /**
      * Invalid authentication credentials
      */
     '401؜': {
@@ -13469,12 +13490,30 @@ export type InstallModpackErrors = {
         };
     };
     /**
+     * Node operation failed
+     */
+    '502⁤': {
+        error?: {
+            id?: 'node/failure';
+            msg?: 'Node operation failed';
+        };
+    };
+    /**
      * The resource provider is currently unavailable
      */
     '503‪': {
         error?: {
             id?: 'resource/provider_unavailable';
             msg?: 'The resource provider is currently unavailable';
+        };
+    };
+    /**
+     * Backup storage is currently in use
+     */
+    '503⁧': {
+        error?: {
+            id?: 'backup/storage_unavailable';
+            msg?: 'Backup storage is currently in use';
         };
     };
 };
@@ -13705,7 +13744,7 @@ export type ListApiKeysResponses = {
         id: number;
         last_used?: number | null;
         name: string;
-        permissions: number;
+        permissions: Grant;
         prefix: string;
         project?: NanoId | null;
         project_slug?: string | null;
@@ -13874,7 +13913,7 @@ export type ListProjectApiKeysResponses = {
         id: number;
         last_used?: number | null;
         name: string;
-        permissions: number;
+        permissions: Grant;
         prefix: string;
         project?: NanoId | null;
         project_slug?: string | null;
@@ -14135,7 +14174,7 @@ export type ListAllApiKeysResponses = {
         id: number;
         last_used?: number | null;
         name: string;
-        permissions: number;
+        permissions: Grant;
         prefix: string;
         project?: NanoId | null;
         project_slug?: string | null;
