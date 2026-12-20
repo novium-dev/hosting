@@ -24,21 +24,22 @@ use crate::service::{
     error_file_not_found::FromFileNotFound, error_file_quota_exceeded::FromFileQuotaExceeded,
     error_file_sandbox_violated::FromFileSandboxViolated,
     error_file_storage_unavailable::FromFileStorageUnavailable,
-    error_node_failure::FromNodeFailure,
+    error_modpack_already_running::FromModpackAlreadyRunning, error_node_failure::FromNodeFailure,
     error_resource_download_unavailable::FromResourceDownloadUnavailable,
     error_resource_invalid_payload::FromResourceInvalidPayload,
     error_resource_missing::FromResourceMissing,
     error_resource_provider_disabled::FromResourceProviderDisabled,
     error_resource_provider_error::FromResourceProviderError,
     error_resource_provider_unavailable::FromResourceProviderUnavailable,
+    error_resource_wrong_template::FromResourceWrongTemplate,
 };
 use crate::templates::games::minecraft::MinecraftTemplate;
 use crate::templates::games::minecraft_proxy::MinecraftProxyTemplate;
 use crate::templates::{Template as _, TemplateError};
+use crate::utils::files::{delete_failure, is_regular_file, list_failure, rename_failure};
 use chrono::{DateTime, FixedOffset};
-use daemon_common::files::FileMode;
 use daemon_common::service::files::files_service_error::{
-    ServerCreateDirectoryError, ServerDeleteFileError, ServerListFilesError, ServerRenameFileError,
+    ServerCreateDirectoryError, ServerDeleteFileError, ServerListFilesError,
     ServerWriteFileByUrlError,
 };
 use redis::RedisError;
@@ -66,8 +67,6 @@ const DEFAULT_LIMIT: u8 = 24;
 
 const MAX_TITLE_LENGTH: usize = 255;
 
-const FILE_TYPE_MASK: u32 = 0xF000;
-
 const DISABLED_SUFFIX: &str = ".disabled";
 
 fn split_disabled(name: &str) -> (&str, bool) {
@@ -82,11 +81,15 @@ fn split_disabled(name: &str) -> (&str, bool) {
     }
 }
 
+pub(crate) fn disabled_name(base: &str) -> String {
+    format!("{base}{DISABLED_SUFFIX}")
+}
+
 fn state_file_name(base: &str, enabled: bool) -> String {
     if enabled {
         base.to_owned()
     } else {
-        format!("{base}{DISABLED_SUFFIX}")
+        disabled_name(base)
     }
 }
 
@@ -169,6 +172,15 @@ fn template_supports_resources(template: &str) -> bool {
     template == MinecraftTemplate::ID || template == MinecraftProxyTemplate::ID
 }
 
+impl Server {
+    fn minecraft_version(&self) -> Option<String> {
+        self.template_extra
+            .get("minecraft_version")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    }
+}
+
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct ModpackMod {
     pub(crate) resource_type: ResourceType,
@@ -246,14 +258,9 @@ pub(crate) struct ResourceState {
 
 type Listing = Option<Vec<(String, u64)>>;
 
-const fn is_regular_file(mode: u32) -> bool {
-    mode & FILE_TYPE_MASK == FileMode::REG.bits()
-}
-
 pub(crate) fn is_resource_file(resource_type: ResourceType, name: &str) -> bool {
-    let lower = name.to_lowercase();
-    let base = lower.strip_suffix(".disabled").unwrap_or(lower.as_str());
-    let extension = Path::new(base).extension().and_then(OsStr::to_str);
+    let base = split_disabled(name).0.to_lowercase();
+    let extension = Path::new(&base).extension().and_then(OsStr::to_str);
 
     match resource_type {
         ResourceType::Plugin | ResourceType::Modification => extension == Some("jar"),
@@ -481,7 +488,7 @@ async fn remove_resource_file(
                 .node
                 .server_delete_file(
                     server.node_server_id,
-                    format!("{prefix}{}", state_file_name(base, false)),
+                    format!("{prefix}{}", disabled_name(base)),
                     false,
                 )
                 .await
@@ -503,28 +510,44 @@ impl Backend {
         }
     }
 
-    async fn update_target(
-        &self,
-        server: &Server,
-    ) -> Result<(HashMap<ResourceType, ResourceLoader>, Option<String>), TemplateError> {
+    async fn server_loaders(&self, server: &Server) -> Result<Vec<ResourceLoader>, TemplateError> {
         let features = server
             .template
             .enabled_features(self.cache.clone(), server.template_extra.clone())
             .await?;
 
-        let loaders = FEATURE_LOADERS
+        Ok(FEATURE_LOADERS
             .into_iter()
             .filter(|(feature, _)| features.contains(feature))
-            .map(|(_, loader)| (loader.resource_type(), loader))
+            .map(|(_, loader)| loader)
+            .collect())
+    }
+
+    async fn update_target(
+        &self,
+        server: &Server,
+    ) -> Result<(HashMap<ResourceType, ResourceLoader>, Option<String>), TemplateError> {
+        let loaders = self
+            .server_loaders(server)
+            .await?
+            .into_iter()
+            .map(|loader| (loader.resource_type(), loader))
             .collect();
 
-        let game_version = server
-            .template_extra
-            .get("minecraft_version")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned);
+        Ok((loaders, server.minecraft_version()))
+    }
 
-        Ok((loaders, game_version))
+    async fn ensure_resources_editable<E>(&self, server: &Server) -> Result<(), E>
+    where
+        E: FromResourceWrongTemplate + FromModpackAlreadyRunning,
+    {
+        if !template_supports_resources(server.template.id()) {
+            return Err(<E as FromResourceWrongTemplate>::from());
+        }
+        if self.modpack_installing(server.id).await {
+            return Err(<E as FromModpackAlreadyRunning>::from());
+        }
+        Ok(())
     }
 
     async fn available_update(
@@ -657,7 +680,7 @@ impl Backend {
         let parked = format!(
             "{}{}",
             resource_type.path_prefix(),
-            state_file_name(&resolved.file_name, false)
+            disabled_name(&resolved.file_name)
         );
         match server
             .node
@@ -867,17 +890,13 @@ pub(crate) impl ResourceService for Backend {
             return Err(ResourceContextError::ResourceWrongTemplate);
         }
 
-        let features = server
-            .template
-            .enabled_features(self.cache.clone(), server.template_extra.clone())
-            .await
-            .map_err(TemplateError::into::<ResourceContextError>)?;
-
         let available = self.resource_client().available();
-        let loaders: Vec<ResourceLoaderInfo> = FEATURE_LOADERS
+        let loaders: Vec<ResourceLoaderInfo> = self
+            .server_loaders(&server)
+            .await
+            .map_err(TemplateError::into::<ResourceContextError>)?
             .into_iter()
-            .filter(|(feature, _)| features.contains(feature))
-            .map(|(_, loader)| ResourceLoaderInfo {
+            .map(|loader| ResourceLoaderInfo {
                 loader,
                 resource_type: loader.resource_type(),
                 providers: available
@@ -910,25 +929,13 @@ pub(crate) impl ResourceService for Backend {
             Vec::new()
         };
 
-        let backup_available = server.backup_limit != Some(0)
-            && sqlx::query_scalar!(
-                r#"SELECT COUNT(*) AS "count!" FROM node_backup_storages WHERE node = $1"#,
-                server.node.id
-            )
-            .fetch_one(&*self.database)
-            .await?
-                > 0;
-
         Ok(ResourceContext {
             loaders,
             modpack_loaders,
             can_change_platform: can_switch,
-            backup_available,
-            game_version: server
-                .template_extra
-                .get("minecraft_version")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned),
+            backup_available: server.backup_limit != Some(0)
+                && !server.node.backup_storages.is_empty(),
+            game_version: server.minecraft_version(),
         })
     }
 
@@ -1048,18 +1055,12 @@ pub(crate) impl ResourceService for Backend {
             .find_server::<ListInstalledResourcesError>(server_id)
             .await?;
 
-        let mut directories: HashSet<ResourceType> = server
-            .template
-            .enabled_features(self.cache.clone(), server.template_extra.clone())
+        let mut directories: HashSet<ResourceType> = self
+            .server_loaders(&server)
             .await
             .map_err(TemplateError::into::<ListInstalledResourcesError>)?
-            .iter()
-            .filter_map(|feature| {
-                FEATURE_LOADERS
-                    .iter()
-                    .find(|(candidate, _)| candidate == feature)
-                    .map(|(_, loader)| loader.resource_type())
-            })
+            .into_iter()
+            .map(ResourceLoader::resource_type)
             .collect();
         directories.extend(recorded.iter().map(|resource| resource.resource_type));
         directories.extend(
@@ -1205,12 +1206,8 @@ pub(crate) impl ResourceService for Backend {
 
         let server = self.find_server::<InstallResourceError>(server_id).await?;
 
-        if !template_supports_resources(server.template.id()) {
-            return Err(InstallResourceError::ResourceWrongTemplate);
-        }
-        if self.modpack_installing(server_id).await {
-            return Err(InstallResourceError::ModpackAlreadyRunning);
-        }
+        self.ensure_resources_editable::<InstallResourceError>(&server)
+            .await?;
 
         let installed = self
             .install_version(
@@ -1227,11 +1224,7 @@ pub(crate) impl ResourceService for Backend {
             .await
             .map_err(InstallError::into::<InstallResourceError>)?;
 
-        let game_version = server
-            .template_extra
-            .get("minecraft_version")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned);
+        let game_version = server.minecraft_version();
         let (dependencies, unresolved) = self
             .install_dependencies(&server, &installed, payload.loader, game_version.as_deref())
             .await;
@@ -1318,12 +1311,8 @@ pub(crate) impl ResourceService for Backend {
 
         let server = self.find_server::<UpdateResourceError>(server_id).await?;
 
-        if !template_supports_resources(server.template.id()) {
-            return Err(UpdateResourceError::ResourceWrongTemplate);
-        }
-        if self.modpack_installing(server_id).await {
-            return Err(UpdateResourceError::ModpackAlreadyRunning);
-        }
+        self.ensure_resources_editable::<UpdateResourceError>(&server)
+            .await?;
 
         let resource = list_installed(&self.database, server_id)
             .await?
@@ -1383,12 +1372,8 @@ pub(crate) impl ResourceService for Backend {
             .find_server::<UpdateAllResourcesError>(server_id)
             .await?;
 
-        if !template_supports_resources(server.template.id()) {
-            return Err(UpdateAllResourcesError::ResourceWrongTemplate);
-        }
-        if self.modpack_installing(server_id).await {
-            return Err(UpdateAllResourcesError::ModpackAlreadyRunning);
-        }
+        self.ensure_resources_editable::<UpdateAllResourcesError>(&server)
+            .await?;
 
         let recorded = list_installed(&self.database, server_id).await?;
         let (loaders, game_version) = self
@@ -1480,37 +1465,9 @@ pub(crate) impl ResourceService for Backend {
             .find_server::<UninstallResourceError>(server_id)
             .await?;
 
-        match remove_resource_file(&server, resource_type, &file_name).await {
-            Ok(()) => {}
-            Err(err) => {
-                return Err(match err {
-                    ServerDeleteFileError::Communication(_) => {
-                        error!("Failed to request resource delete: {err:?}");
-                        UninstallResourceError::NodeFailure
-                    }
-                    ServerDeleteFileError::StorageMutexLocked => {
-                        UninstallResourceError::FileStorageUnavailable
-                    }
-                    ServerDeleteFileError::FileSandboxViolated => {
-                        UninstallResourceError::FileSandboxViolated
-                    }
-                    ServerDeleteFileError::FileIsDirectory => {
-                        UninstallResourceError::FileIsDirectory
-                    }
-                    ServerDeleteFileError::FileNotDirectory => {
-                        UninstallResourceError::FileNotDirectory
-                    }
-                    ServerDeleteFileError::FileNotFound
-                    | ServerDeleteFileError::AuthInvalid
-                    | ServerDeleteFileError::StorageNotFound
-                    | ServerDeleteFileError::StorageFailure
-                    | ServerDeleteFileError::SqlFailure => {
-                        error!("Failed to delete resource file: {err:?}");
-                        UninstallResourceError::NodeFailure
-                    }
-                });
-            }
-        }
+        remove_resource_file(&server, resource_type, &file_name)
+            .await
+            .map_err(delete_failure::<UninstallResourceError>)?;
 
         delete_installed(&self.database, server_id, provider, &project).await?;
 
@@ -1565,27 +1522,7 @@ pub(crate) impl ResourceService for Backend {
             .node
             .server_list_files(server.node_server_id, resource_type.directory())
             .await
-            .map_err(|err| match err {
-                ServerListFilesError::Communication(_) => {
-                    error!("Failed to request resource listing: {err:?}");
-                    SetResourceStateError::NodeFailure
-                }
-                ServerListFilesError::StorageMutexLocked => {
-                    SetResourceStateError::FileStorageUnavailable
-                }
-                ServerListFilesError::FileNotFound => SetResourceStateError::FileNotFound,
-                ServerListFilesError::FileSandboxViolated => {
-                    SetResourceStateError::FileSandboxViolated
-                }
-                ServerListFilesError::FileNotDirectory => SetResourceStateError::FileNotDirectory,
-                ServerListFilesError::AuthInvalid
-                | ServerListFilesError::StorageNotFound
-                | ServerListFilesError::StorageFailure
-                | ServerListFilesError::SqlFailure => {
-                    error!("Failed to list resources: {err:?}");
-                    SetResourceStateError::NodeFailure
-                }
-            })?;
+            .map_err(list_failure::<SetResourceStateError>)?;
 
         let target = state_file_name(&base, enabled);
         let current = state_file_name(&base, !enabled);
@@ -1619,29 +1556,7 @@ pub(crate) impl ResourceService for Backend {
                 format!("{prefix}{target}"),
             )
             .await
-            .map_err(|err| match err {
-                ServerRenameFileError::Communication(_) => {
-                    error!("Failed to request resource rename: {err:?}");
-                    SetResourceStateError::NodeFailure
-                }
-                ServerRenameFileError::StorageMutexLocked => {
-                    SetResourceStateError::FileStorageUnavailable
-                }
-                ServerRenameFileError::FileNotFound => SetResourceStateError::FileNotFound,
-                ServerRenameFileError::FileSandboxViolated => {
-                    SetResourceStateError::FileSandboxViolated
-                }
-                ServerRenameFileError::FileAlreadyExists => {
-                    SetResourceStateError::FileAlreadyExists
-                }
-                ServerRenameFileError::AuthInvalid
-                | ServerRenameFileError::StorageNotFound
-                | ServerRenameFileError::StorageFailure
-                | ServerRenameFileError::SqlFailure => {
-                    error!("Failed to rename resource: {err:?}");
-                    SetResourceStateError::NodeFailure
-                }
-            })?;
+            .map_err(rename_failure::<SetResourceStateError>)?;
 
         info!(
             "{} resource {base} on server {server_id}",
