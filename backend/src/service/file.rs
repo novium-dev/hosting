@@ -51,10 +51,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<Paged<FileEntry>, _> {
         auth.require::<_, _, ListFilesError>(server_id, ServerPermissions::FILES_READ)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ListFilesError::ServerNotFound)?;
+        let server = self.find_server::<ListFilesError>(server_id).await?;
 
         Ok(server
             .node
@@ -96,10 +93,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<FileEntry, _> {
         auth.require::<_, _, StatFileError>(server_id, ServerPermissions::FILES_READ)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(StatFileError::ServerNotFound)?;
+        let server = self.find_server::<StatFileError>(server_id).await?;
 
         server
             .node
@@ -138,10 +132,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, RenameFileError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(RenameFileError::ServerNotFound)?;
+        let server = self.find_server::<RenameFileError>(server_id).await?;
 
         server
             .node
@@ -185,10 +176,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, CopyFileError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CopyFileError::ServerNotFound)?;
+        let server = self.find_server::<CopyFileError>(server_id).await?;
 
         server
             .node
@@ -231,10 +219,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteFileError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DeleteFileError::ServerNotFound)?;
+        let server = self.find_server::<DeleteFileError>(server_id).await?;
 
         server
             .node
@@ -279,10 +264,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, CreateDirectoryError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CreateDirectoryError::ServerNotFound)?;
+        let server = self.find_server::<CreateDirectoryError>(server_id).await?;
 
         server
             .node
@@ -333,10 +315,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, SymlinkFileError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(SymlinkFileError::ServerNotFound)?;
+        let server = self.find_server::<SymlinkFileError>(server_id).await?;
 
         server
             .node
@@ -381,10 +360,7 @@ pub(crate) impl FileService for Backend {
             return Err(ChmodFileError::FileModeInvalid);
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ChmodFileError::ServerNotFound)?;
+        let server = self.find_server::<ChmodFileError>(server_id).await?;
 
         server
             .node
@@ -429,10 +405,7 @@ pub(crate) impl FileService for Backend {
             return Err(ChownFileError::FileOwnerMissing);
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ChownFileError::ServerNotFound)?;
+        let server = self.find_server::<ChownFileError>(server_id).await?;
 
         server
             .node
@@ -472,10 +445,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<UrlResponse, _> {
         auth.require::<_, _, DownloadUserError>(server_id, ServerPermissions::FILES_READ)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DownloadUserError::ServerNotFound)?;
+        let server = self.find_server::<DownloadUserError>(server_id).await?;
 
         Ok(UrlResponse {
             url: server.node.server_download_file_user_url_signed(
@@ -500,10 +470,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<UrlResponse, _> {
         auth.require::<_, _, UploadUserError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UploadUserError::ServerNotFound)?;
+        let server = self.find_server::<UploadUserError>(server_id).await?;
 
         Ok(UrlResponse {
             url: server
@@ -526,10 +493,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<UrlResponse, _> {
         auth.require::<_, _, WatchUserError>(server_id, ServerPermissions::FILES_READ)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(WatchUserError::ServerNotFound)?;
+        let server = self.find_server::<WatchUserError>(server_id).await?;
 
         Ok(UrlResponse {
             url: server
@@ -559,10 +523,7 @@ pub(crate) impl FileService for Backend {
             return Err(ArchiveFileError::FileSourcesEmpty);
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ArchiveFileError::ServerNotFound)?;
+        let server = self.find_server::<ArchiveFileError>(server_id).await?;
 
         server
             .node
@@ -620,10 +581,7 @@ pub(crate) impl FileService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UnarchiveFileError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UnarchiveFileError::ServerNotFound)?;
+        let server = self.find_server::<UnarchiveFileError>(server_id).await?;
 
         server
             .node
@@ -678,10 +636,7 @@ pub(crate) impl FileService for Backend {
             return Err(GetConfigError::FileUnsupportedType);
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(GetConfigError::ServerNotFound)?;
+        let server = self.find_server::<GetConfigError>(server_id).await?;
 
         let (data, empty) = match server
             .node
@@ -810,10 +765,7 @@ pub(crate) impl FileService for Backend {
             return Err(SetConfigError::FileUnsupportedType);
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(SetConfigError::ServerNotFound)?;
+        let server = self.find_server::<SetConfigError>(server_id).await?;
 
         let write = match ext.as_str() {
             "properties" => {

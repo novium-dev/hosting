@@ -62,6 +62,15 @@ impl Backend {
         .collect())
     }
 
+    pub async fn find_server<E: From<sqlx::Error> + FromServerNotFound>(
+        &self,
+        id: ServerId,
+    ) -> Result<Server, E> {
+        self.resolve_server(&*self.database, id)
+            .await?
+            .ok_or_else(<E as FromServerNotFound>::from)
+    }
+
     pub async fn resolve_server(
         &self,
         conn: impl Executor<'_, Database = Postgres>,
@@ -161,10 +170,7 @@ impl Backend {
         server_id: ServerId,
         command: Vec<String>,
     ) -> Result<(), E> {
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or_else(<E as FromServerNotFound>::from)?;
+        let server = self.find_server::<E>(server_id).await?;
 
         server
             .node

@@ -379,10 +379,7 @@ pub(crate) impl ScheduleService for Backend {
 
         let bypasses_limits = auth.has((), AdminPermissions::LIMITS_BYPASS);
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CreateScheduleError::ServerNotFound)?;
+        let server = self.find_server::<CreateScheduleError>(server_id).await?;
 
         let valid = self
             .validate_schedule::<CreateScheduleError>(&server, &payload, bypasses_limits)
@@ -491,10 +488,7 @@ pub(crate) impl ScheduleService for Backend {
 
         let bypasses_limits = auth.has((), AdminPermissions::LIMITS_BYPASS);
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateScheduleError::ServerNotFound)?;
+        let server = self.find_server::<UpdateScheduleError>(server_id).await?;
 
         let valid = self
             .validate_schedule::<UpdateScheduleError>(&server, &payload, bypasses_limits)
@@ -578,10 +572,7 @@ pub(crate) impl ScheduleService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, RunScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(RunScheduleError::ServerNotFound)?;
+        let server = self.find_server::<RunScheduleError>(server_id).await?;
 
         let schedule = query!(
             r#"SELECT node_schedule_id, tasks AS "tasks: JsonValue"
@@ -636,10 +627,7 @@ pub(crate) impl ScheduleService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DeleteScheduleError::ServerNotFound)?;
+        let server = self.find_server::<DeleteScheduleError>(server_id).await?;
 
         let mut conn = self.database.acquire().await?;
         detached(async move {

@@ -55,10 +55,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<Paged<BackupResponseEntry>, _> {
         auth.require::<_, _, ListBackupsError>(server_id, ServerPermissions::BACKUP_VIEW)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ListBackupsError::ServerNotFound)?;
+        let server = self.find_server::<ListBackupsError>(server_id).await?;
 
         Ok(server
             .node
@@ -99,10 +96,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<i64, _> {
         auth.require::<_, _, CreateBackupError>(server_id, ServerPermissions::BACKUP_CREATE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CreateBackupError::ServerNotFound)?;
+        let server = self.find_server::<CreateBackupError>(server_id).await?;
 
         if !auth.has((), AdminPermissions::LIMITS_BYPASS)
             && let Some(limit) = server.backup_limit
@@ -182,9 +176,8 @@ pub(crate) impl BackupService for Backend {
         )?;
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CreateBackupWithStorageError::ServerNotFound)?;
+            .find_server::<CreateBackupWithStorageError>(server_id)
+            .await?;
 
         if !auth.has((), AdminPermissions::LIMITS_BYPASS)
             && let Some(limit) = server.backup_limit
@@ -259,10 +252,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteBackupError>(server_id, ServerPermissions::BACKUP_DELETE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DeleteBackupError::ServerNotFound)?;
+        let server = self.find_server::<DeleteBackupError>(server_id).await?;
 
         server
             .node
@@ -305,10 +295,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, RestoreBackupError>(server_id, ServerPermissions::BACKUP_RESTORE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(RestoreBackupError::ServerNotFound)?;
+        let server = self.find_server::<RestoreBackupError>(server_id).await?;
 
         server
             .node
@@ -354,10 +341,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<String, _> {
         auth.require::<_, _, DownloadBackupError>(server_id, ServerPermissions::BACKUP_DOWNLOAD)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DownloadBackupError::ServerNotFound)?;
+        let server = self.find_server::<DownloadBackupError>(server_id).await?;
 
         Ok(server
             .node
@@ -392,9 +376,8 @@ pub(crate) impl BackupService for Backend {
         }
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(RealtimeDownloadBackupError::ServerNotFound)?;
+            .find_server::<RealtimeDownloadBackupError>(server_id)
+            .await?;
 
         Ok(server
             .node
@@ -420,10 +403,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateBackupError>(server_id, ServerPermissions::BACKUP_RESTORE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateBackupError::ServerNotFound)?;
+        let server = self.find_server::<UpdateBackupError>(server_id).await?;
 
         server
             .node

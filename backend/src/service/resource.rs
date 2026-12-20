@@ -861,10 +861,7 @@ pub(crate) impl ResourceService for Backend {
     ) -> Result<ResourceContext, _> {
         auth.require::<_, _, ResourceContextError>(server_id, ServerPermissions::FILES_READ)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ResourceContextError::ServerNotFound)?;
+        let server = self.find_server::<ResourceContextError>(server_id).await?;
 
         if !template_supports_resources(server.template.id()) {
             return Err(ResourceContextError::ResourceWrongTemplate);
@@ -1048,9 +1045,8 @@ pub(crate) impl ResourceService for Backend {
         });
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ListInstalledResourcesError::ServerNotFound)?;
+            .find_server::<ListInstalledResourcesError>(server_id)
+            .await?;
 
         let mut directories: HashSet<ResourceType> = server
             .template
@@ -1207,10 +1203,7 @@ pub(crate) impl ResourceService for Backend {
     ) -> Result<ResourceInstallResult, _> {
         auth.require::<_, _, InstallResourceError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(InstallResourceError::ServerNotFound)?;
+        let server = self.find_server::<InstallResourceError>(server_id).await?;
 
         if !template_supports_resources(server.template.id()) {
             return Err(InstallResourceError::ResourceWrongTemplate);
@@ -1272,9 +1265,8 @@ pub(crate) impl ResourceService for Backend {
         }
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ListResourceUpdatesError::ServerNotFound)?;
+            .find_server::<ListResourceUpdatesError>(server_id)
+            .await?;
 
         let (loaders, game_version) = self
             .update_target(&server)
@@ -1324,10 +1316,7 @@ pub(crate) impl ResourceService for Backend {
     ) -> Result<InstalledResource, _> {
         auth.require::<_, _, UpdateResourceError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateResourceError::ServerNotFound)?;
+        let server = self.find_server::<UpdateResourceError>(server_id).await?;
 
         if !template_supports_resources(server.template.id()) {
             return Err(UpdateResourceError::ResourceWrongTemplate);
@@ -1391,9 +1380,8 @@ pub(crate) impl ResourceService for Backend {
         auth.require::<_, _, UpdateAllResourcesError>(server_id, ServerPermissions::FILES_WRITE)?;
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateAllResourcesError::ServerNotFound)?;
+            .find_server::<UpdateAllResourcesError>(server_id)
+            .await?;
 
         if !template_supports_resources(server.template.id()) {
             return Err(UpdateAllResourcesError::ResourceWrongTemplate);
@@ -1489,9 +1477,8 @@ pub(crate) impl ResourceService for Backend {
                 .ok_or(UninstallResourceError::ResourceNotInstalled)?;
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UninstallResourceError::ServerNotFound)?;
+            .find_server::<UninstallResourceError>(server_id)
+            .await?;
 
         match remove_resource_file(&server, resource_type, &file_name).await {
             Ok(()) => {}
@@ -1572,10 +1559,7 @@ pub(crate) impl ResourceService for Backend {
         }
         let base = base.to_owned();
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(SetResourceStateError::ServerNotFound)?;
+        let server = self.find_server::<SetResourceStateError>(server_id).await?;
 
         let present = server
             .node

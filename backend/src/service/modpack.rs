@@ -1378,10 +1378,7 @@ pub(crate) impl ModpackService for Backend {
             return Err(InstallModpackError::ResourceInvalidPayload);
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(InstallModpackError::ServerNotFound)?;
+        let server = self.find_server::<InstallModpackError>(server_id).await?;
 
         if server.template.id() != MinecraftTemplate::ID {
             return Err(InstallModpackError::ResourceWrongTemplate);

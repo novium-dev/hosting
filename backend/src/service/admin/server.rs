@@ -234,9 +234,8 @@ pub(crate) impl ServerAdminService for Backend {
         }
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ChangeServerTemplateError::ServerNotFound)?;
+            .find_server::<ChangeServerTemplateError>(server_id)
+            .await?;
 
         let Some(template) = self.templates.read().await.get(&template).cloned() else {
             return Err(ChangeServerTemplateError::TemplateNotFound);
@@ -460,10 +459,7 @@ pub(crate) impl ServerAdminService for Backend {
         auth.require::<_, _, AddPortError>(server_id, ProjectPermissions::VIEW)?;
         auth.require::<_, _, AddPortError>((), AdminPermissions::SERVER_MANAGE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(AddPortError::ServerNotFound)?;
+        let server = self.find_server::<AddPortError>(server_id).await?;
 
         let build = server
             .template
@@ -613,10 +609,7 @@ pub(crate) impl ServerAdminService for Backend {
             return Ok(());
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdatePortError::ServerNotFound)?;
+        let server = self.find_server::<UpdatePortError>(server_id).await?;
 
         let build = server
             .template
@@ -847,10 +840,7 @@ pub(crate) impl ServerAdminService for Backend {
         auth.require::<_, _, DeletePortError>(server_id, ProjectPermissions::VIEW)?;
         auth.require::<_, _, DeletePortError>((), AdminPermissions::SERVER_MANAGE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DeletePortError::ServerNotFound)?;
+        let server = self.find_server::<DeletePortError>(server_id).await?;
 
         let build = server
             .template
