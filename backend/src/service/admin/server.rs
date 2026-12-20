@@ -2,41 +2,50 @@ use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermissions};
 use crate::db::group::node_in_group;
+use crate::db::project;
 use crate::db::project::ProjectId;
-use crate::db::server::ports::NetworkProtocol;
+use crate::db::server::ports::{self, NetworkProtocol, NewPort, PortChanges};
 use crate::db::server::provision::ServerProvision;
-use crate::db::server::resync::is_running_label;
-use crate::db::server::{Server, ServerCustomization, ServerId, store_template_rel};
+use crate::db::server::{
+    self as server, Server, ServerCustomization, ServerId, store_template_rel,
+};
 use crate::service::admin::server::server_admin_service_error::{
     AddPortError, ChangeServerTemplateError, CreateServerError, DeletePortError, DeleteServerError,
     MoveServerError, UpdatePortError,
 };
-use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
+use crate::service::error_node_failure::FromNodeFailure;
+use crate::service::template::error_template_corrupted::FromTemplateCorrupted;
+use crate::service::template::error_template_unavailable::FromTemplateUnavailable;
 use crate::service::template::*;
 use crate::service::*;
 use crate::templates::{TemplateError, ThinTemplateError};
 use crate::utils::name::display_name;
-use crate::utils::server::port_environment_key;
-use crate::utils::task::detached;
-use daemon_common::service::backup::backup_service_error::{
-    ServerCreateBackupOrderError, ServerListBackupsError,
-};
-use daemon_common::service::files::files_service_error::WipeServerError;
+use crate::utils::server::{node_failure, port_environment_key};
+use crate::utils::task::detached_transaction;
+use core::ops::RangeInclusive;
 use daemon_common::service::server::server_service_error::DeleteServerError as DaemonDeleteServerError;
 use daemon_common::service::server::{
     ServerBuildPayload, ServerPortEntryPayload, ServerResourcePayload,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, PgConnection, query, query_scalar};
+use sqlx::{Connection as _, PgConnection};
 use std::collections::{HashMap, HashSet};
 use tracing::error;
 use uuid::Uuid;
 use zelus::service;
 
-#[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Copy, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub(crate) struct PortRange {
     pub(crate) start: u16,
     pub(crate) end: u16,
+}
+
+impl PortRange {
+    fn checked(self, internal_port: u16) -> Option<RangeInclusive<u16>> {
+        let fits =
+            self.start <= self.end && internal_port.checked_add(self.end - self.start).is_some();
+        fits.then_some(self.start..=self.end)
+    }
 }
 
 #[service(path = "/admin/server", tag = "server", no_sdk)]
@@ -70,19 +79,11 @@ pub(crate) impl ServerAdminService for Backend {
         backup_limit: Option<u32>,
         group: Option<i32>,
     ) -> Result<ServerId, _> {
-        if !auth.has((), AdminPermissions::SERVER_MANAGE) {
-            return Err(<CreateServerError as FromAuthPermissionDenied>::from());
-        }
+        auth.require::<_, _, CreateServerError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let name = display_name(&name).ok_or(CreateServerError::InputNameInvalid)?;
 
-        let project_exists = query_scalar!(
-            r#"SELECT (COUNT(*) > 0) AS "exists!" FROM projects WHERE id = $1"#,
-            &project
-        )
-        .fetch_one(&*self.database)
-        .await?;
-        if !project_exists {
+        if !project::exists(&*self.database, project).await? {
             return Err(CreateServerError::ProjectNotFound);
         }
 
@@ -135,40 +136,35 @@ pub(crate) impl ServerAdminService for Backend {
         let routes = self.server_routes(server_id).await?;
 
         let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let Some(server) = backend.resolve_server(&mut **tx, server_id).await? else {
-                        return Err(DeleteServerError::ServerNotFound);
-                    };
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let Some(server) = backend.resolve_server(&mut **tx, server_id).await? else {
+                    return Err(DeleteServerError::ServerNotFound);
+                };
 
-                    query!("DELETE FROM servers WHERE id = $1", &server_id)
-                        .execute(&mut **tx)
-                        .await
-                        .inspect_err(|err| error!("Failed to delete server: {err:?}"))?;
+                server::delete(&mut **tx, server_id)
+                    .await
+                    .inspect_err(|err| error!("Failed to delete server: {err:?}"))?;
 
-                    let deleted = server.node.delete_server(server.node_server_id).await;
-                    match deleted {
-                        Ok(()) | Err(DaemonDeleteServerError::ServerNotFound) => {}
-                        Err(DaemonDeleteServerError::ServerMutexLocked) => {
-                            return Err(DeleteServerError::ServerUnavailable);
-                        }
-                        Err(
-                            err @ (DaemonDeleteServerError::Communication(_)
-                            | DaemonDeleteServerError::AuthInvalid
-                            | DaemonDeleteServerError::DockerFailure
-                            | DaemonDeleteServerError::SqlFailure),
-                        ) => {
-                            error!("Failed to delete server: {err:?}");
-                            return Err(DeleteServerError::NodeFailure);
-                        }
+                let deleted = server.node.delete_server(server.node_server_id).await;
+                match deleted {
+                    Ok(()) | Err(DaemonDeleteServerError::ServerNotFound) => {}
+                    Err(DaemonDeleteServerError::ServerMutexLocked) => {
+                        return Err(DeleteServerError::ServerUnavailable);
                     }
+                    Err(
+                        err @ (DaemonDeleteServerError::Communication(_)
+                        | DaemonDeleteServerError::AuthInvalid
+                        | DaemonDeleteServerError::DockerFailure
+                        | DaemonDeleteServerError::SqlFailure),
+                    ) => {
+                        error!("Failed to delete server: {err:?}");
+                        return Err(DeleteServerError::NodeFailure);
+                    }
+                }
 
-                    Ok::<_, DeleteServerError>(())
-                })
+                Ok::<_, DeleteServerError>(())
             })
-            .await
         })
         .await?;
 
@@ -241,13 +237,7 @@ pub(crate) impl ServerAdminService for Backend {
             return Err(ChangeServerTemplateError::TemplateNotFound);
         };
 
-        if (backup || wipe)
-            && server
-                .node
-                .server_status(server.node_server_id)
-                .await
-                .is_ok_and(|status| is_running_label(&status.state.label))
-        {
+        if (backup || wipe) && server.is_running().await {
             return Err(ChangeServerTemplateError::ServerUnavailable);
         }
 
@@ -282,58 +272,38 @@ pub(crate) impl ServerAdminService for Backend {
         .apply(build);
 
         if backup {
-            create_backup_before_switch(&server, &auth).await?;
+            server
+                .ensure_backup_slot::<ChangeServerTemplateError>(
+                    auth.has((), AdminPermissions::LIMITS_BYPASS),
+                )
+                .await?;
+            server
+                .create_backup::<ChangeServerTemplateError>(None)
+                .await?;
         }
 
         if wipe {
-            server
-                .node
-                .wipe_server(server.node_server_id)
-                .await
-                .map_err(|err| match err {
-                    WipeServerError::StorageMutexLocked => {
-                        ChangeServerTemplateError::FileStorageUnavailable
-                    }
-                    err @ (WipeServerError::Communication(_)
-                    | WipeServerError::AuthInvalid
-                    | WipeServerError::StorageNotFound
-                    | WipeServerError::StorageFailure
-                    | WipeServerError::SqlFailure) => {
-                        error!("Failed to wipe server {server_id}: {err:?}");
-                        ChangeServerTemplateError::NodeFailure
-                    }
-                })?;
+            server.wipe_files::<ChangeServerTemplateError>().await?;
         }
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    query!(
-                        "UPDATE servers SET template = $1, template_extra = $2, custom_dockerfile = NULL WHERE id = $3",
-                        template.id(),
-                        &extra,
-                        &server_id
-                    )
-                    .execute(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                server::set_template(&mut **tx, server_id, template.id(), &extra)
                     .await
                     .inspect_err(|err| error!("Failed to store the new template: {err:?}"))?;
 
-                    store_template_rel(&mut **tx, server_id, template.rel()).await?;
+                store_template_rel(&mut **tx, server_id, template.rel()).await?;
 
-                    server
-                        .node
-                        .update_server(server.node_server_id, None, Some(build), None, None, None)
-                        .await
-                        .map_err(|err| {
-                            error!("Failed to push the new template of server {server_id}: {err:?}");
-                            ChangeServerTemplateError::NodeFailure
-                        })?;
+                server
+                    .node
+                    .update_server(server.node_server_id, None, Some(build), None, None, None)
+                    .await
+                    .map_err(node_failure::<_, ChangeServerTemplateError>(
+                        "push the new template",
+                    ))?;
 
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -368,52 +338,21 @@ pub(crate) impl ServerAdminService for Backend {
         let mut conn = self.database.acquire().await?;
         conn.transaction(|tx| {
             Box::pin(async move {
-                let current = query_scalar!(
-                    r#"SELECT project AS "project: ProjectId" FROM servers WHERE id = $1 FOR UPDATE"#,
-                    &server_id
-                )
-                .fetch_optional(&mut **tx)
-                .await?
-                .ok_or(MoveServerError::ServerNotFound)?;
+                let current = server::lock_project(&mut **tx, server_id)
+                    .await?
+                    .ok_or(MoveServerError::ServerNotFound)?;
 
                 if current == project {
                     return Ok(());
                 }
 
-                let unshared_routes = query_scalar!(
-                    r#"SELECT (COUNT(*) > 0) AS "exists!"
-                       FROM routes
-                       JOIN route_domains ON route_domains.id = routes.domain
-                       WHERE routes.server = $1
-                         AND (
-                             (route_domains.project IS NOT NULL AND route_domains.project <> $2)
-                             OR (
-                                 route_domains.project IS NULL
-                                 AND route_domains.private
-                                 AND NOT EXISTS (
-                                     SELECT 1 FROM route_domain_projects
-                                     WHERE route_domain_projects.domain = routes.domain
-                                       AND route_domain_projects.project = $2
-                                 )
-                             )
-                         )"#,
-                    &server_id,
-                    &project
-                )
-                .fetch_one(&mut **tx)
-                .await?;
-                if unshared_routes {
+                if server::has_routes_outside(&mut **tx, server_id, project).await? {
                     return Err(MoveServerError::RouteDomainNotShared);
                 }
 
-                query!(
-                    "UPDATE servers SET project = $1 WHERE id = $2",
-                    &project,
-                    &server_id
-                )
-                .execute(&mut **tx)
-                .await
-                .inspect_err(|err| error!("Failed to move server {server_id}: {err:?}"))?;
+                server::set_project(&mut **tx, server_id, project)
+                    .await
+                    .inspect_err(|err| error!("Failed to move server {server_id}: {err:?}"))?;
 
                 Ok(())
             })
@@ -444,107 +383,43 @@ pub(crate) impl ServerAdminService for Backend {
         external_port: PortRange,
         http: Option<bool>,
     ) -> Result<(), _> {
-        if external_port.start > external_port.end {
-            return Err(AddPortError::PortInvalid);
-        }
-
-        let external = external_port.start..=external_port.end;
-
-        if (u32::from(internal_port) + u32::from(external.end() - external.start()))
-            > u32::from(u16::MAX)
-        {
-            return Err(AddPortError::PortInvalid);
-        }
-
         auth.require::<_, _, AddPortError>(server_id, ProjectPermissions::VIEW)?;
         auth.require::<_, _, AddPortError>((), AdminPermissions::SERVER_MANAGE)?;
 
+        let external = external_port
+            .checked(internal_port)
+            .ok_or(AddPortError::PortInvalid)?;
+
         let server = self.find_server::<AddPortError>(server_id).await?;
+        let build = template_build::<AddPortError>(self, &server).await?;
 
-        let build = server
-            .template
-            .extra_to_build_payload(self.cache.clone(), server.template_extra.clone())
-            .await
-            .map_err(TemplateError::into::<AddPortError>)?;
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let node = server.node.id;
+                if !ports::range_allocated(&mut **tx, node, protocol, &external).await? {
+                    return Err(AddPortError::PortNotAllocated);
+                }
+                if ports::range_taken(&mut **tx, node, protocol, &external, None).await? {
+                    return Err(AddPortError::PortInvalid);
+                }
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let allocated = query_scalar!(
-                        r#"SELECT (COUNT(*) > 0) as "exists!"
-                           FROM node_ports
-                           WHERE node = $1
-                           AND protocol = $2
-                           AND start <= $3
-                           AND "end" >= $4"#,
-                        server.node.id,
-                        protocol as NetworkProtocol,
-                        i32::from(*external.start()),
-                        i32::from(*external.end())
-                    )
-                    .fetch_one(&mut **tx)
-                    .await?;
+                ports::insert(
+                    &mut **tx,
+                    NewPort {
+                        server: server.id,
+                        host: server.node.default_host(),
+                        name: &name,
+                        protocol,
+                        internal_port,
+                        external_port: external,
+                        bind: server.node.default_bind(),
+                        http: http.unwrap_or(false) && protocol == NetworkProtocol::Tcp,
+                    },
+                )
+                .await?;
 
-                    if !allocated {
-                        return Err(AddPortError::PortNotAllocated);
-                    }
-
-                    let collision = query_scalar!(
-                        r#"SELECT (COUNT(*) > 0) as "exists!"
-                           FROM server_ports
-                           JOIN servers ON server_ports.server = servers.id
-                           WHERE servers.node = $1
-                           AND server_ports.protocol = $2
-                           AND server_ports.external_port && int4range($3, $4, '[]')"#,
-                        server.node.id,
-                        protocol as NetworkProtocol,
-                        i32::from(*external.start()),
-                        i32::from(*external.end())
-                    )
-                    .fetch_one(&mut **tx)
-                    .await?;
-
-                    if collision {
-                        return Err(AddPortError::PortInvalid);
-                    }
-
-                    query!(
-                        "INSERT INTO server_ports (server, host, name, protocol, internal_port, external_port, bind, http)
-                         VALUES ($1, $2, $3, $4, $5, int4range($6, $7, '[]'), $8, $9)",
-                        &server.id,
-                        server.node.default_host(),
-                        name,
-                        protocol as NetworkProtocol,
-                        i32::from(internal_port),
-                        i32::from(*external.start()),
-                        i32::from(*external.end()),
-                        server.node.default_bind(),
-                        http.unwrap_or(false) && protocol == NetworkProtocol::Tcp
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-
-                    let (build, ports) = node_ports(tx, &server, build).await?;
-                    store_template_rel(&mut **tx, server.id, server.template.rel()).await?;
-
-                    server
-                        .node
-                        .update_server(
-                            server.node_server_id,
-                            None,
-                            Some(build),
-                            Some(ports),
-                            None,
-                            None,
-                        )
-                        .await
-                        .map_err(|_err| AddPortError::NodeFailure)?;
-
-                    Ok(())
-                })
+                push_ports::<AddPortError>(tx, &server, build).await
             })
-            .await
         })
         .await
     }
@@ -581,43 +456,27 @@ pub(crate) impl ServerAdminService for Backend {
         auth.require::<_, _, UpdatePortError>(server_id, ProjectPermissions::VIEW)?;
         auth.require::<_, _, UpdatePortError>((), AdminPermissions::SERVER_MANAGE)?;
 
-        if name.is_none()
+        let only_http = name.is_none()
             && protocol.is_none()
             && internal_port.is_none()
             && external_port.is_none()
             && host.is_none()
-            && bind.is_none()
-        {
+            && bind.is_none();
+        if only_http {
             let Some(http) = http else {
                 return Ok(());
             };
-
-            let updated = query!(
-                r#"UPDATE server_ports SET http = $1
-                   WHERE id = $2 AND server = $3 AND protocol = 'tcp'"#,
-                http,
-                port_id,
-                &server_id,
-            )
-            .execute(&*self.database)
-            .await?;
-
-            if updated.rows_affected() == 0 {
-                return Err(UpdatePortError::PortInvalid);
-            }
-
-            return Ok(());
+            return if ports::set_http(&*self.database, server_id, port_id, http).await? {
+                Ok(())
+            } else {
+                Err(UpdatePortError::PortInvalid)
+            };
         }
 
         let server = self.find_server::<UpdatePortError>(server_id).await?;
+        let build = template_build::<UpdatePortError>(self, &server).await?;
 
-        let build = server
-            .template
-            .extra_to_build_payload(self.cache.clone(), server.template_extra.clone())
-            .await
-            .map_err(TemplateError::into::<UpdatePortError>)?;
-
-        let locked_names = if name.is_some() {
+        let locked_names: HashSet<String> = if name.is_some() {
             server
                 .template
                 .default_ports()
@@ -629,191 +488,50 @@ pub(crate) impl ServerAdminService for Backend {
             HashSet::new()
         };
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let current = query!(
-                        r#"SELECT name, protocol AS "protocol: NetworkProtocol", internal_port, lower(external_port) AS "external_port_start!", upper(external_port) - 1 AS "external_port_end!"
-                         FROM server_ports WHERE id = $1 AND server = $2"#,
-                        port_id,
-                        &server.id
-                    )
-                    .fetch_optional(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let current = ports::find(&mut **tx, server.id, port_id)
                     .await?
                     .ok_or(UpdatePortError::ServerNotFound)?;
 
-                    if name.as_ref().is_some_and(|name| *name != current.name)
-                        && locked_names.contains(&current.name)
-                    {
-                        return Err(UpdatePortError::PortNameLocked);
-                    }
+                if name.as_ref().is_some_and(|name| *name != current.name)
+                    && locked_names.contains(&current.name)
+                {
+                    return Err(UpdatePortError::PortNameLocked);
+                }
 
-                    let protocol_parsed = protocol.unwrap_or(current.protocol);
+                let new_protocol = protocol.unwrap_or(current.protocol);
+                let range = external_port.unwrap_or_else(|| PortRange {
+                    start: *current.external_port.start(),
+                    end: *current.external_port.end(),
+                });
+                let external = range
+                    .checked(internal_port.unwrap_or(current.internal_port))
+                    .ok_or(UpdatePortError::PortInvalid)?;
 
-                    let internal = internal_port.unwrap_or_else(|| {
-                        u16::try_from(current.internal_port)
-                            .expect("database port constraints ensure a u16 value")
-                    });
+                let node = server.node.id;
+                if !ports::range_allocated(&mut **tx, node, new_protocol, &external).await? {
+                    return Err(UpdatePortError::PortNotAllocated);
+                }
+                if ports::range_taken(&mut **tx, node, new_protocol, &external, Some(port_id))
+                    .await?
+                {
+                    return Err(UpdatePortError::PortCollision);
+                }
 
-                    let (start, end) = external_port.as_ref().map_or_else(
-                        || {
-                            (
-                                u16::try_from(current.external_port_start)
-                                    .expect("database port constraints ensure a u16 value"),
-                                u16::try_from(current.external_port_end)
-                                    .expect("database port constraints ensure a u16 value"),
-                            )
-                        },
-                        |range| (range.start, range.end),
-                    );
+                let changes = PortChanges {
+                    name,
+                    protocol,
+                    internal_port,
+                    external_port: external_port.is_some().then_some(external),
+                    host,
+                    bind,
+                    http: http.map(|http| http && new_protocol == NetworkProtocol::Tcp),
+                };
+                ports::update(&mut **tx, server.id, port_id, changes).await?;
 
-                    if start > end {
-                        return Err(UpdatePortError::PortInvalid);
-                    }
-
-                    if (u32::from(internal) + u32::from(end - start)) > u32::from(u16::MAX) {
-                        return Err(UpdatePortError::PortInvalid);
-                    }
-
-                    let allocated = query_scalar!(
-                        r#"SELECT (COUNT(*) > 0) as "exists!"
-                           FROM node_ports
-                           WHERE node = $1
-                           AND protocol = $2
-                           AND start <= $3
-                           AND "end" >= $4"#,
-                        server.node.id,
-                        protocol_parsed as NetworkProtocol,
-                        i32::from(start),
-                        i32::from(end)
-                    )
-                    .fetch_one(&mut **tx)
-                    .await?;
-
-                    if !allocated {
-                        return Err(UpdatePortError::PortNotAllocated);
-                    }
-
-                    let collision = query_scalar!(
-                        r#"SELECT (COUNT(*) > 0) as "exists!"
-                           FROM server_ports
-                           JOIN servers ON server_ports.server = servers.id
-                           WHERE servers.node = $1
-                           AND server_ports.protocol = $2
-                           AND server_ports.id != $3
-                           AND server_ports.external_port && int4range($4, $5, '[]')"#,
-                        server.node.id,
-                        protocol_parsed as NetworkProtocol,
-                        port_id,
-                        i32::from(start),
-                        i32::from(end)
-                    )
-                    .fetch_one(&mut **tx)
-                    .await?;
-
-                    if collision {
-                        return Err(UpdatePortError::PortCollision);
-                    }
-
-                    if let Some(name) = name {
-                        query!(
-                            "UPDATE server_ports SET name=$1 WHERE id=$2 AND server=$3",
-                            name,
-                            port_id,
-                            &server.id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                    }
-
-                    if let Some(http) = http {
-                        query!(
-                            "UPDATE server_ports SET http=$1 WHERE id=$2 AND server=$3",
-                            http && protocol_parsed == NetworkProtocol::Tcp,
-                            port_id,
-                            &server.id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                    }
-
-                    if let Some(protocol) = protocol {
-                        query!(
-                            "UPDATE server_ports SET protocol=$1 WHERE id=$2 AND server=$3",
-                            protocol as NetworkProtocol,
-                            port_id,
-                            &server.id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                    }
-
-                    if let Some(internal) = internal_port {
-                        query!(
-                            "UPDATE server_ports SET internal_port=$1 WHERE id=$2 AND server=$3",
-                            i32::from(internal),
-                            port_id,
-                            &server.id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                    }
-
-                    if let Some(range) = external_port.as_ref() {
-                        query!(
-                            "UPDATE server_ports SET external_port=int4range($1, $2, '[]') WHERE id=$3 AND server=$4",
-                            i32::from(range.start),
-                            i32::from(range.end),
-                            port_id,
-                            &server.id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                    }
-
-                    if let Some(host) = host {
-                        query!(
-                            "UPDATE server_ports SET host=$1 WHERE id=$2 AND server=$3",
-                            host,
-                            port_id,
-                            &server.id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                    }
-
-                    if let Some(bind) = bind {
-                        query!(
-                            "UPDATE server_ports SET bind=$1 WHERE id=$2 AND server=$3",
-                            bind,
-                            port_id,
-                            &server.id
-                        )
-                        .execute(&mut **tx)
-                        .await?;
-                    }
-
-                    let (build, ports) = node_ports(tx, &server, build).await?;
-                    store_template_rel(&mut **tx, server.id, server.template.rel()).await?;
-
-                    server
-                        .node
-                        .update_server(
-                            server.node_server_id,
-                            None,
-                            Some(build),
-                            Some(ports),
-                            None,
-                            None,
-                        )
-                        .await
-                        .map_err(|_err| UpdatePortError::NodeFailure)?;
-
-                    Ok(())
-                })
+                push_ports::<UpdatePortError>(tx, &server, build).await
             })
-            .await
         })
         .await
     }
@@ -841,51 +559,16 @@ pub(crate) impl ServerAdminService for Backend {
         auth.require::<_, _, DeletePortError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let server = self.find_server::<DeletePortError>(server_id).await?;
-
-        let build = server
-            .template
-            .extra_to_build_payload(self.cache.clone(), server.template_extra.clone())
-            .await
-            .map_err(TemplateError::into::<DeletePortError>)?;
-
+        let build = template_build::<DeletePortError>(self, &server).await?;
         let routes = self.port_routes(port_id).await?;
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let result = query!(
-                        "DELETE FROM server_ports WHERE id=$1 AND server=$2",
-                        port_id,
-                        &server.id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-
-                    if result.rows_affected() == 0 {
-                        return Err(DeletePortError::ServerNotFound);
-                    }
-
-                    let (build, ports) = node_ports(tx, &server, build).await?;
-                    store_template_rel(&mut **tx, server.id, server.template.rel()).await?;
-
-                    server
-                        .node
-                        .update_server(
-                            server.node_server_id,
-                            None,
-                            Some(build),
-                            Some(ports),
-                            None,
-                            None,
-                        )
-                        .await
-                        .map_err(|_err| DeletePortError::NodeFailure)?;
-
-                    Ok::<_, DeletePortError>(())
-                })
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                if !ports::delete(&mut **tx, server.id, port_id).await? {
+                    return Err(DeletePortError::ServerNotFound);
+                }
+                push_ports::<DeletePortError>(tx, &server, build).await
             })
-            .await
         })
         .await?;
 
@@ -895,99 +578,51 @@ pub(crate) impl ServerAdminService for Backend {
     }
 }
 
-async fn create_backup_before_switch(
-    server: &crate::db::server::Server,
-    auth: &Authentication,
-) -> Result<(), ChangeServerTemplateError> {
-    if !auth.has((), AdminPermissions::LIMITS_BYPASS)
-        && let Some(limit) = server.backup_limit
-    {
-        let used = server
-            .node
-            .server_list_backups(server.node_server_id)
-            .await
-            .map_err(|err| match err {
-                ServerListBackupsError::StorageMutexLocked => {
-                    ChangeServerTemplateError::BackupStorageUnavailable
-                }
-                failure @ (ServerListBackupsError::Communication(_)
-                | ServerListBackupsError::AuthInvalid
-                | ServerListBackupsError::StorageNotFound
-                | ServerListBackupsError::SqlFailure
-                | ServerListBackupsError::StorageFailure) => {
-                    error!(
-                        "Failed to list backups of server {}: {failure:?}",
-                        server.id
-                    );
-                    ChangeServerTemplateError::NodeFailure
-                }
-            })?
-            .len();
-
-        if used as u64 >= u64::from(limit) {
-            return Err(ChangeServerTemplateError::BackupLimitExceeded);
-        }
-    }
-
+async fn template_build<E>(backend: &Backend, server: &Server) -> Result<ServerBuildPayload, E>
+where
+    E: From<redis::RedisError> + FromTemplateCorrupted + FromTemplateUnavailable,
+{
     server
-        .node
-        .server_create_backup_order(server.node_server_id, None)
+        .template
+        .extra_to_build_payload(backend.cache.clone(), server.template_extra.clone())
         .await
-        .map(|_id| ())
-        .map_err(|err| match err {
-            ServerCreateBackupOrderError::StorageMutexLocked => {
-                ChangeServerTemplateError::BackupStorageUnavailable
-            }
-            ServerCreateBackupOrderError::BackupStorageNoSuitableFound => {
-                ChangeServerTemplateError::BackupNoSuitableStorageFound
-            }
-            failure @ (ServerCreateBackupOrderError::Communication(_)
-            | ServerCreateBackupOrderError::AuthInvalid
-            | ServerCreateBackupOrderError::StorageNotFound
-            | ServerCreateBackupOrderError::SqlFailure
-            | ServerCreateBackupOrderError::StorageFailure) => {
-                error!(
-                    "Failed to back up server {} before switch: {failure:?}",
-                    server.id
-                );
-                ChangeServerTemplateError::NodeFailure
-            }
-        })
+        .map_err(TemplateError::into::<E>)
 }
 
-async fn node_ports(
+async fn push_ports<E: From<sqlx::Error> + FromNodeFailure>(
     conn: &mut PgConnection,
     server: &Server,
     mut build: ServerBuildPayload,
-) -> Result<(ServerBuildPayload, Vec<ServerPortEntryPayload>), sqlx::Error> {
-    let rows = query!(
-        r#"SELECT name, internal_port, lower(external_port) AS "external_port_start!",
-               upper(external_port) - 1 AS "external_port_end!",
-               protocol AS "protocol: NetworkProtocol", bind
-           FROM server_ports WHERE server = $1 FOR UPDATE"#,
-        &server.id
-    )
-    .fetch_all(conn)
-    .await?;
-
-    let mut ports = Vec::new();
-    for row in rows {
+) -> Result<(), E> {
+    let mut entries = Vec::new();
+    for port in ports::lock_bindings(&mut *conn, server.id).await? {
         build.environment.insert(
-            port_environment_key(&row.name),
-            row.internal_port.to_string(),
+            port_environment_key(&port.name),
+            port.internal_port.to_string(),
         );
-        let internal_port =
-            u16::try_from(row.internal_port).expect("database port constraints ensure a u16 value");
-        for external_port in row.external_port_start..=row.external_port_end {
-            ports.push(ServerPortEntryPayload {
-                external_port: u16::try_from(external_port)
-                    .expect("database port constraints ensure a u16 value"),
-                internal_port,
-                protocol: row.protocol.to_string(),
-                external_ip: row.bind.clone(),
-            });
-        }
+        entries.extend(
+            port.external_port
+                .map(|external_port| ServerPortEntryPayload {
+                    external_port,
+                    internal_port: port.internal_port,
+                    protocol: port.protocol.to_string(),
+                    external_ip: port.bind.clone(),
+                }),
+        );
     }
 
-    Ok((server.customization().apply(build), ports))
+    store_template_rel(&mut *conn, server.id, server.template.rel()).await?;
+
+    server
+        .node
+        .update_server(
+            server.node_server_id,
+            None,
+            Some(server.customization().apply(build)),
+            Some(entries),
+            None,
+            None,
+        )
+        .await
+        .map_err(node_failure("push the ports"))
 }

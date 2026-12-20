@@ -358,3 +358,85 @@ pub async fn set_template_extra(
     .await?;
     Ok(())
 }
+
+pub async fn delete(executor: impl PgExecutor<'_>, id: ServerId) -> Result<(), sqlx::Error> {
+    query!("DELETE FROM servers WHERE id = $1", &id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+pub async fn set_template(
+    executor: impl PgExecutor<'_>,
+    id: ServerId,
+    template: &str,
+    extra: &Value,
+) -> Result<(), sqlx::Error> {
+    query!(
+        "UPDATE servers SET template = $1, template_extra = $2, custom_dockerfile = NULL WHERE id = $3",
+        template,
+        extra,
+        &id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn lock_project(
+    executor: impl PgExecutor<'_>,
+    id: ServerId,
+) -> Result<Option<ProjectId>, sqlx::Error> {
+    query_scalar!(
+        r#"SELECT project AS "project: ProjectId" FROM servers WHERE id = $1 FOR UPDATE"#,
+        &id
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub async fn set_project(
+    executor: impl PgExecutor<'_>,
+    id: ServerId,
+    project: ProjectId,
+) -> Result<(), sqlx::Error> {
+    query!(
+        "UPDATE servers SET project = $1 WHERE id = $2",
+        &project,
+        &id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn has_routes_outside(
+    executor: impl PgExecutor<'_>,
+    id: ServerId,
+    project: ProjectId,
+) -> Result<bool, sqlx::Error> {
+    query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1
+               FROM routes
+               JOIN route_domains ON route_domains.id = routes.domain
+               WHERE routes.server = $1
+                 AND (
+                     (route_domains.project IS NOT NULL AND route_domains.project <> $2)
+                     OR (
+                         route_domains.project IS NULL
+                         AND route_domains.private
+                         AND NOT EXISTS (
+                             SELECT 1 FROM route_domain_projects
+                             WHERE route_domain_projects.domain = routes.domain
+                               AND route_domain_projects.project = $2
+                         )
+                     )
+                 )
+           ) AS "exists!""#,
+        &id,
+        &project
+    )
+    .fetch_one(executor)
+    .await
+}
