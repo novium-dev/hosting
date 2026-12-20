@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions};
 use crate::cluster::JOB_LOCK_TTL;
 use crate::db::database::ProjectInstance;
 use crate::db::project::ProjectId;
@@ -408,7 +408,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::DATABASE_MANAGE`]. The backup limit does
-    /// not apply with [`ManagementPermissions::LIMITS_BYPASS`].
+    /// not apply with [`AdminPermissions::LIMITS_BYPASS`].
     #[route("", method = PUT, query = [ name ])]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, offline, backup_unsupported,
@@ -432,7 +432,7 @@ pub(crate) impl DatabaseBackupService for Backend {
             .await?;
         require_backups::<CreateDatabaseBackupError>(&instance)?;
 
-        if !auth.has((), ManagementPermissions::LIMITS_BYPASS) {
+        if !auth.has((), AdminPermissions::LIMITS_BYPASS) {
             let listing = instance
                 .host
                 .sdk
@@ -685,7 +685,7 @@ pub(crate) impl DatabaseBackupService for Backend {
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::DATABASE_MANAGE`]. The backup limit does
-    /// not apply with [`ManagementPermissions::LIMITS_BYPASS`].
+    /// not apply with [`AdminPermissions::LIMITS_BYPASS`].
     #[route("/job", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, backup_unsupported, backup_retention_invalid,
@@ -718,7 +718,7 @@ pub(crate) impl DatabaseBackupService for Backend {
             .await?;
         require_backups::<SetDatabaseBackupJobError>(&instance)?;
 
-        let bypass = auth.has((), ManagementPermissions::LIMITS_BYPASS);
+        let bypass = auth.has((), AdminPermissions::LIMITS_BYPASS);
         let limit = u64::from(self.backup_limit(&instance));
         let within_limit = payload
             .retention

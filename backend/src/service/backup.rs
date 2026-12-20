@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
 use crate::db::server::{Server, ServerId};
 use crate::service::backup::backup_service_error::{
     CreateBackupError, CreateBackupWithStorageError, DeleteBackupError, DownloadBackupError,
@@ -104,7 +104,7 @@ pub(crate) impl BackupService for Backend {
             .await?
             .ok_or(CreateBackupError::ServerNotFound)?;
 
-        if !auth.has((), ManagementPermissions::LIMITS_BYPASS)
+        if !auth.has((), AdminPermissions::LIMITS_BYPASS)
             && let Some(limit) = server.backup_limit
         {
             let current = server
@@ -162,7 +162,7 @@ pub(crate) impl BackupService for Backend {
     /// Creates a backup on the given storage.
     ///
     /// # Permissions
-    /// Requires [`ServerPermissions::BACKUP_CREATE`] and [`ManagementPermissions::BACKUP_STORAGE_SELECT`].
+    /// Requires [`ServerPermissions::BACKUP_CREATE`] and [`AdminPermissions::BACKUP_STORAGE_SELECT`].
     #[route("/{backup_storage}", method = PUT, query = [name])]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure, backup::{storage_unavailable, storage_not_found, storage_incompatible, limit_exceeded})]
     async fn create_backup_with_storage(
@@ -178,7 +178,7 @@ pub(crate) impl BackupService for Backend {
         )?;
         auth.require::<_, _, CreateBackupWithStorageError>(
             (),
-            ManagementPermissions::BACKUP_STORAGE_SELECT,
+            AdminPermissions::BACKUP_STORAGE_SELECT,
         )?;
 
         let server = self
@@ -186,7 +186,7 @@ pub(crate) impl BackupService for Backend {
             .await?
             .ok_or(CreateBackupWithStorageError::ServerNotFound)?;
 
-        if !auth.has((), ManagementPermissions::LIMITS_BYPASS)
+        if !auth.has((), AdminPermissions::LIMITS_BYPASS)
             && let Some(limit) = server.backup_limit
         {
             let current = server

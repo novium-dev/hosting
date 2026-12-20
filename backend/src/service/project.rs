@@ -1,11 +1,10 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, Grant, ProjectPermissions};
 use crate::auth::user::normalize_email;
 use crate::db::project::ProjectId;
 use crate::logo::{LOGO_MAX_BYTES, LogoFormat};
-use crate::service::api_key::with_dependencies;
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
 use crate::service::error_project_name_invalid::FromProjectNameInvalid;
 use crate::service::error_project_not_found::FromProjectNotFound;
@@ -79,7 +78,7 @@ pub(crate) struct ProjectInfo {
     pub(crate) owner: i32,
     pub(crate) owner_username: String,
     pub(crate) server_count: i64,
-    pub(crate) permissions: i64,
+    pub(crate) permissions: Grant,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -88,7 +87,7 @@ pub(crate) struct ProjectUserInfo {
     pub(crate) username: String,
     pub(crate) email: String,
     pub(crate) avatar_url: String,
-    pub(crate) permissions: i64,
+    pub(crate) permissions: Grant,
     pub(crate) expires_at: Option<DateTime<Utc>>,
 }
 
@@ -193,7 +192,7 @@ pub(crate) impl ProjectService for Backend {
                 owner: project.owner,
                 owner_username: project.owner_username,
                 server_count: project.server_count,
-                permissions: auth.permissions::<ProjectPermissions, _>(id).bits(),
+                permissions: auth.project_grant(id),
             }
         })
         .collect::<Vec<_>>();
@@ -223,11 +222,11 @@ pub(crate) impl ProjectService for Backend {
     }
 
     /// Creates a new project owned by the current user, or, with
-    /// [`ManagementPermissions::USER_MANAGE`], another user.
+    /// [`AdminPermissions::USER_MANAGE`], another user.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::USER_MANAGE`] if `owner` is set.
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`AdminPermissions::USER_MANAGE`] if `owner` is set.
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users create projects themselves.
     #[route("", method = PUT)]
     #[error(db::failure <- [sql:*], auth::{unreachable, permission_denied}, project::{slug_invalid, name_invalid}, user::not_found <- [sql:not_found])]
@@ -241,7 +240,7 @@ pub(crate) impl ProjectService for Backend {
         if !self.config.projects.self_creation {
             auth.require::<_, _, CreateProjectError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
@@ -249,7 +248,7 @@ pub(crate) impl ProjectService for Backend {
         let name = validate_name::<CreateProjectError>(&name)?;
 
         let owner = if let Some(owner) = owner {
-            auth.require::<_, _, CreateProjectError>((), ManagementPermissions::USER_MANAGE)?;
+            auth.require::<_, _, CreateProjectError>((), AdminPermissions::USER_MANAGE)?;
 
             query_scalar!("SELECT id FROM users WHERE id = $1", owner)
                 .fetch_one(&*self.database)
@@ -331,17 +330,17 @@ pub(crate) impl ProjectService for Backend {
             owner: project.owner,
             owner_username: project.owner_username,
             server_count: project.server_count,
-            permissions: auth.permissions::<ProjectPermissions, _>(project_id).bits(),
+            permissions: auth.project_grant(project_id),
         })
     }
 
     /// Updates project metadata.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] to change the
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] to change the
     /// name or the slug if this instance does not let users rename their own projects.
-    /// Only the current owner or a holder of [`ManagementPermissions::USER_MANAGE`]
+    /// Only the current owner or a holder of [`AdminPermissions::USER_MANAGE`]
     /// may transfer the ownership.
     #[route("/{project_id}", method = PATCH)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found <- [sql:not_found], slug_invalid, name_invalid}, user::not_found <- [sql:foreign_key])]
@@ -353,12 +352,12 @@ pub(crate) impl ProjectService for Backend {
         name: Option<String>,
         owner: Option<i32>,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateProjectError>(project_id, ProjectPermissions::ADMIN_MANAGEMENT)?;
+        auth.require::<_, _, UpdateProjectError>(project_id, ProjectPermissions::SETTINGS_MANAGE)?;
 
         if !self.config.projects.self_update && (slug.is_some() || name.is_some()) {
             auth.require::<_, _, UpdateProjectError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
@@ -372,7 +371,7 @@ pub(crate) impl ProjectService for Backend {
             .transpose()?;
 
         if owner.is_some()
-            && !auth.has((), ManagementPermissions::USER_MANAGE)
+            && !auth.has((), AdminPermissions::USER_MANAGE)
             && auth.user_id() != Some(project_owner::<UpdateProjectError>(self, project_id).await?)
         {
             return Err(<UpdateProjectError as FromAuthPermissionDenied>::from());
@@ -432,7 +431,7 @@ pub(crate) impl ProjectService for Backend {
         #[special] auth: Authentication,
         project_id: ProjectId,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteProjectError>(project_id, ProjectPermissions::ADMIN_MANAGEMENT)?;
+        auth.require::<_, _, DeleteProjectError>(project_id, ProjectPermissions::SETTINGS_MANAGE)?;
 
         let logo_url = query_scalar!(
             "DELETE FROM projects WHERE id = $1 RETURNING logo_url",
@@ -451,8 +450,8 @@ pub(crate) impl ProjectService for Backend {
     /// trusted logo URLs.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users update their own projects.
     #[route("/{project_id}/logo", method = PUT)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, logo_url_untrusted})]
@@ -462,15 +461,12 @@ pub(crate) impl ProjectService for Backend {
         project_id: ProjectId,
         payload: SetProjectLogo,
     ) -> Result<(), _> {
-        auth.require::<_, _, SetProjectLogoError>(
-            project_id,
-            ProjectPermissions::ADMIN_MANAGEMENT,
-        )?;
+        auth.require::<_, _, SetProjectLogoError>(project_id, ProjectPermissions::SETTINGS_MANAGE)?;
 
         if !self.config.projects.self_update {
             auth.require::<_, _, SetProjectLogoError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
@@ -488,8 +484,8 @@ pub(crate) impl ProjectService for Backend {
     /// The request body is the raw image: PNG, JPEG, GIF or WebP, at most 2 MiB.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users update their own projects.
     #[route("/{project_id}/logo", method = POST)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, logo_invalid, logo_upload_disabled, logo_storage_failure})]
@@ -501,13 +497,13 @@ pub(crate) impl ProjectService for Backend {
     ) -> Result<String, _> {
         auth.require::<_, _, UploadProjectLogoError>(
             project_id,
-            ProjectPermissions::ADMIN_MANAGEMENT,
+            ProjectPermissions::SETTINGS_MANAGE,
         )?;
 
         if !self.config.projects.self_update {
             auth.require::<_, _, UploadProjectLogoError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
@@ -548,8 +544,8 @@ pub(crate) impl ProjectService for Backend {
     /// Removes the project logo.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users update their own projects.
     #[route("/{project_id}/logo", method = DELETE)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::not_found)]
@@ -560,13 +556,13 @@ pub(crate) impl ProjectService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteProjectLogoError>(
             project_id,
-            ProjectPermissions::ADMIN_MANAGEMENT,
+            ProjectPermissions::SETTINGS_MANAGE,
         )?;
 
         if !self.config.projects.self_update {
             auth.require::<_, _, DeleteProjectLogoError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
@@ -582,7 +578,7 @@ pub(crate) impl ProjectService for Backend {
         #[special] mut page: Option<PageSplit>,
         project_id: ProjectId,
     ) -> Result<Paged<ProjectUserInfo>, _> {
-        auth.require::<_, _, ListProjectUsersError>(project_id, ProjectPermissions::USER_VIEW)?;
+        auth.require::<_, _, ListProjectUsersError>(project_id, ProjectPermissions::MEMBERS_VIEW)?;
         ensure_project_exists::<ListProjectUsersError>(self, project_id).await?;
 
         let owner = query!(
@@ -605,7 +601,8 @@ pub(crate) impl ProjectService for Backend {
                 users.username,
                 users.email,
                 users.avatar_url,
-                project_users.permissions,
+                project_users.project_permissions,
+                project_users.server_permissions,
                 project_users.expires_at
              FROM project_users
              JOIN users ON users.id = project_users."user"
@@ -623,7 +620,7 @@ pub(crate) impl ProjectService for Backend {
             username: owner.username,
             email: owner.email,
             avatar_url: owner.avatar_url.unwrap_or_default(),
-            permissions: ProjectPermissions::all().bits() | ServerPermissions::all().bits(),
+            permissions: Grant::OWNER,
             expires_at: None,
         })
         .chain(project_users.into_iter().map(|user| ProjectUserInfo {
@@ -631,7 +628,7 @@ pub(crate) impl ProjectService for Backend {
             username: user.username,
             email: user.email,
             avatar_url: user.avatar_url.unwrap_or_default(),
-            permissions: user.permissions,
+            permissions: Grant::from_db(user.project_permissions, user.server_permissions, 0),
             expires_at: user.expires_at,
         }))
         .apply_pagesplit(&mut page)
@@ -645,7 +642,7 @@ pub(crate) impl ProjectService for Backend {
     /// always holds every permission and cannot be changed.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::USER_EDIT`]. Both the granted permissions
+    /// Requires [`ProjectPermissions::MEMBERS_MANAGE`]. Both the granted permissions
     /// and the member's current ones may never exceed your own.
     #[route("/{project_id}/users", method = PUT)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, expiry_invalid, owner_immutable}, user::not_found <- [sql:not_found])]
@@ -654,10 +651,10 @@ pub(crate) impl ProjectService for Backend {
         #[special] auth: Authentication,
         project_id: ProjectId,
         email: String,
-        permissions: i64,
+        permissions: Grant,
         expires_at: Option<DateTime<Utc>>,
     ) -> Result<(), _> {
-        auth.require::<_, _, SetProjectUserError>(project_id, ProjectPermissions::USER_EDIT)?;
+        auth.require::<_, _, SetProjectUserError>(project_id, ProjectPermissions::MEMBERS_MANAGE)?;
         let owner = project_owner::<SetProjectUserError>(self, project_id).await?;
 
         if expires_at.is_some_and(|expires_at| expires_at <= Utc::now()) {
@@ -676,19 +673,22 @@ pub(crate) impl ProjectService for Backend {
             return Err(SetProjectUserError::ProjectOwnerImmutable);
         }
 
-        let permissions = with_dependencies(permissions) & MEMBER_SCOPE;
+        let permissions = permissions.with_dependencies().project_scoped();
         ensure_grantable::<SetProjectUserError>(&auth, project_id, permissions)?;
         ensure_member_grantable::<SetProjectUserError>(self, &auth, project_id, user_id).await?;
 
         query!(
-            r#"INSERT INTO project_users ("user", project, permissions, expires_at)
-             VALUES ($1, $2, $3, $4)
+            r#"INSERT INTO project_users
+                ("user", project, project_permissions, server_permissions, expires_at)
+             VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT ("user", project) DO UPDATE SET
-                permissions = EXCLUDED.permissions,
+                project_permissions = EXCLUDED.project_permissions,
+                server_permissions = EXCLUDED.server_permissions,
                 expires_at = EXCLUDED.expires_at"#,
             user_id,
             &project_id,
-            permissions,
+            permissions.project.bits(),
+            permissions.server.bits(),
             expires_at
         )
         .execute(&*self.database)
@@ -702,7 +702,7 @@ pub(crate) impl ProjectService for Backend {
     /// The project owner cannot be removed.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::USER_EDIT`]. The member's permissions may
+    /// Requires [`ProjectPermissions::MEMBERS_MANAGE`]. The member's permissions may
     /// never exceed your own.
     #[route("/{project_id}/users/{user_id}", method = DELETE)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, owner_immutable})]
@@ -712,7 +712,10 @@ pub(crate) impl ProjectService for Backend {
         project_id: ProjectId,
         user_id: i32,
     ) -> Result<(), _> {
-        auth.require::<_, _, RemoveProjectUserError>(project_id, ProjectPermissions::USER_EDIT)?;
+        auth.require::<_, _, RemoveProjectUserError>(
+            project_id,
+            ProjectPermissions::MEMBERS_MANAGE,
+        )?;
 
         if project_owner::<RemoveProjectUserError>(self, project_id).await? == user_id {
             return Err(RemoveProjectUserError::ProjectOwnerImmutable);
@@ -732,16 +735,12 @@ pub(crate) impl ProjectService for Backend {
     }
 }
 
-const MEMBER_SCOPE: i64 = ProjectPermissions::all().bits() | ServerPermissions::all().bits();
-
 fn ensure_grantable<E: FromAuthPermissionDenied>(
     auth: &Authentication,
     project_id: ProjectId,
-    permissions: i64,
+    permissions: Grant,
 ) -> Result<(), E> {
-    let allowed = auth.permissions::<ProjectPermissions, _>(project_id).bits() & MEMBER_SCOPE;
-
-    if permissions & MEMBER_SCOPE & !allowed == 0 {
+    if auth.project_grant(project_id).contains(permissions) {
         Ok(())
     } else {
         Err(<E as FromAuthPermissionDenied>::from())
@@ -754,14 +753,18 @@ async fn ensure_member_grantable<E: From<sqlx::Error> + FromAuthPermissionDenied
     project_id: ProjectId,
     user_id: i32,
 ) -> Result<(), E> {
-    let current = query_scalar!(
-        r#"SELECT permissions FROM project_users WHERE project = $1 AND "user" = $2"#,
+    let current = query!(
+        r#"SELECT project_permissions, server_permissions
+         FROM project_users
+         WHERE project = $1 AND "user" = $2"#,
         &project_id,
         user_id
     )
     .fetch_optional(&*backend.database)
     .await?
-    .unwrap_or_default();
+    .map_or_default(|member| {
+        Grant::from_db(member.project_permissions, member.server_permissions, 0)
+    });
 
     ensure_grantable::<E>(auth, project_id, current)
 }

@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermissions};
 use crate::db::group::node_in_group;
 use crate::db::project::ProjectId;
 use crate::db::server::ports::NetworkProtocol;
@@ -44,7 +44,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// Creates a new server, optionally inside one of the node's resource groups.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`AdminPermissions::SERVER_MANAGE`].
     #[route("", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*],
         server::{not_found, storage_not_found},
@@ -70,7 +70,7 @@ pub(crate) impl ServerAdminService for Backend {
         backup_limit: Option<u32>,
         group: Option<i32>,
     ) -> Result<ServerId, _> {
-        if !auth.has((), ManagementPermissions::SERVER_MANAGE) {
+        if !auth.has((), AdminPermissions::SERVER_MANAGE) {
             return Err(<CreateServerError as FromAuthPermissionDenied>::from());
         }
 
@@ -121,7 +121,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// Deletes a server
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::VIEW`] and [`ManagementPermissions::SERVER_DELETE`].
+    /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_DELETE`].
     #[route("/{server_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::{not_found, unavailable}, node::failure)]
     async fn delete_server(
@@ -130,7 +130,7 @@ pub(crate) impl ServerAdminService for Backend {
         server_id: ServerId,
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteServerError>(server_id, ProjectPermissions::VIEW)?;
-        auth.require::<_, _, DeleteServerError>((), ManagementPermissions::SERVER_DELETE)?;
+        auth.require::<_, _, DeleteServerError>((), AdminPermissions::SERVER_DELETE)?;
 
         let routes = self.server_routes(server_id).await?;
 
@@ -195,7 +195,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// wipe never happens without the backup that was asked for.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::VIEW`] and [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
     /// Requires [`ServerPermissions::BACKUP_CREATE`] and a free backup slot to
     /// take a backup, and [`ServerPermissions::FILES_WRITE`] to wipe.
     #[route("/{server_id}/template", method = POST)]
@@ -215,7 +215,7 @@ pub(crate) impl ServerAdminService for Backend {
         wipe: Option<bool>,
     ) -> Result<(), _> {
         auth.require::<_, _, ChangeServerTemplateError>(server_id, ProjectPermissions::VIEW)?;
-        auth.require::<_, _, ChangeServerTemplateError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, ChangeServerTemplateError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let backup = backup.unwrap_or_default();
         let wipe = wipe.unwrap_or_default();
@@ -351,7 +351,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// project's databases.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::VIEW`] and [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
     #[route("/{server_id}/project", method = POST)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*],
         server::not_found,
@@ -364,7 +364,7 @@ pub(crate) impl ServerAdminService for Backend {
         project: ProjectId,
     ) -> Result<(), _> {
         auth.require::<_, _, MoveServerError>(server_id, ProjectPermissions::VIEW)?;
-        auth.require::<_, _, MoveServerError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, MoveServerError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let mut conn = self.database.acquire().await?;
         conn.transaction(|tx| {
@@ -428,7 +428,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// but it is the only kind of port a route (subdomain) can be created for.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::VIEW`] and [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
     #[route("/{server_id}/ports", method = PUT, raw)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*],
         server::{not_found, unavailable},
@@ -458,7 +458,7 @@ pub(crate) impl ServerAdminService for Backend {
         }
 
         auth.require::<_, _, AddPortError>(server_id, ProjectPermissions::VIEW)?;
-        auth.require::<_, _, AddPortError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, AddPortError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -558,7 +558,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// Changing only `http` is a backend-side change and does not touch the node.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::VIEW`] and [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
     #[route("/{server_id}/ports/{port_id}", method = POST)]
     #[error(
     auth::{permission_denied, unreachable},
@@ -583,7 +583,7 @@ pub(crate) impl ServerAdminService for Backend {
         http: Option<bool>,
     ) -> Result<(), UpdatePortError> {
         auth.require::<_, _, UpdatePortError>(server_id, ProjectPermissions::VIEW)?;
-        auth.require::<_, _, UpdatePortError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, UpdatePortError>((), AdminPermissions::SERVER_MANAGE)?;
 
         if name.is_none()
             && protocol.is_none()
@@ -828,7 +828,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// Removes a port allocation from the server.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::VIEW`] and [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
     #[route("/{server_id}/ports/{port_id}", method = DELETE)]
     #[error(
     auth::{permission_denied, unreachable},
@@ -845,7 +845,7 @@ pub(crate) impl ServerAdminService for Backend {
         port_id: i32,
     ) -> Result<(), DeletePortError> {
         auth.require::<_, _, DeletePortError>(server_id, ProjectPermissions::VIEW)?;
-        auth.require::<_, _, DeletePortError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, DeletePortError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -909,7 +909,7 @@ async fn create_backup_before_switch(
     server: &crate::db::server::Server,
     auth: &Authentication,
 ) -> Result<(), ChangeServerTemplateError> {
-    if !auth.has((), ManagementPermissions::LIMITS_BYPASS)
+    if !auth.has((), AdminPermissions::LIMITS_BYPASS)
         && let Some(limit) = server.backup_limit
     {
         let used = server

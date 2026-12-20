@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
 use crate::cluster::{JOB_LOCK_TTL, JOB_RETENTION};
 use crate::db::server::resources::{
     ModpackFileRecord, ModpackRecord, delete_installed_files, delete_modpack, get_modpack,
@@ -1395,7 +1395,7 @@ pub(crate) impl ModpackService for Backend {
             return Err(InstallModpackError::ModpackAlreadyRunning);
         }
 
-        let backup_limit = if auth.has((), ManagementPermissions::LIMITS_BYPASS) {
+        let backup_limit = if auth.has((), AdminPermissions::LIMITS_BYPASS) {
             None
         } else {
             server.backup_limit

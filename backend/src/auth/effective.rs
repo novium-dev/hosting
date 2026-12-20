@@ -1,6 +1,4 @@
-use crate::auth::permissions::{
-    ManagementPermissions, ProjectPermissions, Resolve, Role, Scope, ServerPermissions,
-};
+use crate::auth::permissions::{AdminPermissions, Grant, ProjectPermissions, Resolve, Role, Scope};
 use crate::db::project::ProjectId;
 use crate::db::server::ServerId;
 use core::ops::Deref;
@@ -14,12 +12,17 @@ pub struct Visibility {
     pub ids: Vec<String>,
 }
 
+#[derive(Debug, Copy, Clone)]
+struct ServerAccess {
+    project: ProjectId,
+    grant: Grant,
+}
+
 #[derive(Debug, Default)]
 pub struct EffectivePermissions {
-    pub global: i64,
-    projects: HashMap<ProjectId, i64>,
-    servers: HashMap<ServerId, i64>,
-    server_projects: HashMap<ServerId, ProjectId>,
+    global: Grant,
+    projects: HashMap<ProjectId, Grant>,
+    servers: HashMap<ServerId, ServerAccess>,
 }
 
 impl EffectivePermissions {
@@ -39,43 +42,53 @@ impl EffectivePermissions {
         }
     }
 
+    pub const fn global(&self) -> Grant {
+        self.global
+    }
+
+    pub(crate) const fn admin(&self) -> AdminPermissions {
+        self.global.admin
+    }
+
+    pub fn project(&self, project: ProjectId) -> Grant {
+        self.projects
+            .get(&project)
+            .copied()
+            .unwrap_or_default()
+            .union(self.global)
+            .project_scoped()
+    }
+
+    pub(crate) fn server(&self, server: ServerId) -> Grant {
+        self.servers
+            .get(&server)
+            .map_or_else(|| self.global.project_scoped(), |access| access.grant)
+    }
+
     pub fn visible_projects(&self, members_only: bool) -> Visibility {
-        let all_except = !members_only
-            && ProjectPermissions::from_bits_retain(self.global).contains(ProjectPermissions::VIEW);
+        let all_except = !members_only && self.global.project.contains(ProjectPermissions::VIEW);
         let ids = self
             .projects
-            .iter()
-            .filter(|&(_, &permissions)| {
-                ProjectPermissions::from_bits_retain(permissions | self.global)
-                    .contains(ProjectPermissions::VIEW)
-                    != all_except
+            .keys()
+            .filter(|&&id| {
+                self.project(id).project.contains(ProjectPermissions::VIEW) != all_except
             })
-            .map(|(id, _)| id.to_string())
+            .map(ToString::to_string)
             .collect();
         Visibility { all_except, ids }
     }
 
     pub fn visible_servers(&self) -> Visibility {
-        let all_except =
-            ProjectPermissions::from_bits_retain(self.global).contains(ProjectPermissions::VIEW);
+        let all_except = self.global.project.contains(ProjectPermissions::VIEW);
         let ids = self
             .servers
             .iter()
-            .filter(|&(_, &permissions)| {
-                ProjectPermissions::from_bits_retain(permissions).contains(ProjectPermissions::VIEW)
-                    != all_except
+            .filter(|&(_, access)| {
+                access.grant.project.contains(ProjectPermissions::VIEW) != all_except
             })
             .map(|(id, _)| id.to_string())
             .collect();
         Visibility { all_except, ids }
-    }
-
-    pub(crate) fn project(&self, project: ProjectId) -> i64 {
-        self.projects.get(&project).copied().unwrap_or_default()
-    }
-
-    pub(crate) fn server(&self, server: ServerId) -> i64 {
-        self.servers.get(&server).copied().unwrap_or(self.global)
     }
 
     pub async fn load(
@@ -83,32 +96,18 @@ impl EffectivePermissions {
         id: i32,
         role: Option<Role>,
     ) -> Result<Self, sqlx::Error> {
-        let permissions = role.map_or_default(|role| {
-            role.management_permissions().bits()
-                | role.project_permissions().bits()
-                | role.server_permissions().bits()
-        });
+        let global = role.map_or_default(Role::grant);
 
-        let owned_projects: HashMap<_, _> = query_scalar!(
+        let owned_projects = query_scalar!(
             r#"SELECT id AS "id: ProjectId" FROM projects WHERE owner = $1"#,
             &id
         )
         .fetch_all(&mut *conn)
         .await
-        .inspect_err(|err| {
-            error!("Unable to fetch owned servers for user {id}: {err:?}");
-        })?
-        .into_iter()
-        .map(|id| {
-            (
-                id,
-                ProjectPermissions::all().bits() | ServerPermissions::all().bits(),
-            )
-        })
-        .collect();
+        .inspect_err(|err| error!("Unable to fetch owned projects for user {id}: {err:?}"))?;
 
-        let mut projects: HashMap<ProjectId, i64> = query!(
-            r#"SELECT project AS "project: ProjectId", permissions
+        let mut projects: HashMap<ProjectId, Grant> = query!(
+            r#"SELECT project AS "project: ProjectId", project_permissions, server_permissions
              FROM project_users
              WHERE "user" = $1
                AND (expires_at IS NULL OR expires_at > now())"#,
@@ -118,9 +117,14 @@ impl EffectivePermissions {
         .await
         .inspect_err(|err| error!("Unable to fetch project permissions for user {id}: {err:?}"))?
         .into_iter()
-        .map(|record| (record.project, record.permissions))
+        .map(|record| {
+            (
+                record.project,
+                Grant::from_db(record.project_permissions, record.server_permissions, 0),
+            )
+        })
         .collect();
-        projects.extend(owned_projects);
+        projects.extend(owned_projects.into_iter().map(|id| (id, Grant::OWNER)));
 
         let server_records = query!(
             r#"SELECT
@@ -140,82 +144,79 @@ impl EffectivePermissions {
                 OR $3"#,
             &id,
             &id,
-            ProjectPermissions::from_bits_retain(permissions).contains(ProjectPermissions::VIEW),
+            global.project.contains(ProjectPermissions::VIEW),
         )
         .fetch_all(&mut *conn)
         .await
         .inspect_err(|err| error!("Unable to fetch server permissions for user {id}: {err:?}"))?;
 
-        let mut servers = HashMap::new();
-        let mut server_projects = HashMap::new();
-        for record in server_records {
-            let server_permissions = projects
-                .get(&record.project)
-                .map_or(permissions, |project| project | permissions);
+        let mut access = Self {
+            global,
+            projects,
+            servers: HashMap::new(),
+        };
 
-            let server_permissions = if (record.suspended
-                && !ManagementPermissions::from_bits_retain(permissions)
-                    .contains(ManagementPermissions::SERVER_SUSPEND))
-                || (record.maintenance
-                    && !ManagementPermissions::from_bits_retain(permissions)
-                        .contains(ManagementPermissions::SERVER_MANAGE))
-            {
-                ProjectPermissions::VIEW.bits()
+        for record in server_records {
+            let locked = (record.suspended
+                && !global.admin.contains(AdminPermissions::SERVER_SUSPEND))
+                || (record.maintenance && !global.admin.contains(AdminPermissions::SERVER_MANAGE));
+
+            let grant = if locked {
+                Grant {
+                    project: ProjectPermissions::VIEW,
+                    ..Grant::default()
+                }
             } else {
-                server_permissions
+                access.project(record.project)
             };
 
-            if ProjectPermissions::from_bits_retain(server_permissions)
-                .contains(ProjectPermissions::VIEW)
-            {
-                servers.insert(record.server, server_permissions);
-                server_projects.insert(record.server, record.project);
+            if grant.project.contains(ProjectPermissions::VIEW) {
+                access.servers.insert(
+                    record.server,
+                    ServerAccess {
+                        project: record.project,
+                        grant,
+                    },
+                );
             }
         }
 
-        Ok(Self {
-            global: permissions,
-            projects,
-            servers,
-            server_projects,
-        })
+        Ok(access)
     }
 
     #[must_use]
-    pub fn masked(self, mask: i64, project: Option<ProjectId>) -> Self {
-        let Some(project) = project else {
-            return Self {
-                global: self.global & mask,
-                projects: self
-                    .projects
-                    .into_iter()
-                    .map(|(id, permissions)| (id, permissions & mask))
-                    .collect(),
-                servers: self
-                    .servers
-                    .into_iter()
-                    .map(|(id, permissions)| (id, permissions & mask))
-                    .collect(),
-                server_projects: self.server_projects,
-            };
-        };
-
-        let projects = HashMap::from([(
-            project,
-            (self.projects.get(&project).copied().unwrap_or_default() | self.global) & mask,
-        )]);
+    pub fn masked(self, mask: Grant, project: Option<ProjectId>) -> Self {
         let servers = self
             .servers
             .iter()
-            .filter(|(id, _)| self.server_projects.get(*id) == Some(&project))
-            .map(|(id, permissions)| (*id, permissions & mask))
+            .filter(|(_, access)| project.is_none_or(|project| access.project == project))
+            .map(|(&id, &access)| {
+                (
+                    id,
+                    ServerAccess {
+                        project: access.project,
+                        grant: access.grant.intersection(mask),
+                    },
+                )
+            })
             .collect();
 
+        let Some(project) = project else {
+            return Self {
+                global: self.global.intersection(mask),
+                projects: self
+                    .projects
+                    .into_iter()
+                    .map(|(id, grant)| (id, grant.intersection(mask)))
+                    .collect(),
+                servers,
+            };
+        };
+
         Self {
-            global: 0,
-            projects,
+            global: Grant::default(),
+            projects: HashMap::from([(project, self.project(project).intersection(mask))]),
             servers,
-            server_projects: self.server_projects,
         }
     }
 }
@@ -241,7 +242,7 @@ impl UserAccess {
     }
 
     #[must_use]
-    pub fn masked(self, mask: i64, project: Option<ProjectId>) -> Self {
+    pub fn masked(self, mask: Grant, project: Option<ProjectId>) -> Self {
         Self {
             user: self.user,
             access: self.access.masked(mask, project),

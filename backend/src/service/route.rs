@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermissions};
 use crate::db::project::ProjectId;
 use crate::db::route::{RouteStatus, decode_records};
 use crate::db::server::ServerId;
@@ -76,7 +76,7 @@ pub(crate) impl RouteService for Backend {
     /// routes are always available since their records are created by the domain's owner.
     ///
     /// Private domains are only listed when the given project has been granted access to them,
-    /// or when the caller holds [`ManagementPermissions::DOMAINS_VIEW`]. The given project's own
+    /// or when the caller holds [`AdminPermissions::DOMAINS_VIEW`]. The given project's own
     /// verified domains are listed with `custom` set.
     #[route("/domains", method = GET, query = [project])]
     #[error(auth::{permission_denied, unreachable}, project::not_found, db::failure <- [sql:*])]
@@ -93,7 +93,7 @@ pub(crate) impl RouteService for Backend {
             auth.require::<_, _, ListRouteDomainsError>(project, ProjectPermissions::VIEW)?;
         }
 
-        let all = auth.has((), ManagementPermissions::DOMAINS_VIEW);
+        let all = auth.has((), AdminPermissions::DOMAINS_VIEW);
 
         let granted: Vec<i32> = match project {
             Some(project) => query!(
@@ -217,7 +217,7 @@ pub(crate) impl RouteService for Backend {
     /// the project's own domains, never on a domain provided by this instance.
     ///
     /// A port carries one route, or any number of routes with
-    /// [`ManagementPermissions::LIMITS_BYPASS`].
+    /// [`AdminPermissions::LIMITS_BYPASS`].
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::ROUTES_MANAGE`].
@@ -245,7 +245,7 @@ pub(crate) impl RouteService for Backend {
             return Err(CreateRouteError::RouteSubdomainInvalid);
         }
 
-        let bypass = auth.has((), ManagementPermissions::LIMITS_BYPASS);
+        let bypass = auth.has((), AdminPermissions::LIMITS_BYPASS);
         if !apex && !bypass && subdomain.len() < MIN_SUBDOMAIN_LENGTH {
             return Err(CreateRouteError::RouteSubdomainTooShort);
         }
@@ -280,7 +280,7 @@ pub(crate) impl RouteService for Backend {
         }
 
         if domain.private
-            && !auth.has((), ManagementPermissions::DOMAINS_VIEW)
+            && !auth.has((), AdminPermissions::DOMAINS_VIEW)
             && query!(
                 "SELECT domain FROM route_domain_projects WHERE domain = $1 AND project = $2",
                 domain.id,

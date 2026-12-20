@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use serde::Serialize;
 use zelus::service;
 
@@ -35,13 +35,13 @@ pub(crate) impl InstanceService for Backend {
     /// Lists the self-service actions this instance allows the caller.
     ///
     /// An action the instance withdraws stays available to callers holding
-    /// [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`]; `bypassed` marks an
+    /// [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`]; `bypassed` marks an
     /// action that is only allowed through that bypass. Owning the project is checked
     /// separately, when the action itself is performed.
     #[route("/policy", method = GET)]
     #[error(db::failure <- [sql:*], auth::unreachable)]
     async fn instance_policy(&self, #[special] auth: Authentication) -> Result<InstancePolicy, _> {
-        let can_bypass = auth.has((), ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS);
+        let can_bypass = auth.has((), AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS);
         let policy = self.config.projects;
 
         Ok(InstancePolicy {

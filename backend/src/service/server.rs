@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermissions};
 use crate::db::group::{GroupRef, group_path, node_in_group};
 use crate::db::license::ServerLicenseInfo;
 use crate::db::project::ProjectId;
@@ -403,7 +403,7 @@ pub(crate) impl ServerService for Backend {
                     host: record.host,
                     http: record.http,
                     bind: auth
-                        .has((), ManagementPermissions::SERVER_MANAGE)
+                        .has((), AdminPermissions::SERVER_MANAGE)
                         .then_some(record.bind),
                     name: record.name,
                     protocol: record.protocol,
@@ -493,10 +493,10 @@ pub(crate) impl ServerService for Backend {
             internet_access: server.internet_access,
             primary_port,
             node_server_id: auth
-                .has((), ManagementPermissions::SERVER_MANAGE)
+                .has((), AdminPermissions::SERVER_MANAGE)
                 .then_some(server.node_server_id),
             group: match server.group_id {
-                Some(group) if auth.has((), ManagementPermissions::SERVER_MANAGE) => {
+                Some(group) if auth.has((), AdminPermissions::SERVER_MANAGE) => {
                     group_path(&*self.database, group)
                         .await?
                         .map(|path| GroupRef {
@@ -519,7 +519,7 @@ pub(crate) impl ServerService for Backend {
             custom_dockerfile: server
                 .custom_dockerfile
                 .clone()
-                .filter(|_| auth.has((), ManagementPermissions::SERVER_MANAGE)),
+                .filter(|_| auth.has((), AdminPermissions::SERVER_MANAGE)),
         })
     }
 
@@ -527,11 +527,11 @@ pub(crate) impl ServerService for Backend {
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::VIEW`].
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`] to rename a server.
-    /// Requires [`ManagementPermissions::SERVER_MANAGE`] to update resources, internet access,
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`] to rename a server.
+    /// Requires [`AdminPermissions::SERVER_MANAGE`] to update resources, internet access,
     /// backup limits, custom dockerfile or the resource group. `group` with an `id` of `null`
     /// removes the server from its group; the change applies on the server's next start.
-    /// Requires [`ManagementPermissions::SERVER_SUSPEND`] to (un)suspend a server or to change
+    /// Requires [`AdminPermissions::SERVER_SUSPEND`] to (un)suspend a server or to change
     /// the reason a server is suspended for.
     #[route("/{server_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::{not_found, suspension_reason_required, not_suspended}, node::failure, group::not_on_node, template::{corrupted, unavailable}, input::name_invalid)]
@@ -553,7 +553,7 @@ pub(crate) impl ServerService for Backend {
         if name.is_some() {
             auth.require::<_, _, UpdateServerError>(
                 server_id,
-                ProjectPermissions::ADMIN_MANAGEMENT,
+                ProjectPermissions::SETTINGS_MANAGE,
             )?;
         }
 
@@ -567,11 +567,11 @@ pub(crate) impl ServerService for Backend {
             || limits.is_some()
             || group.is_some()
         {
-            auth.require::<_, _, UpdateServerError>((), ManagementPermissions::SERVER_MANAGE)?;
+            auth.require::<_, _, UpdateServerError>((), AdminPermissions::SERVER_MANAGE)?;
         }
 
         if suspended.is_some() || suspension_reason.is_some() {
-            auth.require::<_, _, UpdateServerError>((), ManagementPermissions::SERVER_SUSPEND)?;
+            auth.require::<_, _, UpdateServerError>((), AdminPermissions::SERVER_SUSPEND)?;
         }
 
         let suspension_reason = suspension_reason.map(|reason| reason.trim().to_owned());
@@ -1023,7 +1023,7 @@ pub(crate) impl ServerService for Backend {
         }
 
         if backup {
-            if !auth.has((), ManagementPermissions::LIMITS_BYPASS)
+            if !auth.has((), AdminPermissions::LIMITS_BYPASS)
                 && let Some(limit) = server.backup_limit
             {
                 let used = server

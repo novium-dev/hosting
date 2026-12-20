@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions};
 use crate::db::database::{MAX_PROJECT_INSTANCES, ProjectInstance};
 use crate::db::project::ProjectId;
 use crate::service::database::database_service_error::{
@@ -406,7 +406,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// The project picks only the engine; its image and limits come from the
     /// instance defaults in the backend config. A project may own up to four
-    /// instances, or more with [`ManagementPermissions::LIMITS_BYPASS`].
+    /// instances, or more with [`AdminPermissions::LIMITS_BYPASS`].
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
@@ -429,7 +429,7 @@ pub(crate) impl DatabaseService for Backend {
             display_name(&payload.display).ok_or(CreateProjectInstanceError::InputNameInvalid)?;
 
         let may_bypass = auth
-            .require::<_, _, CreateProjectInstanceError>((), ManagementPermissions::LIMITS_BYPASS)
+            .require::<_, _, CreateProjectInstanceError>((), AdminPermissions::LIMITS_BYPASS)
             .is_ok();
 
         let (instance, remote) = self

@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use crate::cluster::SyncTarget;
 use crate::db::group::{GroupRef, all_groups_exist, group_labels, group_refs};
 use crate::db::project::ProjectId;
@@ -142,17 +142,14 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// Lists every registered database host.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_VIEW`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_VIEW`].
     #[route("/host", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_database_hosts(
         &self,
         #[special] auth: Authentication,
     ) -> Result<Vec<DatabaseHostInfo>, _> {
-        auth.require::<_, _, ListDatabaseHostsError>(
-            (),
-            ManagementPermissions::DATABASE_HOSTS_VIEW,
-        )?;
+        auth.require::<_, _, ListDatabaseHostsError>((), AdminPermissions::DATABASE_HOSTS_VIEW)?;
 
         let rows = query!(
             r#"SELECT database_hosts.id, database_hosts.display, database_hosts.url,
@@ -215,7 +212,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// using the returned code and registers itself against it.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_MANAGE`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     #[route("/host", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, os::failure,
         group::not_found, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
@@ -224,10 +221,7 @@ pub(crate) impl DatabaseAdminService for Backend {
         #[special] auth: Authentication,
         mut payload: CreateDatabaseHost,
     ) -> Result<String, _> {
-        auth.require::<_, _, CreateDatabaseHostError>(
-            (),
-            ManagementPermissions::DATABASE_HOSTS_MANAGE,
-        )?;
+        auth.require::<_, _, CreateDatabaseHostError>((), AdminPermissions::DATABASE_HOSTS_MANAGE)?;
 
         payload.display =
             display_name(&payload.display).ok_or(CreateDatabaseHostError::InputNameInvalid)?;
@@ -248,7 +242,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// Expired registrations are pruned and never returned.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_VIEW`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_VIEW`].
     #[route("/host/registrations", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn list_database_host_registrations(
@@ -257,7 +251,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<Vec<DatabaseHostRegistrationInfo>, _> {
         auth.require::<_, _, ListDatabaseHostRegistrationsError>(
             (),
-            ManagementPermissions::DATABASE_HOSTS_VIEW,
+            AdminPermissions::DATABASE_HOSTS_VIEW,
         )?;
 
         let labels = group_labels(&*self.database).await?;
@@ -291,7 +285,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// pulled its config yet picks up the new one.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_MANAGE`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     #[route("/host/registrations/{code}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found,
         group::not_found, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
@@ -303,7 +297,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateDatabaseHostRegistrationError>(
             (),
-            ManagementPermissions::DATABASE_HOSTS_MANAGE,
+            AdminPermissions::DATABASE_HOSTS_MANAGE,
         )?;
 
         payload.display = display_name(&payload.display)
@@ -323,7 +317,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// been claimed yet, so the same setup code stays usable.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_MANAGE`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     #[route("/host/registrations/{code}/extend", method = POST)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found,
         db::failure <- [sql:*], cache::failure <- [redis:*])]
@@ -334,7 +328,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, ExtendDatabaseHostRegistrationError>(
             (),
-            ManagementPermissions::DATABASE_HOSTS_MANAGE,
+            AdminPermissions::DATABASE_HOSTS_MANAGE,
         )?;
 
         self.extend_registration::<DatabaseHostRegistration>(&code)
@@ -346,7 +340,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// Updates a registered database host.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_MANAGE`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     #[route("/host/{host_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found <- [sql:not_found],
         group::not_found <- [sql:foreign_key], input::name_invalid, db::failure <- [sql:*])]
@@ -356,10 +350,7 @@ pub(crate) impl DatabaseAdminService for Backend {
         host_id: Uuid,
         payload: UpdateDatabaseHost,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateDatabaseHostError>(
-            (),
-            ManagementPermissions::DATABASE_HOSTS_MANAGE,
-        )?;
+        auth.require::<_, _, UpdateDatabaseHostError>((), AdminPermissions::DATABASE_HOSTS_MANAGE)?;
 
         let display = payload
             .display
@@ -421,7 +412,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// Unregisters a database host that carries no instances.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_MANAGE`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     #[route("/host/{host_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, database::{host_not_found, host_not_empty},
         db::failure <- [sql:*])]
@@ -430,10 +421,7 @@ pub(crate) impl DatabaseAdminService for Backend {
         #[special] auth: Authentication,
         host_id: Uuid,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteDatabaseHostError>(
-            (),
-            ManagementPermissions::DATABASE_HOSTS_MANAGE,
-        )?;
+        auth.require::<_, _, DeleteDatabaseHostError>((), AdminPermissions::DATABASE_HOSTS_MANAGE)?;
 
         let instances = query_scalar!(
             r#"SELECT COUNT(*) AS "count!" FROM database_instances WHERE host = $1"#,
@@ -460,7 +448,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// Lists the database instances of a host, enriched with their live state.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_VIEW`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_VIEW`].
     #[route("/host/{host_id}/instance", method = GET)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found,
         db::failure <- [sql:*])]
@@ -471,7 +459,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<Vec<DatabaseInstanceInfo>, _> {
         auth.require::<_, _, ListDatabaseInstancesError>(
             (),
-            ManagementPermissions::DATABASE_HOSTS_VIEW,
+            AdminPermissions::DATABASE_HOSTS_VIEW,
         )?;
 
         let host = self
@@ -527,7 +515,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// where that happens.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_MANAGE`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     #[route("/host/{host_id}/instance/{instance_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable},
         database::{host_not_found, instance_not_found, agent_error}, input::name_invalid,
@@ -541,7 +529,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateDatabaseInstanceError>(
             (),
-            ManagementPermissions::DATABASE_HOSTS_MANAGE,
+            AdminPermissions::DATABASE_HOSTS_MANAGE,
         )?;
 
         payload.display = payload
@@ -618,7 +606,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// Deletes a database instance and everything stored in it.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DATABASE_HOSTS_MANAGE`].
+    /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     #[route("/host/{host_id}/instance/{instance_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable},
         database::{host_not_found, instance_not_found, agent_error},
@@ -631,7 +619,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteDatabaseInstanceError>(
             (),
-            ManagementPermissions::DATABASE_HOSTS_MANAGE,
+            AdminPermissions::DATABASE_HOSTS_MANAGE,
         )?;
 
         let host = self

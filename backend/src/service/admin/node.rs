@@ -10,7 +10,7 @@ use zelus::service;
 
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use crate::db::group::{GroupLimits, GroupRef, group_labels, group_refs};
 use crate::db::node::{NodePortAllocation, replace_storages, used_ports};
 use crate::db::server::ports::NetworkProtocol;
@@ -136,7 +136,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// using the returned code and registers itself against it.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, os::failure, node::invalid_host, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn create_node(
@@ -145,7 +145,7 @@ pub(crate) impl NodeAdminService for Backend {
         name: String,
         config: SetupNodeConfigRequest,
     ) -> Result<String, _> {
-        auth.require::<_, _, CreateNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, CreateNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let name = display_name(&name).ok_or(CreateNodeError::InputNameInvalid)?;
 
@@ -160,11 +160,11 @@ pub(crate) impl NodeAdminService for Backend {
     /// reconciles it into the backend's stored config.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}", method = PATCH)]
     #[error(node::{not_found, failure}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn update_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, UpdateNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let node = self
             .nodes
@@ -213,11 +213,11 @@ pub(crate) impl NodeAdminService for Backend {
     /// Lists all nodes.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, os::failure, db::failure <- [sql:*])]
     async fn list_nodes(&self, #[special] auth: Authentication) -> Result<Vec<NodeInfo>, _> {
-        auth.require::<_, _, ListNodesError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListNodesError>((), AdminPermissions::NODES_VIEW)?;
 
         let server_counts: HashMap<Uuid, i64> =
             query!(r#"SELECT node, COUNT(*) AS "count!" FROM servers GROUP BY node"#)
@@ -264,14 +264,14 @@ pub(crate) impl NodeAdminService for Backend {
     /// Expired registrations are pruned and never returned.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/registrations", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn list_node_registrations(
         &self,
         #[special] auth: Authentication,
     ) -> Result<Vec<NodeRegistrationInfo>, _> {
-        auth.require::<_, _, ListNodeRegistrationsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListNodeRegistrationsError>((), AdminPermissions::NODES_VIEW)?;
 
         Ok(self
             .list_registrations::<NodeRegistration>()
@@ -305,7 +305,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// pulled its config yet picks up the new one.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/registrations/{code}", method = PATCH)]
     #[error(node::{not_found, invalid_host}, auth::{permission_denied, unreachable}, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn update_node_registration(
@@ -315,7 +315,7 @@ pub(crate) impl NodeAdminService for Backend {
         name: String,
         config: SetupNodeConfigRequest,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeRegistrationError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, UpdateNodeRegistrationError>((), AdminPermissions::NODES_MANAGE)?;
 
         let name = display_name(&name).ok_or(UpdateNodeRegistrationError::InputNameInvalid)?;
 
@@ -332,7 +332,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// claimed yet, so the same setup code stays usable.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/registrations/{code}/extend", method = POST)]
     #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn extend_node_registration(
@@ -340,7 +340,7 @@ pub(crate) impl NodeAdminService for Backend {
         #[special] auth: Authentication,
         code: String,
     ) -> Result<(), _> {
-        auth.require::<_, _, ExtendNodeRegistrationError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, ExtendNodeRegistrationError>((), AdminPermissions::NODES_MANAGE)?;
 
         self.extend_registration::<NodeRegistration>(&code)
             .await?
@@ -351,11 +351,11 @@ pub(crate) impl NodeAdminService for Backend {
     /// Deletes a node. Nodes that still carry servers are rejected.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}", method = DELETE)]
     #[error(node::{not_found, not_empty <- [sql:foreign_key]}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn delete_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
-        auth.require::<_, _, DeleteNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, DeleteNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         if !self.nodes.read().await.contains_key(&node_id) {
             return Err(DeleteNodeError::NodeNotFound);
@@ -391,7 +391,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// Updates maintenance mode for a node.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}/maintenance", method = PATCH)]
     #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn update_maintenance(
@@ -400,7 +400,7 @@ pub(crate) impl NodeAdminService for Backend {
         node_id: Uuid,
         maintenance: bool,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateMaintenanceError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, UpdateMaintenanceError>((), AdminPermissions::NODES_MANAGE)?;
 
         if self.nodes.read().await.get(&node_id).is_none() {
             return Err(UpdateMaintenanceError::NodeNotFound);
@@ -429,7 +429,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// Gets live resource usage for a node.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/{node_id}/metrics", method = GET)]
     #[error(node::not_found, node::failure, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn metrics_node(
@@ -439,7 +439,7 @@ pub(crate) impl NodeAdminService for Backend {
     ) -> Result<daemon_common::service::resource::ResourceResponse, _> {
         use daemon_common::service::resource::resource_service_error::ResourceInfoError;
 
-        auth.require::<_, _, MetricsNodeError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, MetricsNodeError>((), AdminPermissions::NODES_VIEW)?;
 
         let node = self
             .nodes
@@ -466,7 +466,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// Lists the node's port ranges, keyed by port allocation id, with each range's already-used ports excluded.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/{node_id}/ports", method = GET)]
     #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn available_ports(
@@ -474,7 +474,7 @@ pub(crate) impl NodeAdminService for Backend {
         #[special] auth: Authentication,
         node_id: Uuid,
     ) -> Result<HashMap<String, Vec<PortRange>>, _> {
-        auth.require::<_, _, AvailablePortsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, AvailablePortsError>((), AdminPermissions::NODES_VIEW)?;
 
         let node = self
             .nodes
@@ -513,7 +513,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// Adds a port range the node can allocate to servers.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}/ports", method = PUT)]
     #[error(node::not_found, port::invalid, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn add_node_port(
@@ -524,7 +524,7 @@ pub(crate) impl NodeAdminService for Backend {
         end: u16,
         protocol: NetworkProtocol,
     ) -> Result<i32, _> {
-        auth.require::<_, _, AddNodePortError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, AddNodePortError>((), AdminPermissions::NODES_MANAGE)?;
 
         if start > end {
             return Err(AddNodePortError::PortInvalid);
@@ -560,7 +560,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// Removes a port range from the node.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}/ports/{port_id}", method = DELETE)]
     #[error(node::not_found, port::in_use, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn delete_node_port(
@@ -569,7 +569,7 @@ pub(crate) impl NodeAdminService for Backend {
         node_id: Uuid,
         port_id: i32,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteNodePortError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, DeleteNodePortError>((), AdminPermissions::NODES_MANAGE)?;
 
         if self.nodes.read().await.get(&node_id).is_none() {
             return Err(DeleteNodePortError::NodeNotFound);
@@ -629,7 +629,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// the group's usage under.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/{node_id}/groups", method = GET)]
     #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_node_groups(
@@ -637,7 +637,7 @@ pub(crate) impl NodeAdminService for Backend {
         #[special] auth: Authentication,
         node_id: Uuid,
     ) -> Result<Vec<NodeGroupInfo>, _> {
-        auth.require::<_, _, ListNodeGroupsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListNodeGroupsError>((), AdminPermissions::NODES_VIEW)?;
 
         if self.nodes.read().await.get(&node_id).is_none() {
             return Err(ListNodeGroupsError::NodeNotFound);
@@ -680,7 +680,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// allocated than the node has.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}/overallocation", method = PATCH)]
     #[error(node::{not_found, overallocation_invalid}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn update_node_overallocation(
@@ -689,10 +689,7 @@ pub(crate) impl NodeAdminService for Backend {
         node_id: Uuid,
         overallocation: u16,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeOverallocationError>(
-            (),
-            ManagementPermissions::NODES_MANAGE,
-        )?;
+        auth.require::<_, _, UpdateNodeOverallocationError>((), AdminPermissions::NODES_MANAGE)?;
 
         if !(1..=MAX_OVERALLOCATION).contains(&overallocation) {
             return Err(UpdateNodeOverallocationError::NodeOverallocationInvalid);

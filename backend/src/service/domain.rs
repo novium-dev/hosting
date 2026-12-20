@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions};
 use crate::db::project::ProjectId;
 use crate::db::route::ProjectRouteDomain;
 use crate::routes::acme::delegation_record;
@@ -131,7 +131,7 @@ pub(crate) impl ProjectDomainService for Backend {
     /// The domain stays unverified until the returned TXT record is found in DNS. Pending
     /// domains are checked periodically and removed when they are not verified within a week.
     /// A project may add up to ten domains, or more with
-    /// [`ManagementPermissions::LIMITS_BYPASS`].
+    /// [`AdminPermissions::LIMITS_BYPASS`].
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::DOMAINS_MANAGE`].
@@ -174,7 +174,7 @@ pub(crate) impl ProjectDomainService for Backend {
             return Err(CreateProjectDomainError::RouteDomainClaimed);
         }
 
-        if !auth.has((), ManagementPermissions::LIMITS_BYPASS) {
+        if !auth.has((), AdminPermissions::LIMITS_BYPASS) {
             let count = query_scalar!(
                 r#"SELECT COUNT(*) AS "count!" FROM route_domains WHERE project = $1"#,
                 &project_id

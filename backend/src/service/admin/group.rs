@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use crate::db::group::{GroupLimits, MAX_GROUP_DEPTH, group_path, normalize_group_name};
 use crate::service::admin::group::group_admin_service_error::{
     AssignGroupNodeError, CreateGroupError, DeleteGroupError, ListGroupsError, RemoveGroupNodeError,
@@ -49,11 +49,11 @@ pub(crate) impl GroupAdminService for Backend {
     /// database hosts use the group.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_groups(&self, #[special] auth: Authentication) -> Result<Vec<GroupInfo>, _> {
-        auth.require::<_, _, ListGroupsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListGroupsError>((), AdminPermissions::NODES_VIEW)?;
 
         let mut nodes: HashMap<i32, Vec<GroupNodeInfo>> = HashMap::new();
         for row in query!(
@@ -109,7 +109,7 @@ pub(crate) impl GroupAdminService for Backend {
     /// free text and only have to be unique among the groups sharing a parent.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("", method = PUT)]
     #[error(group::{not_found, invalid_name, already_exists <- [sql:unique], too_deep}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn create_group(
@@ -117,7 +117,7 @@ pub(crate) impl GroupAdminService for Backend {
         #[special] auth: Authentication,
         group: CreateGroupPayload,
     ) -> Result<i32, _> {
-        auth.require::<_, _, CreateGroupError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, CreateGroupError>((), AdminPermissions::NODES_MANAGE)?;
 
         let name = normalize_group_name(&group.name).ok_or(CreateGroupError::GroupInvalidName)?;
 
@@ -144,11 +144,11 @@ pub(crate) impl GroupAdminService for Backend {
     /// can't be deleted.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{group_id}", method = DELETE)]
     #[error(group::{not_found, has_subgroups, in_use <- [sql:foreign_key]}, node::failure, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn delete_group(&self, #[special] auth: Authentication, group_id: i32) -> Result<(), _> {
-        auth.require::<_, _, DeleteGroupError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, DeleteGroupError>((), AdminPermissions::NODES_MANAGE)?;
 
         let backend = self.clone();
         let mut conn = self.database.acquire().await?;
@@ -201,7 +201,7 @@ pub(crate) impl GroupAdminService for Backend {
     /// assigned to.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{group_id}/nodes/{node_id}", method = PUT)]
     #[error(group::{not_found, invalid_name, limits_invalid, parent_not_on_node}, node::{not_found, failure}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn assign_group_node(
@@ -211,7 +211,7 @@ pub(crate) impl GroupAdminService for Backend {
         node_id: Uuid,
         limits: GroupLimits,
     ) -> Result<(), _> {
-        auth.require::<_, _, AssignGroupNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, AssignGroupNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         if !limits.is_valid() {
             return Err(AssignGroupNodeError::GroupLimitsInvalid);
@@ -280,7 +280,7 @@ pub(crate) impl GroupAdminService for Backend {
     /// change on their next start. The node has to be removed from the group's subgroups first.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{group_id}/nodes/{node_id}", method = DELETE)]
     #[error(group::{not_on_node, subgroups_on_node}, node::{not_found, failure}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn remove_group_node(
@@ -289,7 +289,7 @@ pub(crate) impl GroupAdminService for Backend {
         group_id: i32,
         node_id: Uuid,
     ) -> Result<(), _> {
-        auth.require::<_, _, RemoveGroupNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, RemoveGroupNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let node = self
             .nodes

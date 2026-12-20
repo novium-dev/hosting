@@ -1,5 +1,6 @@
 use crate::Backend;
 use crate::auth::effective::UserAccess;
+use crate::auth::permissions::Grant;
 use crate::db::project::ProjectId;
 use crate::service::error_auth_invalid::FromAuthInvalid;
 use crate::service::error_auth_unreachable::FromAuthUnreachable;
@@ -87,7 +88,9 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
                 id,
                 "user",
                 project AS "project: ProjectId",
-                permissions"#,
+                project_permissions,
+                server_permissions,
+                admin_permissions"#,
             token.hash()
         )
         .fetch_optional(&mut *conn)
@@ -111,7 +114,14 @@ impl<E: From<sqlx::Error> + FromAuthInvalid + FromAuthUnreachable + Send + Sync>
         Ok(Some(Self(
             UserAccess::load(&mut conn, key.user, role.role)
                 .await?
-                .masked(key.permissions, key.project),
+                .masked(
+                    Grant::from_db(
+                        key.project_permissions,
+                        key.server_permissions,
+                        key.admin_permissions,
+                    ),
+                    key.project,
+                ),
         )))
     }
 }

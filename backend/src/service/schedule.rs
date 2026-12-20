@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
 use crate::db::server::schedule::{
     MAX_SCHEDULE_NAME, MAX_SCHEDULE_TASKS, MAX_SERVER_SCHEDULES, SchedulePolicy, ScheduleTask,
     next_run, normalize_cron, parse_cron,
@@ -353,10 +353,10 @@ pub(crate) impl ScheduleService for Backend {
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`],
     /// [`ServerPermissions::POWER`] for a power task,
     /// [`ServerPermissions::TERMINAL_WRITE`] for a console command task,
-    /// [`ManagementPermissions::SERVER_MANAGE`] for a container command task,
+    /// [`AdminPermissions::SERVER_MANAGE`] for a container command task,
     /// [`ServerPermissions::BACKUP_CREATE`] for a backup task,
     /// [`ServerPermissions::BACKUP_DELETE`] for a task with a retention policy
-    /// and [`ManagementPermissions::BACKUP_STORAGE_SELECT`] for a task that
+    /// and [`AdminPermissions::BACKUP_STORAGE_SELECT`] for a task that
     /// names a backup storage.
     #[route("/{server_id}", method = PUT)]
     #[error(
@@ -377,7 +377,7 @@ pub(crate) impl ScheduleService for Backend {
 
         require_task_permissions::<CreateScheduleError>(&auth, server_id, &payload.tasks)?;
 
-        let bypasses_limits = auth.has((), ManagementPermissions::LIMITS_BYPASS);
+        let bypasses_limits = auth.has((), AdminPermissions::LIMITS_BYPASS);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -464,10 +464,10 @@ pub(crate) impl ScheduleService for Backend {
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`],
     /// [`ServerPermissions::POWER`] for a power task,
     /// [`ServerPermissions::TERMINAL_WRITE`] for a console command task,
-    /// [`ManagementPermissions::SERVER_MANAGE`] for a container command task,
+    /// [`AdminPermissions::SERVER_MANAGE`] for a container command task,
     /// [`ServerPermissions::BACKUP_CREATE`] for a backup task,
     /// [`ServerPermissions::BACKUP_DELETE`] for a task with a retention policy
-    /// and [`ManagementPermissions::BACKUP_STORAGE_SELECT`] for a task that
+    /// and [`AdminPermissions::BACKUP_STORAGE_SELECT`] for a task that
     /// names a backup storage.
     #[route("/{server_id}/{schedule_id}", method = PATCH)]
     #[error(
@@ -489,7 +489,7 @@ pub(crate) impl ScheduleService for Backend {
 
         require_task_permissions::<UpdateScheduleError>(&auth, server_id, &payload.tasks)?;
 
-        let bypasses_limits = auth.has((), ManagementPermissions::LIMITS_BYPASS);
+        let bypasses_limits = auth.has((), AdminPermissions::LIMITS_BYPASS);
 
         let server = self
             .resolve_server(&*self.database, server_id)
@@ -735,7 +735,7 @@ fn require_task_permissions<E: FromAuthPermissionDenied + FromServerNotFound>(
     }
 
     if tasks.iter().any(ScheduleTask::requires_container_access) {
-        auth.require::<_, _, E>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, E>((), AdminPermissions::SERVER_MANAGE)?;
     }
 
     if tasks.iter().any(ScheduleTask::runs_console_commands) {
@@ -751,7 +751,7 @@ fn require_task_permissions<E: FromAuthPermissionDenied + FromServerNotFound>(
     }
 
     if tasks.iter().any(ScheduleTask::selects_backup_storage) {
-        auth.require::<_, _, E>((), ManagementPermissions::BACKUP_STORAGE_SELECT)?;
+        auth.require::<_, _, E>((), AdminPermissions::BACKUP_STORAGE_SELECT)?;
     }
 
     Ok(())

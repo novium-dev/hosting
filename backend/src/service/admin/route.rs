@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use crate::db::project::ProjectId;
 use crate::db::route::RouteStatus;
 use crate::db::server::ServerId;
@@ -81,11 +81,11 @@ pub(crate) impl RouteAdminService for Backend {
     /// Cloudflare carries TCP routes (SRV records), Pangolin carries HTTP routes.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_VIEW`].
+    /// Requires [`AdminPermissions::DOMAINS_VIEW`].
     #[route("/backends", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn route_backends(&self, #[special] auth: Authentication) -> Result<RouteBackendInfo, _> {
-        auth.require::<_, _, RouteBackendsError>((), ManagementPermissions::DOMAINS_VIEW)?;
+        auth.require::<_, _, RouteBackendsError>((), AdminPermissions::DOMAINS_VIEW)?;
 
         Ok(RouteBackendInfo {
             cloudflare: self.route_backends.supports(RouteKind::Tcp),
@@ -96,14 +96,14 @@ pub(crate) impl RouteAdminService for Backend {
     /// Lists every route domain on this instance.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_VIEW`].
+    /// Requires [`AdminPermissions::DOMAINS_VIEW`].
     #[route("/domains", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_route_domains_admin(
         &self,
         #[special] auth: Authentication,
     ) -> Result<Vec<RouteDomainAdminInfo>, _> {
-        auth.require::<_, _, ListRouteDomainsAdminError>((), ManagementPermissions::DOMAINS_VIEW)?;
+        auth.require::<_, _, ListRouteDomainsAdminError>((), AdminPermissions::DOMAINS_VIEW)?;
 
         let mut domains = Vec::new();
         for domain in self.route_domains(&*self.database).await? {
@@ -142,7 +142,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Lists every route pointing at the domain, across all projects.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_VIEW`].
+    /// Requires [`AdminPermissions::DOMAINS_VIEW`].
     #[route("/domains/{domain_id}/routes", method = GET)]
     #[error(auth::{permission_denied, unreachable}, route::domain_not_found, db::failure <- [sql:*])]
     async fn list_domain_routes(
@@ -150,7 +150,7 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         domain_id: i32,
     ) -> Result<Vec<DomainRouteInfo>, _> {
-        auth.require::<_, _, ListDomainRoutesError>((), ManagementPermissions::DOMAINS_VIEW)?;
+        auth.require::<_, _, ListDomainRoutesError>((), AdminPermissions::DOMAINS_VIEW)?;
 
         let domain = self
             .route_domain(&*self.database, domain_id)
@@ -224,7 +224,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// until the zone is resolved (see the zone endpoint).
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, route::{domain_invalid, domain_exists}, db::failure <- [sql:*])]
     async fn create_route_domain(
@@ -232,7 +232,7 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         payload: RouteDomainPayload,
     ) -> Result<i32, _> {
-        auth.require::<_, _, CreateRouteDomainError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, CreateRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
         let domain = payload.domain.trim().to_lowercase();
         if !is_valid_domain(&domain) {
@@ -280,7 +280,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// instance because it was added to Cloudflare afterwards.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}/zone", method = POST)]
     #[error(auth::{permission_denied, unreachable}, route::{domain_not_found, zone_not_found, kind_unavailable, backend_unavailable, backend_error}, db::failure <- [sql:*])]
     async fn resolve_domain_zone(
@@ -288,7 +288,7 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         domain_id: i32,
     ) -> Result<String, _> {
-        auth.require::<_, _, ResolveDomainZoneError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, ResolveDomainZoneError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
         let domain = self
             .route_domain(&*self.database, domain_id)
@@ -327,7 +327,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Existing routes keep the settings they were provisioned with.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, route::domain_not_found, db::failure <- [sql:*])]
     async fn update_route_domain(
@@ -336,7 +336,7 @@ pub(crate) impl RouteAdminService for Backend {
         domain_id: i32,
         payload: RouteDomainUpdatePayload,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateRouteDomainError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, UpdateRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
         let domain = self
             .route_domain(&*self.database, domain_id)
@@ -363,7 +363,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// A domain that still has routes cannot be deleted.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, route::{domain_not_found, domain_in_use}, db::failure <- [sql:*])]
     async fn delete_route_domain(
@@ -371,7 +371,7 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         domain_id: i32,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteRouteDomainError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, DeleteRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
         if self
             .route_domain(&*self.database, domain_id)
@@ -402,7 +402,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Grants a project access to a private route domain.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}/projects/{project_id}", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, route::domain_not_found, project::not_found <- [sql:foreign_key], db::failure <- [sql:*])]
     async fn allow_domain_project(
@@ -411,7 +411,7 @@ pub(crate) impl RouteAdminService for Backend {
         domain_id: i32,
         project_id: ProjectId,
     ) -> Result<(), _> {
-        auth.require::<_, _, AllowDomainProjectError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, AllowDomainProjectError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
         if self
             .route_domain(&*self.database, domain_id)
@@ -437,7 +437,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Revokes a project's access to a private route domain.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}/projects/{project_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn deny_domain_project(
@@ -446,7 +446,7 @@ pub(crate) impl RouteAdminService for Backend {
         domain_id: i32,
         project_id: ProjectId,
     ) -> Result<(), _> {
-        auth.require::<_, _, DenyDomainProjectError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, DenyDomainProjectError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
         query!(
             "DELETE FROM route_domain_projects WHERE domain = $1 AND project = $2",

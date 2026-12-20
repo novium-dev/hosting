@@ -1,9 +1,7 @@
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::api_key::ApiKeyAuthentication;
-use crate::auth::permissions::{
-    ManagementPermissions, ProjectPermissions, Role, ServerPermissions,
-};
+use crate::auth::permissions::{AdminPermissions, Grant, Role};
 use crate::auth::user::{USERNAME_MAX_LENGTH, normalize_email};
 use crate::db::project::ProjectId;
 use crate::service::admin::user::user_admin_service_error::{
@@ -47,7 +45,7 @@ pub(crate) struct AdminUserProjectInfo {
     pub(crate) slug: String,
     pub(crate) name: String,
     pub(crate) owner: bool,
-    pub(crate) permissions: i64,
+    pub(crate) permissions: Grant,
     pub(crate) server_count: i64,
 }
 
@@ -85,7 +83,7 @@ pub(crate) impl UserAdminService for Backend {
         sort: Option<UserSort>,
         order: Option<SortOrder>,
     ) -> Result<Paged<AdminUserInfo>, _> {
-        auth.require::<_, _, ListUsersError>((), ManagementPermissions::USER_VIEW)?;
+        auth.require::<_, _, ListUsersError>((), AdminPermissions::USER_VIEW)?;
 
         let search = search_pattern(search);
         let sort = sort.map(UserSort::as_str);
@@ -163,7 +161,7 @@ pub(crate) impl UserAdminService for Backend {
     /// for trusted tokens.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::USER_MANAGE`].
+    /// Requires [`AdminPermissions::USER_MANAGE`].
     #[route("", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], user::{already_exists <- [sql:unique], username_invalid, email_invalid, auth_id_invalid})]
     async fn create_user(
@@ -171,7 +169,7 @@ pub(crate) impl UserAdminService for Backend {
         #[special] auth: ApiKeyAuthentication,
         user: CreateUserPayload,
     ) -> Result<i32, _> {
-        auth.require::<_, _, CreateUserError>((), ManagementPermissions::USER_MANAGE)?;
+        auth.require::<_, _, CreateUserError>((), AdminPermissions::USER_MANAGE)?;
 
         let username = user.username.trim();
         if username.is_empty() || username.chars().count() > USERNAME_MAX_LENGTH {
@@ -210,7 +208,7 @@ pub(crate) impl UserAdminService for Backend {
         #[special] auth: Authentication,
         user_id: i32,
     ) -> Result<AdminUserInfo, _> {
-        auth.require::<_, _, GetUserError>((), ManagementPermissions::USER_VIEW)?;
+        auth.require::<_, _, GetUserError>((), AdminPermissions::USER_VIEW)?;
 
         let user = query!(
             r#"SELECT id, username, auth_id, role AS "role: i32", email, avatar_url, first_name, last_name
@@ -241,9 +239,7 @@ pub(crate) impl UserAdminService for Backend {
         #[special] auth: Authentication,
         user_id: i32,
     ) -> Result<Vec<AdminUserProjectInfo>, _> {
-        auth.require::<_, _, ListUserProjectsError>((), ManagementPermissions::USER_VIEW)?;
-
-        let owner_permissions = ProjectPermissions::all().bits() | ServerPermissions::all().bits();
+        auth.require::<_, _, ListUserProjectsError>((), AdminPermissions::USER_VIEW)?;
 
         Ok(query!(
             r#"SELECT
@@ -251,7 +247,8 @@ pub(crate) impl UserAdminService for Backend {
                 projects.slug,
                 projects.name,
                 (projects.owner = $1) AS "owner!",
-                COALESCE(project_users.permissions, 0) AS "permissions!",
+                COALESCE(project_users.project_permissions, 0) AS "project_permissions!",
+                COALESCE(project_users.server_permissions, 0) AS "server_permissions!",
                 (SELECT COUNT(*) FROM servers WHERE servers.project = projects.id) AS "server_count!"
              FROM projects
              LEFT JOIN project_users
@@ -271,9 +268,9 @@ pub(crate) impl UserAdminService for Backend {
             name: project.name,
             owner: project.owner,
             permissions: if project.owner {
-                owner_permissions
+                Grant::OWNER
             } else {
-                project.permissions
+                Grant::from_db(project.project_permissions, project.server_permissions, 0)
             },
             server_count: project.server_count,
         })
@@ -283,7 +280,7 @@ pub(crate) impl UserAdminService for Backend {
     /// Updates a user.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::USER_MANAGE`]. Both the user's current role
+    /// Requires [`AdminPermissions::USER_MANAGE`]. Both the user's current role
     /// and the assigned one may never exceed your own permissions.
     #[route("/{user_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], user::{not_found <- [sql:not_found], email_taken <- [sql:unique]})]
@@ -296,8 +293,8 @@ pub(crate) impl UserAdminService for Backend {
         role: Option<u8>,
         email: Option<String>,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateUserError>((), ManagementPermissions::USER_MANAGE)?;
-        let own = auth.permissions::<ManagementPermissions, _>(());
+        auth.require::<_, _, UpdateUserError>((), AdminPermissions::USER_MANAGE)?;
+        let own = auth.permissions::<AdminPermissions, _>(());
 
         let mut conn = self.database.acquire().await?;
         conn.transaction(|tx| {
@@ -358,19 +355,19 @@ pub(crate) impl UserAdminService for Backend {
     /// Deletes a user if they do not own projects.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::USER_MANAGE`]. The user's role may never
+    /// Requires [`AdminPermissions::USER_MANAGE`]. The user's role may never
     /// exceed your own permissions.
     #[route("/{user_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], user::{not_found, owns_project <- [sql:foreign_key]})]
     async fn delete_user(&self, #[special] auth: Authentication, user_id: i32) -> Result<(), _> {
-        auth.require::<_, _, DeleteUserError>((), ManagementPermissions::USER_MANAGE)?;
+        auth.require::<_, _, DeleteUserError>((), AdminPermissions::USER_MANAGE)?;
 
         let role = query_scalar!("SELECT role FROM users WHERE id = $1", user_id)
             .fetch_optional(&*self.database)
             .await?
             .ok_or(DeleteUserError::UserNotFound)?;
         ensure_role_grantable::<DeleteUserError>(
-            auth.permissions::<ManagementPermissions, _>(()),
+            auth.permissions::<AdminPermissions, _>(()),
             role,
         )?;
 
@@ -387,12 +384,12 @@ pub(crate) impl UserAdminService for Backend {
 }
 
 fn ensure_role_grantable<E: FromAuthPermissionDenied>(
-    own: ManagementPermissions,
+    own: AdminPermissions,
     role: i32,
 ) -> Result<(), E> {
     let role = Role::from_db(role).unwrap_or(Role::User);
 
-    if own.contains(role.management_permissions()) {
+    if own.contains(role.grant().admin) {
         Ok(())
     } else {
         Err(<E as FromAuthPermissionDenied>::from())

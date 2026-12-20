@@ -1,6 +1,6 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use crate::db::deploy::DeployConfig;
 use crate::db::group::node_in_group;
 use crate::db::project::ProjectId;
@@ -61,14 +61,14 @@ pub(crate) impl DeployAdminService for Backend {
     /// Lists all deploy configs.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`AdminPermissions::SERVER_MANAGE`].
     #[route("/configs", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_deploy_configs(
         &self,
         #[special] auth: Authentication,
     ) -> Result<Vec<DeployConfig>, _> {
-        auth.require::<_, _, ListDeployConfigsError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, ListDeployConfigsError>((), AdminPermissions::SERVER_MANAGE)?;
 
         Ok(self.load_deploy_configs(None).await?)
     }
@@ -78,7 +78,7 @@ pub(crate) impl DeployAdminService for Backend {
     /// against the template.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`AdminPermissions::SERVER_MANAGE`].
     #[route("/configs", method = PUT)]
     #[error(deploy::{name_invalid, name_taken <- [sql:unique], resources_invalid}, group::not_found <- [sql:foreign_key],
         template::{not_found, unavailable, corrupted, input_invalid}, cache::failure <- [redis:*],
@@ -88,7 +88,7 @@ pub(crate) impl DeployAdminService for Backend {
         #[special] auth: Authentication,
         config: DeployConfigPayload,
     ) -> Result<i32, _> {
-        auth.require::<_, _, CreateDeployConfigError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, CreateDeployConfigError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let config = self
             .validate_deploy_config::<CreateDeployConfigError>(config)
@@ -115,7 +115,7 @@ pub(crate) impl DeployAdminService for Backend {
     /// Replaces a deploy config. Servers deployed from it earlier are not changed.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`AdminPermissions::SERVER_MANAGE`].
     #[route("/configs/{config_id}", method = PUT)]
     #[error(deploy::{config_not_found, name_invalid, name_taken <- [sql:unique], resources_invalid}, group::not_found <- [sql:foreign_key],
         template::{not_found, unavailable, corrupted, input_invalid}, cache::failure <- [redis:*],
@@ -126,7 +126,7 @@ pub(crate) impl DeployAdminService for Backend {
         config_id: i32,
         config: DeployConfigPayload,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateDeployConfigError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, UpdateDeployConfigError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let config = self
             .validate_deploy_config::<UpdateDeployConfigError>(config)
@@ -161,7 +161,7 @@ pub(crate) impl DeployAdminService for Backend {
     /// Deletes a deploy config. Servers deployed from it are not changed.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::SERVER_MANAGE`].
+    /// Requires [`AdminPermissions::SERVER_MANAGE`].
     #[route("/configs/{config_id}", method = DELETE)]
     #[error(deploy::config_not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn delete_deploy_config(
@@ -169,7 +169,7 @@ pub(crate) impl DeployAdminService for Backend {
         #[special] auth: Authentication,
         config_id: i32,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteDeployConfigError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, DeleteDeployConfigError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let deleted = query!("DELETE FROM deploy_configs WHERE id = $1", config_id)
             .execute(&*self.database)
@@ -193,7 +193,7 @@ pub(crate) impl DeployAdminService for Backend {
     /// server is placed in the config's group.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::SERVER_DEPLOY`].
+    /// Requires [`AdminPermissions::SERVER_DEPLOY`].
     #[route("/configs/{config_id}/deploy", method = POST)]
     #[error(deploy::{config_not_found, no_capacity}, project::not_found, server::storage_not_found, node::{not_found, failure},
         group::not_on_node,
@@ -208,7 +208,7 @@ pub(crate) impl DeployAdminService for Backend {
         name: String,
         node: Option<Uuid>,
     ) -> Result<DeployedServer, _> {
-        auth.require::<_, _, DeployServerError>((), ManagementPermissions::SERVER_DEPLOY)?;
+        auth.require::<_, _, DeployServerError>((), AdminPermissions::SERVER_DEPLOY)?;
 
         let name = display_name(&name).ok_or(DeployServerError::InputNameInvalid)?;
 
