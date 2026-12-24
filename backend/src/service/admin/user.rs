@@ -87,6 +87,9 @@ define_query_variable!(role "Only include users with this role (0 user, 1 modera
 #[service(path = "/admin/user", tag = "user", no_sdk)]
 pub(crate) impl UserAdminService for Backend {
     /// Lists all users.
+    ///
+    /// # Permissions
+    /// Requires [`AdminPermissions::USER_VIEW`].
     #[route("", method = GET, raw, query = [search, role, sort, order])]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_users(
@@ -167,6 +170,9 @@ pub(crate) impl UserAdminService for Backend {
     }
 
     /// Shows a user.
+    ///
+    /// # Permissions
+    /// Requires [`AdminPermissions::USER_VIEW`].
     #[route("/{user_id}", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], user::not_found <- [sql:not_found])]
     async fn get_user(
@@ -183,6 +189,9 @@ pub(crate) impl UserAdminService for Backend {
     }
 
     /// Lists the projects a user owns or is a member of.
+    ///
+    /// # Permissions
+    /// Requires [`AdminPermissions::USER_VIEW`].
     #[route("/{user_id}/projects", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_user_projects(
