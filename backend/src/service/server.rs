@@ -13,10 +13,9 @@ use crate::db::server::{
 };
 use crate::service::error_license_not_accepted::FromLicenseNotAccepted;
 use crate::service::server::server_service_error::{
-    AcceptServerLicenseError, KillServerError, RestartServerError, ServerInfoError,
-    ServerLicensesError, ServerStartupError, ServerStatsError, ServerTerminalError,
-    ServerVariablesError, StartServerError, StopServerError, UpdateServerError, UpdateStartupError,
-    UpdateVariablesError, WipeServerError,
+    AcceptServerLicenseError, PowerServerError, ServerInfoError, ServerLicensesError,
+    ServerStartupError, ServerStatsError, ServerTerminalError, ServerVariablesError,
+    UpdateServerError, UpdateStartupError, UpdateVariablesError, WipeServerError,
 };
 use crate::service::template::error_template_corrupted::FromTemplateCorrupted;
 use crate::service::template::error_template_unavailable::FromTemplateUnavailable;
@@ -30,6 +29,7 @@ use crate::utils::{PageSplit, Paged, SortOrder, search_pattern};
 use daemon_common::service::server::{
     ServerBuildPayload, ServerNetworkPayload, ServerResourcePayload, ServerStats,
 };
+use database_agent_common::types::PowerAction;
 use redis::RedisError;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -618,90 +618,55 @@ pub(crate) impl ServerService for Backend {
         Ok(url)
     }
 
-    /// Tries to start the server
+    /// Starts, stops, restarts or kills the server.
+    ///
+    /// Starting and restarting are refused until every license the template
+    /// requires is accepted.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/start", method = POST)]
+    #[route("/{server_id}/power", method = POST)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, license::not_accepted, node::failure)]
-    async fn start_server(
+    async fn power_server(
         &self,
         #[special] auth: Authentication,
         server_id: ServerId,
+        action: PowerAction,
     ) -> Result<(), _> {
-        auth.require::<_, _, StartServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self.find_server::<StartServerError>(server_id).await?;
-        self.ensure_licenses_accepted::<StartServerError>(&server)
-            .await?;
+        auth.require::<_, _, PowerServerError>(server_id, ServerPermissions::POWER)?;
+        let server = self.find_server::<PowerServerError>(server_id).await?;
+        let node_server_id = server.node_server_id;
 
-        server
-            .node
-            .start_server(server.node_server_id)
-            .await
-            .map_err(node_failure("start server"))
-    }
-
-    /// Tries to stop the server
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/stop", method = POST)]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure)]
-    async fn stop_server(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-    ) -> Result<(), _> {
-        auth.require::<_, _, StopServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self.find_server::<StopServerError>(server_id).await?;
-        server
-            .node
-            .stop_server(server.node_server_id)
-            .await
-            .map_err(node_failure("stop server"))
-    }
-
-    /// Tries to restart the server
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/restart", method = POST)]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, license::not_accepted, node::failure)]
-    async fn restart_server(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-    ) -> Result<(), _> {
-        auth.require::<_, _, RestartServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self.find_server::<RestartServerError>(server_id).await?;
-        self.ensure_licenses_accepted::<RestartServerError>(&server)
-            .await?;
-
-        server
-            .node
-            .restart_server(server.node_server_id)
-            .await
-            .map_err(node_failure("restart server"))
-    }
-
-    /// Tries to kill the server
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/kill", method = POST)]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure)]
-    async fn kill_server(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-    ) -> Result<(), _> {
-        auth.require::<_, _, KillServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self.find_server::<KillServerError>(server_id).await?;
-        server
-            .node
-            .kill_server(server.node_server_id)
-            .await
-            .map_err(node_failure("kill server"))
+        match action {
+            PowerAction::Start => {
+                self.ensure_licenses_accepted::<PowerServerError>(&server)
+                    .await?;
+                server
+                    .node
+                    .start_server(node_server_id)
+                    .await
+                    .map_err(node_failure("start server"))
+            }
+            PowerAction::Restart => {
+                self.ensure_licenses_accepted::<PowerServerError>(&server)
+                    .await?;
+                server
+                    .node
+                    .restart_server(node_server_id)
+                    .await
+                    .map_err(node_failure("restart server"))
+            }
+            PowerAction::Stop => server
+                .node
+                .stop_server(node_server_id)
+                .await
+                .map_err(node_failure("stop server")),
+            PowerAction::Kill => server
+                .node
+                .kill_server(node_server_id)
+                .await
+                .map_err(node_failure("kill server")),
+        }
     }
 
     /// Deletes every file of the server.
@@ -976,7 +941,7 @@ pub(crate) impl ServerService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/licenses/{license_id}", method = POST)]
+    #[route("/{server_id}/licenses/{license_id}", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, license::not_found)]
     async fn accept_server_license(
         &self,

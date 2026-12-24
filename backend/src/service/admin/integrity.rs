@@ -46,7 +46,7 @@ pub(crate) impl IntegrityAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::INTEGRITY_VIEW`].
-    #[route("/run", method = PUT)]
+    #[route("/run", method = POST)]
     #[error(auth::{permission_denied, unreachable}, integrity::already_running, db::failure <- [sql:*])]
     async fn run_integrity_checks(
         &self,

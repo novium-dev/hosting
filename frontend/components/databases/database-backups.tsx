@@ -230,7 +230,7 @@ export function DatabaseBackups({
   const downloadUrl = (backup: StoredBackup) =>
     client.buildUrl({
       baseUrl: client.getConfig().baseUrl,
-      url: "/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}",
+      url: "/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}",
       path: { ...path, backup_id: backup.time },
     });
 

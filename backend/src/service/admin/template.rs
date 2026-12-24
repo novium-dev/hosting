@@ -90,7 +90,7 @@ pub(crate) impl TemplateAdminService for Backend {
     ///
     /// # Permissions
     /// Requires `AdminPermissions::SERVER_MANAGE`.
-    #[route("/resync", method = GET, query = [template])]
+    #[route("/resync/preview", method = GET, query = [template])]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], template::not_found)]
     async fn preview_template_resync(
         &self,

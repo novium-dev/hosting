@@ -289,7 +289,7 @@ impl Backend {
     }
 }
 
-#[service(path = "/schedule", tag = "schedule", no_sdk)]
+#[service(path = "/server/{server_id}/schedules", tag = "schedule", no_sdk)]
 pub(crate) impl ScheduleService for Backend {
     /// Lists the server's schedules, with the next time each enabled one fires.
     ///
@@ -298,7 +298,7 @@ pub(crate) impl ScheduleService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::SCHEDULE_VIEW`].
-    #[route("/{server_id}", method = GET)]
+    #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, server::not_found, db::failure <- [sql:*])]
     async fn list_schedules(
         &self,
@@ -341,7 +341,7 @@ pub(crate) impl ScheduleService for Backend {
     /// [`ServerPermissions::BACKUP_DELETE`] for a task with a retention policy
     /// and [`AdminPermissions::BACKUP_STORAGE_SELECT`] for a task that
     /// names a backup storage.
-    #[route("/{server_id}", method = PUT)]
+    #[route("", method = PUT)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -424,7 +424,7 @@ pub(crate) impl ScheduleService for Backend {
     /// [`ServerPermissions::BACKUP_DELETE`] for a task with a retention policy
     /// and [`AdminPermissions::BACKUP_STORAGE_SELECT`] for a task that
     /// names a backup storage.
-    #[route("/{server_id}/{schedule_id}", method = PATCH)]
+    #[route("/{schedule_id}", method = PATCH)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -491,7 +491,7 @@ pub(crate) impl ScheduleService for Backend {
     /// # Permissions
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`] and the permissions its
     /// tasks would need to be created.
-    #[route("/{server_id}/{schedule_id}/run", method = POST)]
+    #[route("/{schedule_id}/run", method = POST)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -539,7 +539,7 @@ pub(crate) impl ScheduleService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`].
-    #[route("/{server_id}/{schedule_id}", method = DELETE)]
+    #[route("/{schedule_id}", method = DELETE)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,

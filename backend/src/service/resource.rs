@@ -16,7 +16,7 @@ use crate::resources::{
 use crate::service::resource::resource_service_error::{
     InstallResourceError, ListInstalledResourcesError, ListResourceUpdatesError,
     ListResourceVersionsError, ResourceContextError, SearchResourcesError, SetResourceStateError,
-    UninstallResourceError, UpdateAllResourcesError, UpdateResourceError,
+    UninstallResourceError, UpdateResourcesError,
 };
 use crate::service::template::*;
 use crate::service::{
@@ -864,7 +864,7 @@ impl Backend {
     }
 }
 
-#[service(path = "/resource/{server_id}", tag = "resource", no_sdk)]
+#[service(path = "/server/{server_id}/resources", tag = "resource", no_sdk)]
 pub(crate) impl ResourceService for Backend {
     /// Reports which loaders and providers this server can browse.
     ///
@@ -1194,7 +1194,7 @@ pub(crate) impl ResourceService for Backend {
     /// Installing over an already-installed project replaces it: the new file
     /// is written first, then the previous one is removed, so a failed download
     /// leaves the working version in place.
-    #[route("/install", method = POST)]
+    #[route("/installed", method = POST)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::not_found, node::failure, resource::{invalid_payload, provider_unavailable, provider_disabled, provider_error, download_unavailable, missing, wrong_template}, file::{storage_unavailable, not_found, sandbox_violated, is_directory, quota_exceeded, already_exists}, modpack::already_running)]
     async fn install_resource(
         &self,
@@ -1296,90 +1296,54 @@ pub(crate) impl ResourceService for Backend {
         Ok(updates)
     }
 
-    /// Updates one installed resource to the newest compatible version.
-    #[route("/update", method = POST, query = [ provider, project, allow_prerelease ])]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::not_found, node::failure, template::{corrupted, unavailable}, resource::{invalid_payload, provider_unavailable, provider_disabled, provider_error, download_unavailable, missing, not_installed, wrong_template}, file::{storage_unavailable, not_found, sandbox_violated, is_directory, quota_exceeded, already_exists}, modpack::already_running)]
-    async fn update_resource(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-        provider: ResourceProvider,
-        project: String,
-        allow_prerelease: Option<bool>,
-    ) -> Result<InstalledResource, _> {
-        auth.require::<_, _, UpdateResourceError>(server_id, ServerPermissions::FILES_WRITE)?;
-
-        let server = self.find_server::<UpdateResourceError>(server_id).await?;
-
-        self.ensure_resources_editable::<UpdateResourceError>(&server)
-            .await?;
-
-        let resource = list_installed(&self.database, server_id)
-            .await?
-            .into_iter()
-            .find(|candidate| candidate.provider == provider && candidate.project == project)
-            .ok_or(UpdateResourceError::ResourceNotInstalled)?;
-
-        let (loaders, game_version) = self
-            .update_target(&server)
-            .await
-            .map_err(TemplateError::into::<UpdateResourceError>)?;
-
-        let latest = self
-            .available_update(
-                &resource,
-                &loaders,
-                game_version.as_deref(),
-                allow_prerelease.unwrap_or(false),
-            )
-            .await
-            .ok_or(UpdateResourceError::ResourceMissing)?;
-        let loader = *loaders
-            .get(&resource.resource_type)
-            .ok_or(UpdateResourceError::ResourceInvalidPayload)?;
-
-        self.install_version(
-            &server,
-            InstallRequest {
-                provider,
-                project: &project,
-                version: &latest.id,
-                loader,
-                title: Some(resource.title),
-                page_url: resource.page_url,
-            },
-        )
-        .await
-        .map_err(InstallError::into::<UpdateResourceError>)
-    }
-
-    /// Updates every installed resource that has a newer compatible version.
+    /// Updates installed resources that have a newer compatible version.
+    ///
+    /// With `provider` and `project` only that resource is updated, and it is an error when it
+    /// is not installed or has no update. Without them every installed resource is updated.
     ///
     /// Reports per resource instead of failing as a whole: with a dozen mods from
     /// four providers, one unreachable provider or one distribution-blocked file
     /// should not stop the rest from updating.
-    #[route("/update-all", method = POST, query = [ allow_prerelease ])]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::not_found, resource::wrong_template, template::{corrupted, unavailable}, modpack::already_running)]
-    async fn update_all_resources(
+    #[route("/updates", method = POST, query = [ provider, project, allow_prerelease ])]
+    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::not_found, resource::{wrong_template, invalid_payload, missing, not_installed}, template::{corrupted, unavailable}, modpack::already_running)]
+    async fn update_resources(
         &self,
         #[special] auth: Authentication,
         server_id: ServerId,
+        provider: Option<ResourceProvider>,
+        project: Option<String>,
         allow_prerelease: Option<bool>,
     ) -> Result<Vec<ResourceUpdateResult>, _> {
-        auth.require::<_, _, UpdateAllResourcesError>(server_id, ServerPermissions::FILES_WRITE)?;
+        auth.require::<_, _, UpdateResourcesError>(server_id, ServerPermissions::FILES_WRITE)?;
 
-        let server = self
-            .find_server::<UpdateAllResourcesError>(server_id)
+        let server = self.find_server::<UpdateResourcesError>(server_id).await?;
+
+        self.ensure_resources_editable::<UpdateResourcesError>(&server)
             .await?;
 
-        self.ensure_resources_editable::<UpdateAllResourcesError>(&server)
-            .await?;
+        let target = match (provider, project) {
+            (Some(provider), Some(project)) => Some((provider, project)),
+            (None, None) => None,
+            _ => return Err(UpdateResourcesError::ResourceInvalidPayload),
+        };
 
-        let recorded = list_installed(&self.database, server_id).await?;
+        let recorded: Vec<_> = list_installed(&self.database, server_id)
+            .await?
+            .into_iter()
+            .filter(|resource| {
+                target.as_ref().is_none_or(|(provider, project)| {
+                    resource.provider == *provider && resource.project == *project
+                })
+            })
+            .collect();
+        if target.is_some() && recorded.is_empty() {
+            return Err(UpdateResourcesError::ResourceNotInstalled);
+        }
+
         let (loaders, game_version) = self
             .update_target(&server)
             .await
-            .map_err(TemplateError::into::<UpdateAllResourcesError>)?;
+            .map_err(TemplateError::into::<UpdateResourcesError>)?;
 
         let mut results = Vec::new();
         for resource in recorded {
@@ -1392,6 +1356,9 @@ pub(crate) impl ResourceService for Backend {
                 )
                 .await
             else {
+                if target.is_some() {
+                    return Err(UpdateResourcesError::ResourceMissing);
+                }
                 continue;
             };
             let Some(loader) = loaders.get(&resource.resource_type).copied() else {

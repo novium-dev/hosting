@@ -1,8 +1,7 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermissions};
-use crate::db::project::ProjectId;
-use crate::db::route::domain::{self, RouteDomain};
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
+use crate::db::route::domain;
 use crate::db::route::{self, NewRoute, RouteStatus, decode_records};
 use crate::db::server::ports::{self, NetworkProtocol};
 use crate::db::server::{self, ServerId};
@@ -13,33 +12,16 @@ use crate::routes::{
     service_name,
 };
 use crate::service::route::route_service_error::{
-    CreateRouteError, DeleteRouteError, ListRouteDomainsError, ListRoutesError,
+    CreateRouteError, DeleteRouteError, ListRoutesError,
 };
 use crate::service::*;
 use serde::{Deserialize, Serialize};
 use tracing::error;
-use zelus::{define_query_variable, service};
+use zelus::service;
 
 const MIN_SUBDOMAIN_LENGTH: usize = 3;
 const PORT_COOLDOWN_HOURS: i32 = 6;
 const MANUAL_RECORD_TTL: u32 = 300;
-
-define_query_variable!(project "The project the domains are listed for");
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "mirrors the domain's flags in the api response"
-)]
-pub(crate) struct RouteDomainInfo {
-    pub(crate) id: i32,
-    pub(crate) domain: String,
-    pub(crate) https: bool,
-    pub(crate) private: bool,
-    pub(crate) custom: bool,
-    pub(crate) http_available: bool,
-    pub(crate) tcp_available: bool,
-}
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct RouteInfo {
@@ -76,79 +58,13 @@ pub(crate) fn route_address(kind: RouteKind, https: bool, fqdn: &str) -> String 
     }
 }
 
-impl Backend {
-    fn route_domain_info(&self, domain: RouteDomain) -> RouteDomainInfo {
-        let custom = !domain.is_platform();
-        RouteDomainInfo {
-            http_available: if custom {
-                self.config.routes.edge.is_some()
-            } else {
-                self.route_backends.supports(RouteKind::Http) && domain.pangolin_domain_id.is_some()
-            },
-            tcp_available: custom
-                || (self.route_backends.supports(RouteKind::Tcp)
-                    && domain.cloudflare_zone_id.is_some()),
-            custom,
-            id: domain.id,
-            domain: domain.domain,
-            https: domain.https,
-            private: domain.private,
-        }
-    }
-}
-
-#[service(path = "/route", tag = "route", no_sdk)]
+#[service(path = "/server/{server_id}/routes", tag = "route", no_sdk)]
 pub(crate) impl RouteService for Backend {
-    /// Lists the route domains that can be used for new routes.
-    ///
-    /// `http_available` and `tcp_available` tell which kinds of routes the domain can carry:
-    /// HTTP routes need Pangolin and a linked Pangolin domain, TCP routes need Cloudflare and a
-    /// resolved zone for the domain. On a project's own domain HTTP routes need the edge, and TCP
-    /// routes are always available since their records are created by the domain's owner.
-    ///
-    /// Private domains are only listed when the given project has been granted access to them,
-    /// or when the caller holds [`AdminPermissions::DOMAINS_VIEW`]. The given project's own
-    /// verified domains are listed with `custom` set.
-    #[route("/domains", method = GET, query = [project])]
-    #[error(auth::{permission_denied, unreachable}, project::not_found, db::failure <- [sql:*])]
-    async fn list_route_domains(
-        &self,
-        #[special] auth: Authentication,
-        project: Option<ProjectId>,
-    ) -> Result<Vec<RouteDomainInfo>, _> {
-        if auth.user_id().is_none() {
-            return Err(ListRouteDomainsError::AuthInvalid);
-        }
-
-        if let Some(project) = project {
-            auth.require::<_, _, ListRouteDomainsError>(project, ProjectPermissions::VIEW)?;
-        }
-
-        let all = auth.has((), AdminPermissions::DOMAINS_VIEW);
-
-        let granted = match project {
-            Some(project) => domain::granted_to(&*self.database, project).await?,
-            None => Vec::new(),
-        };
-
-        Ok(domain::list(&*self.database)
-            .await?
-            .into_iter()
-            .filter(|domain| {
-                domain.project.map_or_else(
-                    || all || !domain.private || granted.contains(&domain.id),
-                    |owner| domain.verified && project == Some(owner),
-                )
-            })
-            .map(|domain| self.route_domain_info(domain))
-            .collect())
-    }
-
     /// Lists all routes pointing at the server.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::ROUTES_VIEW`].
-    #[route("/{server_id}", method = GET)]
+    #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, server::not_found, db::failure <- [sql:*])]
     async fn list_routes(
         &self,
@@ -214,7 +130,7 @@ pub(crate) impl RouteService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::ROUTES_MANAGE`].
-    #[route("/{server_id}", method = PUT)]
+    #[route("", method = PUT)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -456,7 +372,7 @@ pub(crate) impl RouteService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::ROUTES_MANAGE`].
-    #[route("/{server_id}/{route_id}", method = DELETE)]
+    #[route("/{route_id}", method = DELETE)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,

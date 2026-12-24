@@ -7,15 +7,16 @@ use crate::auth::user::UserAuthentication;
 use crate::db::api_key::{self, ApiKey, ApiKeyFilter, NewApiKey};
 use crate::db::project::ProjectId;
 use crate::service::api_key::api_key_service_error::{
-    CreateApiKeyError, DeleteApiKeyError, ListProjectApiKeysError, UpdateApiKeyError,
+    CreateApiKeyError, DeleteApiKeyError, ListApiKeysError, UpdateApiKeyError,
 };
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
 use crate::service::error_project_not_found::FromProjectNotFound;
 use crate::utils::name::display_name;
 use serde::Serialize;
-use zelus::{define_path_variable, service};
+use zelus::{define_path_variable, define_query_variable, service};
 
 define_path_variable!(api_key_id "The API key ID");
+define_query_variable!(project "Only list the keys scoped to this project");
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct ApiKeyInfo {
@@ -56,41 +57,36 @@ pub(crate) struct CreatedApiKey {
 
 #[service(path = "/api-key", tag = "api_key", no_sdk)]
 pub(crate) impl ApiKeyService for Backend {
-    /// Lists the current user's API keys.
+    /// Lists API keys.
     ///
-    /// Both project-scoped and instance-wide keys are listed. Tokens are never
-    /// included — only the prefix that identifies them.
-    #[route("", method = GET)]
-    #[error(db::failure <- [sql:*], auth::unreachable)]
+    /// Without `project`, lists the current user's keys, both project-scoped and
+    /// instance-wide. With `project`, lists the keys scoped to that project: your own,
+    /// or every member's when you may manage the project's settings. Tokens are never
+    /// included, only the prefix that identifies them.
+    ///
+    /// # Permissions
+    /// With `project`, requires [`ProjectPermissions::VIEW`], and
+    /// [`ProjectPermissions::SETTINGS_MANAGE`] to list every member's keys.
+    #[route("", method = GET, query = [project])]
+    #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::not_found)]
     async fn list_api_keys(
         &self,
         #[special] auth: UserAuthentication,
+        project: Option<ProjectId>,
     ) -> Result<Vec<ApiKeyInfo>, _> {
-        let filter = ApiKeyFilter {
-            user: Some(auth.id),
-            project: None,
-        };
-        let keys = api_key::list(&*self.database, &filter, None).await?;
-        Ok(keys.into_iter().map(ApiKeyInfo::from).collect())
-    }
-
-    /// Lists the API keys scoped to a project.
-    ///
-    /// # Permissions
-    /// Requires `ProjectPermissions::VIEW`, which lists your own keys.
-    /// Requires `ProjectPermissions::SETTINGS_MANAGE` to also see the keys
-    /// other members created for this project.
-    #[route("/project/{project_id}", method = GET)]
-    #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::not_found)]
-    async fn list_project_api_keys(
-        &self,
-        #[special] auth: UserAuthentication,
-        project_id: ProjectId,
-    ) -> Result<Vec<ApiKeyInfo>, _> {
-        auth.require::<_, _, ListProjectApiKeysError>(project_id, ProjectPermissions::VIEW)?;
-        let filter = ApiKeyFilter {
-            user: (!auth.has(project_id, ProjectPermissions::SETTINGS_MANAGE)).then_some(auth.id),
-            project: Some(project_id),
+        let filter = match project {
+            Some(project_id) => {
+                auth.require::<_, _, ListApiKeysError>(project_id, ProjectPermissions::VIEW)?;
+                ApiKeyFilter {
+                    user: (!auth.has(project_id, ProjectPermissions::SETTINGS_MANAGE))
+                        .then_some(auth.id),
+                    project: Some(project_id),
+                }
+            }
+            None => ApiKeyFilter {
+                user: Some(auth.id),
+                project: None,
+            },
         };
         let keys = api_key::list(&*self.database, &filter, None).await?;
         Ok(keys.into_iter().map(ApiKeyInfo::from).collect())

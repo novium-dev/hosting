@@ -141,7 +141,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_VIEW`].
-    #[route("/host", method = GET)]
+    #[route("/hosts", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_database_hosts(
         &self,
@@ -175,7 +175,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
-    #[route("/host", method = PUT)]
+    #[route("/hosts", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, os::failure,
         group::not_found, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn create_database_host(
@@ -205,7 +205,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_VIEW`].
-    #[route("/host/registrations", method = GET)]
+    #[route("/hosts/registrations", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn list_database_host_registrations(
         &self,
@@ -248,7 +248,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
-    #[route("/host/registrations/{code}", method = PATCH)]
+    #[route("/hosts/registrations/{code}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found,
         group::not_found, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn update_database_host_registration(
@@ -280,7 +280,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
-    #[route("/host/registrations/{code}/extend", method = POST)]
+    #[route("/hosts/registrations/{code}/extend", method = POST)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found,
         db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn extend_database_host_registration(
@@ -303,7 +303,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
-    #[route("/host/{host_id}", method = PATCH)]
+    #[route("/hosts/{host_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found <- [sql:not_found],
         group::not_found <- [sql:foreign_key], input::name_invalid, db::failure <- [sql:*])]
     async fn update_database_host(
@@ -350,7 +350,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
-    #[route("/host/{host_id}", method = DELETE)]
+    #[route("/hosts/{host_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, database::{host_not_found, host_not_empty},
         db::failure <- [sql:*])]
     async fn delete_database_host(
@@ -376,7 +376,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_VIEW`].
-    #[route("/host/{host_id}/instance", method = GET)]
+    #[route("/hosts/{host_id}/instances", method = GET)]
     #[error(auth::{permission_denied, unreachable}, database::host_not_found,
         db::failure <- [sql:*])]
     async fn list_database_instances(
@@ -431,7 +431,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
-    #[route("/host/{host_id}/instance/{instance_id}", method = PATCH)]
+    #[route("/hosts/{host_id}/instances/{instance_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable},
         database::{host_not_found, instance_not_found, agent_error}, input::name_invalid,
         db::failure <- [sql:*])]
@@ -499,7 +499,7 @@ pub(crate) impl DatabaseAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
-    #[route("/host/{host_id}/instance/{instance_id}", method = DELETE)]
+    #[route("/hosts/{host_id}/instances/{instance_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable},
         database::{host_not_found, instance_not_found, agent_error},
         db::failure <- [sql:*])]

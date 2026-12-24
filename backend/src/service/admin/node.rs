@@ -17,8 +17,7 @@ use crate::registration::{NodeRegistration, Pending};
 use crate::service::admin::node::node_admin_service_error::{
     AddNodePortError, AvailablePortsError, CreateNodeError, DeleteNodeError, DeleteNodePortError,
     ExtendNodeRegistrationError, ListNodeGroupsError, ListNodeRegistrationsError, ListNodesError,
-    MetricsNodeError, UpdateMaintenanceError, UpdateNodeError, UpdateNodeOverallocationError,
-    UpdateNodeRegistrationError,
+    MetricsNodeError, SyncNodeError, UpdateNodeError, UpdateNodeRegistrationError,
 };
 use crate::service::error_node_invalid_host::FromNodeInvalidHost;
 use crate::service::*;
@@ -108,6 +107,14 @@ impl SetupNodeConfigRequest {
     }
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct NodeChanges {
+    #[serde(default)]
+    maintenance: Option<bool>,
+    #[serde(default)]
+    overallocation: Option<u16>,
+}
+
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct NodeRegistrationInfo {
     pub(crate) code: String,
@@ -160,15 +167,15 @@ pub(crate) impl NodeAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::NODES_MANAGE`].
-    #[route("/{node_id}", method = PATCH)]
+    #[route("/{node_id}/sync", method = POST)]
     #[error(node::{not_found, failure}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
-    async fn update_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeError>((), AdminPermissions::NODES_MANAGE)?;
+    async fn sync_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
+        auth.require::<_, _, SyncNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let node = self
             .node(node_id)
             .await
-            .ok_or(UpdateNodeError::NodeNotFound)?;
+            .ok_or(SyncNodeError::NodeNotFound)?;
 
         let BackendNodeConfig {
             base_url,
@@ -177,7 +184,7 @@ pub(crate) impl NodeAdminService for Backend {
             ssh_port,
         } = node.config().await.map_err(|err| {
             error!("Failed to pull config from node {node_id}: {err:?}");
-            UpdateNodeError::NodeFailure
+            SyncNodeError::NodeFailure
         })?;
 
         let mut tx = self.database.begin().await?;
@@ -339,32 +346,6 @@ pub(crate) impl NodeAdminService for Backend {
             return Err(DeleteNodeError::NodeNotEmpty);
         }
         node::delete(&mut *tx, node_id).await?;
-        self.sync(&mut tx, SyncTarget::Nodes).await?;
-        tx.commit().await?;
-
-        Ok(())
-    }
-
-    /// Updates maintenance mode for a node.
-    ///
-    /// # Permissions
-    /// Requires [`AdminPermissions::NODES_MANAGE`].
-    #[route("/{node_id}/maintenance", method = PATCH)]
-    #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
-    async fn update_maintenance(
-        &self,
-        #[special] auth: Authentication,
-        node_id: Uuid,
-        maintenance: bool,
-    ) -> Result<(), _> {
-        auth.require::<_, _, UpdateMaintenanceError>((), AdminPermissions::NODES_MANAGE)?;
-
-        if !self.node_exists(node_id).await {
-            return Err(UpdateMaintenanceError::NodeNotFound);
-        }
-
-        let mut tx = self.database.begin().await?;
-        node::set_maintenance(&mut *tx, node_id, maintenance).await?;
         self.sync(&mut tx, SyncTarget::Nodes).await?;
         tx.commit().await?;
 
@@ -547,32 +528,42 @@ pub(crate) impl NodeAdminService for Backend {
             .collect())
     }
 
-    /// Sets how far the node may be allocated beyond its hardware when servers are deployed
-    /// automatically, in percent. `120` allows 20% more cpu, memory, swap and disk to be
-    /// allocated than the node has.
+    /// Updates a node's maintenance mode and overallocation. Fields left out stay unchanged.
+    ///
+    /// `overallocation` is how far the node may be allocated beyond its hardware when servers
+    /// are deployed automatically, in percent. `120` allows 20% more cpu, memory, swap and disk
+    /// to be allocated than the node has.
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::NODES_MANAGE`].
-    #[route("/{node_id}/overallocation", method = PATCH)]
+    #[route("/{node_id}", method = PATCH)]
     #[error(node::{not_found, overallocation_invalid}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
-    async fn update_node_overallocation(
+    async fn update_node(
         &self,
         #[special] auth: Authentication,
         node_id: Uuid,
-        overallocation: u16,
+        changes: NodeChanges,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeOverallocationError>((), AdminPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, UpdateNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
-        if !(1..=MAX_OVERALLOCATION).contains(&overallocation) {
-            return Err(UpdateNodeOverallocationError::NodeOverallocationInvalid);
+        if changes
+            .overallocation
+            .is_some_and(|overallocation| !(1..=MAX_OVERALLOCATION).contains(&overallocation))
+        {
+            return Err(UpdateNodeError::NodeOverallocationInvalid);
         }
 
         if !self.node_exists(node_id).await {
-            return Err(UpdateNodeOverallocationError::NodeNotFound);
+            return Err(UpdateNodeError::NodeNotFound);
         }
 
         let mut tx = self.database.begin().await?;
-        node::set_overallocation(&mut *tx, node_id, overallocation).await?;
+        if let Some(maintenance) = changes.maintenance {
+            node::set_maintenance(&mut *tx, node_id, maintenance).await?;
+        }
+        if let Some(overallocation) = changes.overallocation {
+            node::set_overallocation(&mut *tx, node_id, overallocation).await?;
+        }
         self.sync(&mut tx, SyncTarget::Nodes).await?;
         tx.commit().await?;
 

@@ -312,7 +312,7 @@ impl Backend {
 }
 
 #[service(
-    path = "/project/{project_id}/instance/{instance_id}/database/{database_id}/backup",
+    path = "/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups",
     tag = "database",
     no_sdk
 )]

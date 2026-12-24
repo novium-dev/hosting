@@ -5,8 +5,7 @@ import {
   installResource,
   listInstalledResources,
   listResourceUpdates,
-  updateAllResources,
-  updateResource,
+  updateResources,
   listResourceVersions,
   resourceContext,
   searchResources,
@@ -166,41 +165,25 @@ export const listResourceUpdatesAction = authActionClient
     ),
   );
 
-export const updateResourceAction = authActionClient
+export const updateResourcesAction = authActionClient
   .inputSchema(
     z.object({
       serverId: serverSchema,
-      provider: providerSchema,
-      project: z.string().min(1),
+      target: z
+        .object({ provider: providerSchema, project: z.string().min(1) })
+        .optional(),
       allowPrerelease: z.boolean().default(false),
     }),
   )
   .action(async ({ parsedInput }) =>
     unwrap(
-      await updateResource({
+      await updateResources({
         path: { server_id: parsedInput.serverId },
         query: {
-          provider: parsedInput.provider,
-          project: parsedInput.project,
+          provider: parsedInput.target?.provider,
+          project: parsedInput.target?.project,
           allow_prerelease: parsedInput.allowPrerelease,
         },
-      }),
-      "Failed to update resource",
-    ),
-  );
-
-export const updateAllResourcesAction = authActionClient
-  .inputSchema(
-    z.object({
-      serverId: serverSchema,
-      allowPrerelease: z.boolean().default(false),
-    }),
-  )
-  .action(async ({ parsedInput }) =>
-    unwrap(
-      await updateAllResources({
-        path: { server_id: parsedInput.serverId },
-        query: { allow_prerelease: parsedInput.allowPrerelease },
       }),
       "Failed to update resources",
     ),

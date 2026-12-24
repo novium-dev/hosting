@@ -98,7 +98,7 @@ export function InstanceDatabases({
   const exportUrl = (databaseId: string) =>
     client.buildUrl({
       baseUrl: client.getConfig().baseUrl,
-      url: "/project/{project_id}/instance/{instance_id}/database/{database_id}/export",
+      url: "/project/{project_id}/instances/{instance_id}/databases/{database_id}/export",
       path: {
         project_id: projectId,
         instance_id: instanceId,

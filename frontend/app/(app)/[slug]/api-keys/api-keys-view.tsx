@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiKeysTable } from "@/components/api-keys/api-keys-table";
 import { CreateApiKeyDialog } from "@/components/api-keys/create-api-key-dialog";
-import { listProjectApiKeys } from "@/lib/api";
+import { listApiKeys } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import {
   ProjectPermission,
@@ -29,8 +29,8 @@ export function ApiKeysView({ projectId, permissions }: ApiKeysViewProps) {
     isLoading,
     mutate,
   } = useSWR(["project-api-keys", projectId], async () => {
-    const response = await listProjectApiKeys({
-      path: { project_id: projectId },
+    const response = await listApiKeys({
+      query: { project: projectId },
     });
     if (response.error) {
       throw new Error(

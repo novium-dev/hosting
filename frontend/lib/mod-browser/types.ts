@@ -10,7 +10,7 @@ import type {
   ModpackStatusResponse,
   ModpackVersionsResponse,
   ResourceKind,
-  UpdateAllResourcesResponse,
+  UpdateResourcesResponse,
   ListResourceVersionsResponse,
   ResourceContextResponse,
   ResourceLoader,
@@ -29,7 +29,7 @@ export type ResourceContext = ResourceContextResponse;
 export type ModpackJob = NonNullable<ModpackStatusResponse>;
 export type ModpackVersions = NonNullable<ModpackVersionsResponse>;
 export type ResourceUpdate = ListResourceUpdatesResponse[number];
-export type ResourceUpdateResult = UpdateAllResourcesResponse[number];
+export type ResourceUpdateResult = UpdateResourcesResponse[number];
 export type ResourceInstallResult = InstallResourceResponse;
 
 export type {

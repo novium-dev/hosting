@@ -365,7 +365,7 @@ impl Backend {
     }
 }
 
-#[service(path = "/project/{project_id}/instance", tag = "database", no_sdk)]
+#[service(path = "/project/{project_id}/instances", tag = "database", no_sdk)]
 pub(crate) impl DatabaseService for Backend {
     /// Lists the project's database instances with their live state.
     ///
@@ -495,7 +495,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::VIEW`].
-    #[route("/{instance_id}/database", method = GET)]
+    #[route("/{instance_id}/databases", method = GET)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
     async fn list_instance_databases(
@@ -526,7 +526,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::MANAGE`].
-    #[route("/{instance_id}/database", method = PUT)]
+    #[route("/{instance_id}/databases", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, name_invalid, agent_error}, db::failure <- [sql:*])]
     async fn create_instance_database(
@@ -556,11 +556,13 @@ pub(crate) impl DatabaseService for Backend {
         Ok(InstanceDatabaseInfo { database })
     }
 
-    /// Deletes a database together with every user granted on it.
+    /// Deletes a database together with every user granted on it. For engines
+    /// without named databases (Redis), `database_id` is the instance's id and
+    /// the whole instance is deleted.
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::MANAGE`].
-    #[route("/{instance_id}/database/{database_id}", method = DELETE)]
+    #[route("/{instance_id}/databases/{database_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
     async fn delete_instance_database(
@@ -576,22 +578,30 @@ pub(crate) impl DatabaseService for Backend {
             .require_instance::<DeleteInstanceDatabaseError>(project_id, instance_id)
             .await?;
 
-        instance
-            .host
-            .sdk
-            .delete_database(instance.id, database_id)
-            .await
-            .map_err(agent_failure::<DeleteInstanceDatabaseError>)?;
+        if instance.kind.has_named_databases() {
+            instance
+                .host
+                .sdk
+                .delete_database(instance.id, database_id)
+                .await
+                .map_err(agent_failure::<DeleteInstanceDatabaseError>)?;
+            backup_job::delete(&*self.database, instance.id, database_id).await?;
+            return Ok(());
+        }
 
-        backup_job::delete(&*self.database, instance.id, database_id).await?;
-        Ok(())
+        if database_id != instance.id {
+            return Err(DeleteInstanceDatabaseError::DatabaseInstanceNotFound);
+        }
+
+        self.remove_instance::<DeleteInstanceDatabaseError>(instance)
+            .await
     }
 
     /// Downloads a dump of a database without storing it as a backup.
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::EXPORT`].
-    #[route("/{instance_id}/database/{database_id}/export", method = GET, raw)]
+    #[route("/{instance_id}/databases/{database_id}/export", method = GET, raw)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, not_found, offline, backup_unsupported, agent_error},
         db::failure <- [sql:*])]
@@ -649,7 +659,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::VIEW`].
-    #[route("/{instance_id}/user", method = GET)]
+    #[route("/{instance_id}/users", method = GET)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
     async fn list_instance_users(
@@ -694,7 +704,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::USERS_MANAGE`].
-    #[route("/{instance_id}/user", method = PUT)]
+    #[route("/{instance_id}/users", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, name_invalid, agent_error}, db::failure <- [sql:*])]
     async fn create_instance_user(
@@ -732,7 +742,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::USERS_MANAGE`].
-    #[route("/{instance_id}/user/{user_id}/grants", method = PUT)]
+    #[route("/{instance_id}/users/{user_id}/grants", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, user_not_found, agent_error}, db::failure <- [sql:*])]
     async fn set_instance_user_grants(
@@ -766,7 +776,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::USERS_MANAGE`].
-    #[route("/{instance_id}/user/{user_id}", method = DELETE)]
+    #[route("/{instance_id}/users/{user_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
     async fn delete_instance_user(
@@ -797,7 +807,7 @@ pub(crate) impl DatabaseService for Backend {
     ///
     /// # Permissions
     /// Requires [`DatabasePermissions::USERS_MANAGE`].
-    #[route("/{instance_id}/user/{user_id}/rotate", method = POST)]
+    #[route("/{instance_id}/users/{user_id}/rotate", method = POST)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
     async fn rotate_instance_user_password(

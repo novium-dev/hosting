@@ -195,7 +195,7 @@ pub(crate) impl ServerAdminService for Backend {
     /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
     /// Requires [`ServerPermissions::BACKUP_CREATE`] and a free backup slot to
     /// take a backup, and [`ServerPermissions::FILES_WRITE`] to wipe.
-    #[route("/{server_id}/template", method = POST)]
+    #[route("/{server_id}/template", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*],
         server::{not_found, unavailable},
         node::failure,
@@ -322,7 +322,7 @@ pub(crate) impl ServerAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
-    #[route("/{server_id}/project", method = POST)]
+    #[route("/{server_id}/project", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*],
         server::not_found,
         project::not_found <- [sql:foreign_key],
@@ -431,7 +431,7 @@ pub(crate) impl ServerAdminService for Backend {
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::VIEW`] and [`AdminPermissions::SERVER_MANAGE`].
-    #[route("/{server_id}/ports/{port_id}", method = POST)]
+    #[route("/{server_id}/ports/{port_id}", method = PATCH)]
     #[error(
     auth::{permission_denied, unreachable},
     db::failure <- [sql:*],

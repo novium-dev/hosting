@@ -1292,7 +1292,7 @@ impl Backend {
     }
 }
 
-#[service(path = "/modpack/{server_id}", tag = "modpack", no_sdk)]
+#[service(path = "/server/{server_id}/modpack", tag = "modpack", no_sdk)]
 pub(crate) impl ModpackService for Backend {
     /// Progress of this server's modpack install, if one has run.
     ///
@@ -1331,7 +1331,7 @@ pub(crate) impl ModpackService for Backend {
     /// cannot start. `backup` creates a backup right before the switch-over.
     ///
     /// Returns as soon as the job is accepted. Progress is polled from
-    /// `GET /modpack/{id}`. The server has to stay stopped while it runs.
+    /// `GET /server/{id}/modpack`. The server has to stay stopped while it runs.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::FILES_WRITE`], and

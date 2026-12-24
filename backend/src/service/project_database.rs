@@ -2,7 +2,7 @@ use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::DatabasePermissions;
-use crate::db::database::{ProjectInstance, backup_job};
+use crate::db::database::ProjectInstance;
 use crate::db::project::ProjectId;
 use crate::service::database::{
     InstanceUserInfo, Provision, agent_failure, connection_info, validate_username,
@@ -10,7 +10,7 @@ use crate::service::database::{
 use crate::service::error_database_agent_error::FromDatabaseAgentError;
 use crate::service::error_database_engine_starting::FromDatabaseEngineStarting;
 use crate::service::project_database::project_database_service_error::{
-    CreateProjectDatabaseError, DeleteProjectDatabaseError, ListProjectDatabasesError,
+    CreateProjectDatabaseError, ListProjectDatabasesError,
 };
 use core::time::Duration;
 use database_agent_common::service::database::DatabaseService as _;
@@ -190,7 +190,7 @@ async fn create_owner(
     }
 }
 
-#[service(path = "/project/{project_id}/database", tag = "database", no_sdk)]
+#[service(path = "/project/{project_id}/databases", tag = "database", no_sdk)]
 pub(crate) impl ProjectDatabaseService for Backend {
     /// Lists every database of the project across its instances, each with the
     /// users granted on it and their connection strings.
@@ -358,46 +358,5 @@ pub(crate) impl ProjectDatabaseService for Backend {
             Some(&database),
             vec![user],
         ))
-    }
-
-    /// Deletes a database together with every user granted on it. For engines
-    /// without named databases (Redis), `database_id` is the instance's id and
-    /// the whole instance is deleted.
-    ///
-    /// # Permissions
-    /// Requires [`DatabasePermissions::MANAGE`].
-    #[route("/{instance_id}/{database_id}", method = DELETE)]
-    #[error(auth::{permission_denied, unreachable}, project::not_found,
-        database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
-    async fn delete_project_database(
-        &self,
-        #[special] auth: Authentication,
-        project_id: ProjectId,
-        instance_id: Uuid,
-        database_id: Uuid,
-    ) -> Result<(), _> {
-        auth.require::<_, _, DeleteProjectDatabaseError>(project_id, DatabasePermissions::MANAGE)?;
-
-        let instance = self
-            .require_instance::<DeleteProjectDatabaseError>(project_id, instance_id)
-            .await?;
-
-        if instance.kind.has_named_databases() {
-            instance
-                .host
-                .sdk
-                .delete_database(instance.id, database_id)
-                .await
-                .map_err(agent_failure::<DeleteProjectDatabaseError>)?;
-            backup_job::delete(&*self.database, instance.id, database_id).await?;
-            return Ok(());
-        }
-
-        if database_id != instance.id {
-            return Err(DeleteProjectDatabaseError::DatabaseInstanceNotFound);
-        }
-
-        self.remove_instance::<DeleteProjectDatabaseError>(instance)
-            .await
     }
 }

@@ -4,8 +4,8 @@ use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, ServerPermissions};
 use crate::db::server::ServerId;
 use crate::service::backup::backup_service_error::{
-    CreateBackupError, CreateBackupWithStorageError, DeleteBackupError, DownloadBackupError,
-    ListBackupsError, RealtimeDownloadBackupError, RestoreBackupError, UpdateBackupError,
+    CreateBackupError, DeleteBackupError, DownloadBackupError, ListBackupsError,
+    RealtimeDownloadBackupError, RestoreBackupError, UpdateBackupError,
 };
 use crate::utils::{PageSplit, PageSplitExtension as _, Paged};
 use daemon_common::service::backup::BackupResponseEntry;
@@ -17,6 +17,7 @@ use tracing::error;
 use zelus::{define_query_variable, service};
 
 define_query_variable!(name "The name to give the backup");
+define_query_variable!(storage "The backup storage to create the backup on");
 define_query_variable!(protected "Whether the backup is exempt from retention policies");
 
 fn backup_name(name: Option<String>) -> Option<String> {
@@ -24,7 +25,7 @@ fn backup_name(name: Option<String>) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-#[service(path = "/backup/{server_id}", tag = "backup", no_sdk)]
+#[service(path = "/server/{server_id}/backups", tag = "backup", no_sdk)]
 pub(crate) impl BackupService for Backend {
     /// Lists the server's backups.
     ///
@@ -67,82 +68,60 @@ pub(crate) impl BackupService for Backend {
             .collect_paged(page))
     }
 
-    /// Creates a backup on whichever suitable storage the node picks.
+    /// Creates a backup.
+    ///
+    /// Without `storage` the node picks a suitable backup storage itself.
     ///
     /// # Permissions
-    /// Requires [`ServerPermissions::BACKUP_CREATE`].
-    #[route("", method = PUT, query = [name])]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure, backup::{storage_unavailable, no_suitable_storage_found, limit_exceeded})]
+    /// Requires [`ServerPermissions::BACKUP_CREATE`], and
+    /// [`AdminPermissions::BACKUP_STORAGE_SELECT`] to pick the `storage`.
+    #[route("", method = PUT, query = [name, storage])]
+    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure, backup::{storage_unavailable, storage_not_found, storage_incompatible, no_suitable_storage_found, limit_exceeded})]
     async fn create_backup(
         &self,
         #[special] auth: Authentication,
         server_id: ServerId,
         name: Option<String>,
+        storage: Option<String>,
     ) -> Result<i64, _> {
         auth.require::<_, _, CreateBackupError>(server_id, ServerPermissions::BACKUP_CREATE)?;
+        if storage.is_some() {
+            auth.require::<_, _, CreateBackupError>((), AdminPermissions::BACKUP_STORAGE_SELECT)?;
+        }
 
         let server = self.find_server::<CreateBackupError>(server_id).await?;
         server
             .ensure_backup_slot::<CreateBackupError>(auth.has((), AdminPermissions::LIMITS_BYPASS))
             .await?;
-        server.create_backup(backup_name(name)).await
-    }
 
-    /// Creates a backup on the given storage.
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::BACKUP_CREATE`] and [`AdminPermissions::BACKUP_STORAGE_SELECT`].
-    #[route("/{backup_storage}", method = PUT, query = [name])]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure, backup::{storage_unavailable, storage_not_found, storage_incompatible, limit_exceeded})]
-    async fn create_backup_with_storage(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-        backup_storage: String,
-        name: Option<String>,
-    ) -> Result<i64, _> {
-        auth.require::<_, _, CreateBackupWithStorageError>(
-            server_id,
-            ServerPermissions::BACKUP_CREATE,
-        )?;
-        auth.require::<_, _, CreateBackupWithStorageError>(
-            (),
-            AdminPermissions::BACKUP_STORAGE_SELECT,
-        )?;
-
-        let server = self
-            .find_server::<CreateBackupWithStorageError>(server_id)
-            .await?;
-        server
-            .ensure_backup_slot::<CreateBackupWithStorageError>(
-                auth.has((), AdminPermissions::LIMITS_BYPASS),
-            )
-            .await?;
+        let Some(storage) = storage else {
+            return server.create_backup(backup_name(name)).await;
+        };
 
         server
             .node
-            .server_create_backup(server.node_server_id, backup_storage, backup_name(name))
+            .server_create_backup(server.node_server_id, storage, backup_name(name))
             .await
             .map_err(|err| match err {
                 ServerCreateBackupError::Communication(_) => {
                     error!("Failed to request backup creation: {:?}", err);
-                    CreateBackupWithStorageError::NodeFailure
+                    CreateBackupError::NodeFailure
                 }
                 ServerCreateBackupError::AuthInvalid
                 | ServerCreateBackupError::StorageNotFound
                 | ServerCreateBackupError::SqlFailure
                 | ServerCreateBackupError::StorageFailure => {
                     error!("Failed to create backup: {:?}", err);
-                    CreateBackupWithStorageError::NodeFailure
+                    CreateBackupError::NodeFailure
                 }
                 ServerCreateBackupError::StorageMutexLocked => {
-                    CreateBackupWithStorageError::BackupStorageUnavailable
+                    CreateBackupError::BackupStorageUnavailable
                 }
                 ServerCreateBackupError::BackupStorageIncompatible => {
-                    CreateBackupWithStorageError::BackupStorageIncompatible
+                    CreateBackupError::BackupStorageIncompatible
                 }
                 ServerCreateBackupError::BackupStorageLocationNotFound => {
-                    CreateBackupWithStorageError::BackupStorageNotFound
+                    CreateBackupError::BackupStorageNotFound
                 }
             })
     }
@@ -267,7 +246,7 @@ pub(crate) impl BackupService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::FILES_READ`].
-    #[route("/rt", method = GET, query = [ compression ])]
+    #[route("/stream", method = GET, query = [ compression ])]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::{not_found}, backup::compression_not_allowed)]
     async fn realtime_download_backup(
         &self,
