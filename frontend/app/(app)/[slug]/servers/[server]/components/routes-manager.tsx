@@ -123,14 +123,14 @@ export function RoutesManager({
       }
 
       const project = serverResponse.data?.project;
-      const domainsResponse = await listRouteDomains(
-        project ? { query: { project } } : {},
-      );
+      const domainsResponse = project
+        ? await listRouteDomains({ path: { project_id: project } })
+        : undefined;
 
       return {
         routes: routesResponse.data,
         ports: serverResponse.data?.network?.ports ?? [],
-        domains: domainsResponse.data ?? [],
+        domains: domainsResponse?.data ?? [],
       };
     },
     {

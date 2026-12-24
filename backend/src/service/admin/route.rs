@@ -1,8 +1,9 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use crate::db::project::ProjectId;
-use crate::db::route::RouteStatus;
+use crate::db::route::domain::{self, DomainSettings, NewPlatformDomain};
+use crate::db::route::{self, RouteStatus};
 use crate::db::server::ServerId;
 use crate::routes::{RouteError, RouteKind, is_valid_domain, route_fqdn};
 use crate::service::admin::route::route_admin_service_error::{
@@ -10,9 +11,9 @@ use crate::service::admin::route::route_admin_service_error::{
     DenyDomainProjectError, ListDomainRoutesError, ListRouteDomainsAdminError,
     ResolveDomainZoneError, RouteBackendsError, UpdateRouteDomainError,
 };
+use crate::service::route::route_address;
 use crate::service::*;
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_scalar};
 use tracing::warn;
 use zelus::service;
 
@@ -81,11 +82,11 @@ pub(crate) impl RouteAdminService for Backend {
     /// Cloudflare carries TCP routes (SRV records), Pangolin carries HTTP routes.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_VIEW`].
+    /// Requires [`AdminPermissions::DOMAINS_VIEW`].
     #[route("/backends", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn route_backends(&self, #[special] auth: Authentication) -> Result<RouteBackendInfo, _> {
-        auth.require::<_, _, RouteBackendsError>((), ManagementPermissions::DOMAINS_VIEW)?;
+        auth.require::<_, _, RouteBackendsError>((), AdminPermissions::DOMAINS_VIEW)?;
 
         Ok(RouteBackendInfo {
             cloudflare: self.route_backends.supports(RouteKind::Tcp),
@@ -96,32 +97,24 @@ pub(crate) impl RouteAdminService for Backend {
     /// Lists every route domain on this instance.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_VIEW`].
+    /// Requires [`AdminPermissions::DOMAINS_VIEW`].
     #[route("/domains", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_route_domains_admin(
         &self,
         #[special] auth: Authentication,
     ) -> Result<Vec<RouteDomainAdminInfo>, _> {
-        auth.require::<_, _, ListRouteDomainsAdminError>((), ManagementPermissions::DOMAINS_VIEW)?;
+        auth.require::<_, _, ListRouteDomainsAdminError>((), AdminPermissions::DOMAINS_VIEW)?;
 
         let mut domains = Vec::new();
-        for domain in self.route_domains(&*self.database).await? {
+        for domain in domain::list(&*self.database).await? {
             if !domain.is_platform() {
                 continue;
             }
 
-            let routes = query_scalar!(
-                r#"SELECT COUNT(*) AS "count!" FROM routes WHERE domain = $1"#,
-                domain.id
-            )
-            .fetch_one(&*self.database)
-            .await?;
-
             domains.push(RouteDomainAdminInfo {
-                projects: self
-                    .route_domain_projects(&*self.database, domain.id)
-                    .await?,
+                routes: route::count_for_domain(&*self.database, domain.id).await?,
+                projects: domain::projects(&*self.database, domain.id).await?,
                 http_available: self.route_backends.supports(RouteKind::Http)
                     && domain.pangolin_domain_id.is_some(),
                 tcp_available: self.route_backends.supports(RouteKind::Tcp)
@@ -132,7 +125,6 @@ pub(crate) impl RouteAdminService for Backend {
                 cloudflare_zone_id: domain.cloudflare_zone_id,
                 https: domain.https,
                 private: domain.private,
-                routes,
             });
         }
 
@@ -142,7 +134,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Lists every route pointing at the domain, across all projects.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_VIEW`].
+    /// Requires [`AdminPermissions::DOMAINS_VIEW`].
     #[route("/domains/{domain_id}/routes", method = GET)]
     #[error(auth::{permission_denied, unreachable}, route::domain_not_found, db::failure <- [sql:*])]
     async fn list_domain_routes(
@@ -150,56 +142,23 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         domain_id: i32,
     ) -> Result<Vec<DomainRouteInfo>, _> {
-        auth.require::<_, _, ListDomainRoutesError>((), ManagementPermissions::DOMAINS_VIEW)?;
+        auth.require::<_, _, ListDomainRoutesError>((), AdminPermissions::DOMAINS_VIEW)?;
 
-        let domain = self
-            .route_domain(&*self.database, domain_id)
+        let domain = domain::find(&*self.database, domain_id)
             .await?
             .ok_or(ListDomainRoutesError::RouteDomainNotFound)?;
 
-        let rows = query!(
-            r#"SELECT
-                routes.id,
-                routes.subdomain,
-                routes.port,
-                routes.kind AS "kind: RouteKind",
-                routes.service,
-                routes.https,
-                routes.status AS "status: RouteStatus",
-                lower(server_ports.external_port) AS "external_port!",
-                servers.id AS "server: ServerId",
-                servers.name AS server_name,
-                projects.id AS "project: ProjectId",
-                projects.slug AS project_slug,
-                projects.name AS project_name
-               FROM routes
-               JOIN servers ON servers.id = routes.server
-               JOIN projects ON projects.id = servers.project
-               JOIN server_ports ON server_ports.id = routes.port
-               WHERE routes.domain = $1
-               ORDER BY routes.subdomain"#,
-            domain_id
-        )
-        .fetch_all(&*self.database)
-        .await?;
-
-        Ok(rows
+        Ok(route::list_for_domain(&*self.database, domain_id)
+            .await?
             .into_iter()
             .map(|row| {
                 let fqdn = route_fqdn(&row.subdomain, &domain.domain);
-                let address = match row.kind {
-                    RouteKind::Http => {
-                        let scheme = if row.https { "https" } else { "http" };
-                        format!("{scheme}://{fqdn}")
-                    }
-                    RouteKind::Tcp | RouteKind::Udp => fqdn.clone(),
-                };
 
                 DomainRouteInfo {
                     id: row.id,
                     subdomain: row.subdomain,
+                    address: route_address(row.kind, row.https, &fqdn),
                     fqdn,
-                    address,
                     kind: row.kind,
                     service: row.service,
                     https: row.https,
@@ -224,7 +183,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// until the zone is resolved (see the zone endpoint).
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, route::{domain_invalid, domain_exists}, db::failure <- [sql:*])]
     async fn create_route_domain(
@@ -232,38 +191,27 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         payload: RouteDomainPayload,
     ) -> Result<i32, _> {
-        auth.require::<_, _, CreateRouteDomainError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, CreateRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
         let domain = payload.domain.trim().to_lowercase();
         if !is_valid_domain(&domain) {
             return Err(CreateRouteDomainError::RouteDomainInvalid);
         }
 
-        let id = query!(
-            r#"INSERT INTO route_domains (domain, pangolin_domain_id, https, private)
-               VALUES ($1, $2, $3, $4)
-               ON CONFLICT (domain) WHERE project IS NULL OR verified_at IS NOT NULL DO NOTHING
-               RETURNING id"#,
-            domain,
-            payload.pangolin_domain_id,
-            payload.https.unwrap_or(true),
-            payload.private.unwrap_or(false),
-        )
-        .fetch_optional(&*self.database)
+        let id = NewPlatformDomain {
+            domain: &domain,
+            pangolin_domain_id: payload.pangolin_domain_id.as_deref(),
+            https: payload.https.unwrap_or(true),
+            private: payload.private.unwrap_or(false),
+        }
+        .insert(&*self.database)
         .await?
-        .map(|row| row.id)
         .ok_or(CreateRouteDomainError::RouteDomainExists)?;
 
         if self.route_backends.supports(RouteKind::Tcp) {
             match self.route_backends.zone(&domain).await {
                 Ok(zone) => {
-                    query!(
-                        "UPDATE route_domains SET cloudflare_zone_id = $1 WHERE id = $2",
-                        zone,
-                        id,
-                    )
-                    .execute(&*self.database)
-                    .await?;
+                    domain::set_zone(&*self.database, id, &zone).await?;
                 }
                 Err(err) => {
                     warn!("Unable to resolve the Cloudflare zone of {domain}: {err:?}");
@@ -280,7 +228,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// instance because it was added to Cloudflare afterwards.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}/zone", method = POST)]
     #[error(auth::{permission_denied, unreachable}, route::{domain_not_found, zone_not_found, kind_unavailable, backend_unavailable, backend_error}, db::failure <- [sql:*])]
     async fn resolve_domain_zone(
@@ -288,10 +236,9 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         domain_id: i32,
     ) -> Result<String, _> {
-        auth.require::<_, _, ResolveDomainZoneError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, ResolveDomainZoneError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        let domain = self
-            .route_domain(&*self.database, domain_id)
+        let domain = domain::find(&*self.database, domain_id)
             .await?
             .ok_or(ResolveDomainZoneError::RouteDomainNotFound)?;
 
@@ -311,13 +258,7 @@ pub(crate) impl RouteAdminService for Backend {
                 RouteError::Rejected => ResolveDomainZoneError::RouteBackendError,
             })?;
 
-        query!(
-            "UPDATE route_domains SET cloudflare_zone_id = $1 WHERE id = $2",
-            zone,
-            domain_id,
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::set_zone(&*self.database, domain_id, &zone).await?;
 
         Ok(zone)
     }
@@ -327,7 +268,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Existing routes keep the settings they were provisioned with.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, route::domain_not_found, db::failure <- [sql:*])]
     async fn update_route_domain(
@@ -336,26 +277,21 @@ pub(crate) impl RouteAdminService for Backend {
         domain_id: i32,
         payload: RouteDomainUpdatePayload,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateRouteDomainError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, UpdateRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        let domain = self
-            .route_domain(&*self.database, domain_id)
+        let domain = domain::find(&*self.database, domain_id)
             .await?
             .ok_or(UpdateRouteDomainError::RouteDomainNotFound)?;
 
-        query!(
-            r#"UPDATE route_domains
-               SET pangolin_domain_id = $1, https = $2, private = $3
-               WHERE id = $4"#,
-            payload.pangolin_domain_id.or(domain.pangolin_domain_id),
-            payload.https.unwrap_or(domain.https),
-            payload.private.unwrap_or(domain.private),
-            domain_id,
-        )
-        .execute(&*self.database)
-        .await?;
-
-        Ok(())
+        DomainSettings {
+            pangolin_domain_id: payload.pangolin_domain_id.or(domain.pangolin_domain_id),
+            https: payload.https.unwrap_or(domain.https),
+            private: payload.private.unwrap_or(domain.private),
+        }
+        .update(&*self.database, domain_id)
+        .await?
+        .then_some(())
+        .ok_or(UpdateRouteDomainError::RouteDomainNotFound)
     }
 
     /// Deletes a route domain.
@@ -363,7 +299,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// A domain that still has routes cannot be deleted.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, route::{domain_not_found, domain_in_use}, db::failure <- [sql:*])]
     async fn delete_route_domain(
@@ -371,30 +307,17 @@ pub(crate) impl RouteAdminService for Backend {
         #[special] auth: Authentication,
         domain_id: i32,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteRouteDomainError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, DeleteRouteDomainError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        if self
-            .route_domain(&*self.database, domain_id)
-            .await?
-            .is_none()
-        {
+        if domain::find(&*self.database, domain_id).await?.is_none() {
             return Err(DeleteRouteDomainError::RouteDomainNotFound);
         }
 
-        let routes = query_scalar!(
-            r#"SELECT COUNT(*) AS "count!" FROM routes WHERE domain = $1"#,
-            domain_id
-        )
-        .fetch_one(&*self.database)
-        .await?;
-
-        if routes > 0 {
+        if route::count_for_domain(&*self.database, domain_id).await? > 0 {
             return Err(DeleteRouteDomainError::RouteDomainInUse);
         }
 
-        query!("DELETE FROM route_domains WHERE id = $1", domain_id)
-            .execute(&*self.database)
-            .await?;
+        domain::delete(&*self.database, domain_id).await?;
 
         Ok(())
     }
@@ -402,7 +325,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Grants a project access to a private route domain.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}/projects/{project_id}", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, route::domain_not_found, project::not_found <- [sql:foreign_key], db::failure <- [sql:*])]
     async fn allow_domain_project(
@@ -411,25 +334,13 @@ pub(crate) impl RouteAdminService for Backend {
         domain_id: i32,
         project_id: ProjectId,
     ) -> Result<(), _> {
-        auth.require::<_, _, AllowDomainProjectError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, AllowDomainProjectError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        if self
-            .route_domain(&*self.database, domain_id)
-            .await?
-            .is_none()
-        {
+        if domain::find(&*self.database, domain_id).await?.is_none() {
             return Err(AllowDomainProjectError::RouteDomainNotFound);
         }
 
-        query!(
-            r#"INSERT INTO route_domain_projects (domain, project)
-               VALUES ($1, $2)
-               ON CONFLICT (domain, project) DO NOTHING"#,
-            domain_id,
-            &project_id,
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::grant(&*self.database, domain_id, project_id).await?;
 
         Ok(())
     }
@@ -437,7 +348,7 @@ pub(crate) impl RouteAdminService for Backend {
     /// Revokes a project's access to a private route domain.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::DOMAINS_MANAGE`].
+    /// Requires [`AdminPermissions::DOMAINS_MANAGE`].
     #[route("/domains/{domain_id}/projects/{project_id}", method = DELETE)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn deny_domain_project(
@@ -446,15 +357,9 @@ pub(crate) impl RouteAdminService for Backend {
         domain_id: i32,
         project_id: ProjectId,
     ) -> Result<(), _> {
-        auth.require::<_, _, DenyDomainProjectError>((), ManagementPermissions::DOMAINS_MANAGE)?;
+        auth.require::<_, _, DenyDomainProjectError>((), AdminPermissions::DOMAINS_MANAGE)?;
 
-        query!(
-            "DELETE FROM route_domain_projects WHERE domain = $1 AND project = $2",
-            domain_id,
-            &project_id,
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::revoke(&*self.database, domain_id, project_id).await?;
 
         Ok(())
     }

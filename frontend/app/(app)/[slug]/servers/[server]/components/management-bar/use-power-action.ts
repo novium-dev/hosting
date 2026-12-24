@@ -2,20 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import {
-  killServer,
-  restartServer,
-  startServer,
-  stopServer,
-  type PowerAction,
-} from "@/lib/api";
-
-const REQUESTS = {
-  start: startServer,
-  stop: stopServer,
-  restart: restartServer,
-  kill: killServer,
-} satisfies Record<PowerAction, unknown>;
+import { powerServer, type PowerAction } from "@/lib/api";
 
 export function usePowerAction(serverId: string) {
   const { t } = useTranslation();
@@ -25,8 +12,9 @@ export function usePowerAction(serverId: string) {
     setPending(action);
 
     try {
-      const { error } = await REQUESTS[action]({
+      const { error } = await powerServer({
         path: { server_id: serverId },
+        body: action,
       });
 
       if (error) {

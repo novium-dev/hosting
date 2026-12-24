@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcceptServerLicenseData, AcceptServerLicenseErrors, AcceptServerLicenseResponses, AddNodePortData, AddNodePortErrors, AddNodePortResponses, AddPortData, AddPortErrors, AddPortResponses, AddSshKeyData, AddSshKeyErrors, AddSshKeyResponses, AllowDomainProjectData, AllowDomainProjectErrors, AllowDomainProjectResponses, ArchiveFileData, ArchiveFileErrors, ArchiveFileResponses, AssignGroupNodeData, AssignGroupNodeErrors, AssignGroupNodeResponses, AuthPasswordData, AuthPasswordErrors, AuthPasswordResponses, AuthPublickeyData, AuthPublickeyErrors, AuthPublickeyResponses, AvailablePortsData, AvailablePortsErrors, AvailablePortsResponses, BanUserData, BanUserErrors, BanUserResponses, CallbackData, CallbackErrors, ChangeServerTemplateData, ChangeServerTemplateErrors, ChangeServerTemplateResponses, CheckProjectSlugData, CheckProjectSlugErrors, CheckProjectSlugResponses, ChmodFileData, ChmodFileErrors, ChmodFileResponses, ChownFileData, ChownFileErrors, ChownFileResponses, CopyFileData, CopyFileErrors, CopyFileResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBackupData, CreateBackupErrors, CreateBackupResponses, CreateBackupWithStorageData, CreateBackupWithStorageErrors, CreateBackupWithStorageResponses, CreateDatabaseBackupData, CreateDatabaseBackupErrors, CreateDatabaseBackupResponses, CreateDatabaseHostData, CreateDatabaseHostErrors, CreateDatabaseHostResponses, CreateDeployConfigData, CreateDeployConfigErrors, CreateDeployConfigResponses, CreateDirectoryData, CreateDirectoryErrors, CreateDirectoryResponses, CreateGroupData, CreateGroupErrors, CreateGroupResponses, CreateInstanceDatabaseData, CreateInstanceDatabaseErrors, CreateInstanceDatabaseResponses, CreateInstanceUserData, CreateInstanceUserErrors, CreateInstanceUserResponses, CreateNodeData, CreateNodeErrors, CreateNodeResponses, CreateProjectData, CreateProjectDatabaseData, CreateProjectDatabaseErrors, CreateProjectDatabaseResponses, CreateProjectDomainData, CreateProjectDomainErrors, CreateProjectDomainResponses, CreateProjectErrors, CreateProjectInstanceData, CreateProjectInstanceErrors, CreateProjectInstanceResponses, CreateProjectResponses, CreateRouteData, CreateRouteDomainData, CreateRouteDomainErrors, CreateRouteDomainResponses, CreateRouteErrors, CreateRouteResponses, CreateScheduleData, CreateScheduleErrors, CreateScheduleResponses, CreateServerData, CreateServerErrors, CreateServerResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DaemonConfigData, DaemonConfigErrors, DaemonConfigResponses, DaemonRegisterData, DaemonRegisterErrors, DaemonRegisterResponses, DaemonRootKeyData, DaemonRootKeyErrors, DaemonRootKeyResponses, DatabaseAgentConfigData, DatabaseAgentConfigErrors, DatabaseAgentConfigResponses, DatabaseAgentRegisterData, DatabaseAgentRegisterErrors, DatabaseAgentRegisterResponses, DatabaseAgentRootKeyData, DatabaseAgentRootKeyErrors, DatabaseAgentRootKeyResponses, DeleteAnyApiKeyData, DeleteAnyApiKeyErrors, DeleteAnyApiKeyResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteBackupData, DeleteBackupErrors, DeleteBackupResponses, DeleteDatabaseBackupData, DeleteDatabaseBackupErrors, DeleteDatabaseBackupJobData, DeleteDatabaseBackupJobErrors, DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupResponses, DeleteDatabaseHostData, DeleteDatabaseHostErrors, DeleteDatabaseHostResponses, DeleteDatabaseInstanceData, DeleteDatabaseInstanceErrors, DeleteDatabaseInstanceResponses, DeleteDeployConfigData, DeleteDeployConfigErrors, DeleteDeployConfigResponses, DeleteFileData, DeleteFileErrors, DeleteFileResponses, DeleteGroupData, DeleteGroupErrors, DeleteGroupResponses, DeleteInstanceDatabaseData, DeleteInstanceDatabaseErrors, DeleteInstanceDatabaseResponses, DeleteInstanceUserData, DeleteInstanceUserErrors, DeleteInstanceUserResponses, DeleteNodeData, DeleteNodeErrors, DeleteNodePortData, DeleteNodePortErrors, DeleteNodePortResponses, DeleteNodeResponses, DeleteOtherSessionsData, DeleteOtherSessionsErrors, DeleteOtherSessionsResponses, DeletePortData, DeletePortErrors, DeletePortResponses, DeleteProjectData, DeleteProjectDatabaseData, DeleteProjectDatabaseErrors, DeleteProjectDatabaseResponses, DeleteProjectDomainData, DeleteProjectDomainErrors, DeleteProjectDomainResponses, DeleteProjectErrors, DeleteProjectInstanceData, DeleteProjectInstanceErrors, DeleteProjectInstanceResponses, DeleteProjectLogoData, DeleteProjectLogoErrors, DeleteProjectLogoResponses, DeleteProjectResponses, DeleteRouteData, DeleteRouteDomainData, DeleteRouteDomainErrors, DeleteRouteDomainResponses, DeleteRouteErrors, DeleteRouteResponses, DeleteScheduleData, DeleteScheduleErrors, DeleteScheduleResponses, DeleteServerData, DeleteServerErrors, DeleteServerResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteSshKeyData, DeleteSshKeyErrors, DeleteSshKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DenyDomainProjectData, DenyDomainProjectErrors, DenyDomainProjectResponses, DeopUserData, DeopUserErrors, DeopUserResponses, DeployServerData, DeployServerErrors, DeployServerResponses, DownloadBackupData, DownloadBackupErrors, DownloadBackupResponses, DownloadDatabaseBackupData, DownloadDatabaseBackupErrors, DownloadDatabaseBackupResponses, DownloadUserData, DownloadUserErrors, DownloadUserResponses, EdgeTraefikData, EdgeTraefikErrors, EdgeTraefikResponses, ExportInstanceDatabaseData, ExportInstanceDatabaseErrors, ExportInstanceDatabaseResponses, ExtendDatabaseHostRegistrationData, ExtendDatabaseHostRegistrationErrors, ExtendDatabaseHostRegistrationResponses, ExtendNodeRegistrationData, ExtendNodeRegistrationErrors, ExtendNodeRegistrationResponses, GetConfigData, GetConfigErrors, GetConfigResponses, GetProjectData, GetProjectErrors, GetProjectResponses, GetUserData, GetUserErrors, GetUserResponses, InstallModpackData, InstallModpackErrors, InstallModpackResponses, InstallResourceData, InstallResourceErrors, InstallResourceResponses, InstancePolicyData, InstancePolicyErrors, InstancePolicyResponses, IntegrityReportData, IntegrityReportErrors, IntegrityReportResponses, IntegritySchemaData, IntegritySchemaErrors, IntegritySchemaResponses, KillServerData, KillServerErrors, KillServerResponses, ListAllApiKeysData, ListAllApiKeysErrors, ListAllApiKeysResponses, ListApiKeysData, ListApiKeysErrors, ListApiKeysResponses, ListBackupsData, ListBackupsErrors, ListBackupsResponses, ListDatabaseBackupsData, ListDatabaseBackupsErrors, ListDatabaseBackupsResponses, ListDatabaseHostRegistrationsData, ListDatabaseHostRegistrationsErrors, ListDatabaseHostRegistrationsResponses, ListDatabaseHostsData, ListDatabaseHostsErrors, ListDatabaseHostsResponses, ListDatabaseInstancesData, ListDatabaseInstancesErrors, ListDatabaseInstancesResponses, ListDeployConfigsData, ListDeployConfigsErrors, ListDeployConfigsResponses, ListDomainRoutesData, ListDomainRoutesErrors, ListDomainRoutesResponses, ListFilesData, ListFilesErrors, ListFilesResponses, ListGroupsData, ListGroupsErrors, ListGroupsResponses, ListInstalledResourcesData, ListInstalledResourcesErrors, ListInstalledResourcesResponses, ListInstanceDatabasesData, ListInstanceDatabasesErrors, ListInstanceDatabasesResponses, ListInstanceUsersData, ListInstanceUsersErrors, ListInstanceUsersResponses, ListIntegrityChecksData, ListIntegrityChecksErrors, ListIntegrityChecksResponses, ListNodeGroupsData, ListNodeGroupsErrors, ListNodeGroupsResponses, ListNodeRegistrationsData, ListNodeRegistrationsErrors, ListNodeRegistrationsResponses, ListNodesData, ListNodesErrors, ListNodesResponses, ListProjectApiKeysData, ListProjectApiKeysErrors, ListProjectApiKeysResponses, ListProjectDatabasesData, ListProjectDatabasesErrors, ListProjectDatabasesResponses, ListProjectDomainsData, ListProjectDomainsErrors, ListProjectDomainsResponses, ListProjectInstancesData, ListProjectInstancesErrors, ListProjectInstancesResponses, ListProjectsData, ListProjectsErrors, ListProjectsResponses, ListProjectUsersData, ListProjectUsersErrors, ListProjectUsersResponses, ListResourceUpdatesData, ListResourceUpdatesErrors, ListResourceUpdatesResponses, ListResourceVersionsData, ListResourceVersionsErrors, ListResourceVersionsResponses, ListRouteDomainsAdminData, ListRouteDomainsAdminErrors, ListRouteDomainsAdminResponses, ListRouteDomainsData, ListRouteDomainsErrors, ListRouteDomainsResponses, ListRoutesData, ListRoutesErrors, ListRoutesResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListServersData, ListServersErrors, ListServersResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, ListSshKeysData, ListSshKeysErrors, ListSshKeysResponses, ListTemplatesData, ListTemplatesErrors, ListTemplatesResponses, ListTemplateUsageData, ListTemplateUsageErrors, ListTemplateUsageResponses, ListUserProjectsData, ListUserProjectsErrors, ListUserProjectsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, LoginData, LoginDevData, LoginDevErrors, LoginErrors, LogoutData, LogoutErrors, LogoutResponses, MeData, MeErrors, MeResponses, MetricsNodeData, MetricsNodeErrors, MetricsNodeResponses, ModpackStatusData, ModpackStatusErrors, ModpackStatusResponses, ModpackVersionsData, ModpackVersionsErrors, ModpackVersionsResponses, MoveServerData, MoveServerErrors, MoveServerResponses, OpUserData, OpUserErrors, OpUserResponses, PardonUserData, PardonUserErrors, PardonUserResponses, PowerProjectInstanceData, PowerProjectInstanceErrors, PowerProjectInstanceResponses, PreviewTemplateResyncData, PreviewTemplateResyncErrors, PreviewTemplateResyncResponses, RealtimeDownloadBackupData, RealtimeDownloadBackupErrors, RealtimeDownloadBackupResponses, RefreshTemplateCacheData, RefreshTemplateCacheErrors, RefreshTemplateCacheResponses, RemoveGroupNodeData, RemoveGroupNodeErrors, RemoveGroupNodeResponses, RemoveProjectUserData, RemoveProjectUserErrors, RemoveProjectUserResponses, RenameFileData, RenameFileErrors, RenameFileResponses, RerollDaemonPasswordData, RerollDaemonPasswordErrors, RerollDaemonPasswordResponses, ResolveDomainZoneData, ResolveDomainZoneErrors, ResolveDomainZoneResponses, ResourceContextData, ResourceContextErrors, ResourceContextResponses, RestartServerData, RestartServerErrors, RestartServerResponses, RestoreBackupData, RestoreBackupErrors, RestoreBackupResponses, RestoreDatabaseBackupData, RestoreDatabaseBackupErrors, RestoreDatabaseBackupResponses, ResyncTemplateData, ResyncTemplateErrors, ResyncTemplateResponses, RotateInstanceUserPasswordData, RotateInstanceUserPasswordErrors, RotateInstanceUserPasswordResponses, RouteBackendsData, RouteBackendsErrors, RouteBackendsResponses, RunIntegrityChecksData, RunIntegrityChecksErrors, RunIntegrityChecksResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SearchResourcesData, SearchResourcesErrors, SearchResourcesResponses, ServerInfoData, ServerInfoErrors, ServerInfoResponses, ServerLicensesData, ServerLicensesErrors, ServerLicensesResponses, ServerStartupData, ServerStartupErrors, ServerStartupResponses, ServerStatsData, ServerStatsErrors, ServerStatsResponses, ServerTerminalData, ServerTerminalErrors, ServerTerminalResponses, ServerVariablesData, ServerVariablesErrors, ServerVariablesResponses, SetConfigData, SetConfigErrors, SetConfigResponses, SetDatabaseBackupJobData, SetDatabaseBackupJobErrors, SetDatabaseBackupJobResponses, SetInstanceUserGrantsData, SetInstanceUserGrantsErrors, SetInstanceUserGrantsResponses, SetProjectLogoData, SetProjectLogoErrors, SetProjectLogoResponses, SetProjectUserData, SetProjectUserErrors, SetProjectUserResponses, SetResourceStateData, SetResourceStateErrors, SetResourceStateResponses, StartServerData, StartServerErrors, StartServerResponses, StatFileData, StatFileErrors, StatFileResponses, StopServerData, StopServerErrors, StopServerResponses, SymlinkFileData, SymlinkFileErrors, SymlinkFileResponses, TemplateInfoData, TemplateInfoErrors, TemplateInfoResponses, UnarchiveFileData, UnarchiveFileErrors, UnarchiveFileResponses, UninstallResourceData, UninstallResourceErrors, UninstallResourceResponses, UnlinkModpackData, UnlinkModpackErrors, UnlinkModpackResponses, UpdateAllResourcesData, UpdateAllResourcesErrors, UpdateAllResourcesResponses, UpdateAnyApiKeyData, UpdateAnyApiKeyErrors, UpdateAnyApiKeyResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateBackupData, UpdateBackupErrors, UpdateBackupResponses, UpdateDatabaseBackupData, UpdateDatabaseBackupErrors, UpdateDatabaseBackupResponses, UpdateDatabaseHostData, UpdateDatabaseHostErrors, UpdateDatabaseHostRegistrationData, UpdateDatabaseHostRegistrationErrors, UpdateDatabaseHostRegistrationResponses, UpdateDatabaseHostResponses, UpdateDatabaseInstanceData, UpdateDatabaseInstanceErrors, UpdateDatabaseInstanceResponses, UpdateDeployConfigData, UpdateDeployConfigErrors, UpdateDeployConfigResponses, UpdateMaintenanceData, UpdateMaintenanceErrors, UpdateMaintenanceResponses, UpdateNodeData, UpdateNodeErrors, UpdateNodeOverallocationData, UpdateNodeOverallocationErrors, UpdateNodeOverallocationResponses, UpdateNodeRegistrationData, UpdateNodeRegistrationErrors, UpdateNodeRegistrationResponses, UpdateNodeResponses, UpdatePortData, UpdatePortErrors, UpdatePortResponses, UpdateProjectData, UpdateProjectErrors, UpdateProjectResponses, UpdateResourceData, UpdateResourceErrors, UpdateResourceResponses, UpdateRouteDomainData, UpdateRouteDomainErrors, UpdateRouteDomainResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateServerData, UpdateServerErrors, UpdateServerResponses, UpdateStartupData, UpdateStartupErrors, UpdateStartupResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UpdateVariablesData, UpdateVariablesErrors, UpdateVariablesResponses, UploadProjectLogoData, UploadProjectLogoErrors, UploadProjectLogoResponses, UploadUserData, UploadUserErrors, UploadUserResponses, VerifyProjectDomainData, VerifyProjectDomainErrors, VerifyProjectDomainResponses, WatchUserData, WatchUserErrors, WatchUserResponses, WipeServerData, WipeServerErrors, WipeServerResponses } from './types.gen';
+import type { AcceptServerLicenseData, AcceptServerLicenseErrors, AcceptServerLicenseResponses, AddNodePortData, AddNodePortErrors, AddNodePortResponses, AddPortData, AddPortErrors, AddPortResponses, AddSshKeyData, AddSshKeyErrors, AddSshKeyResponses, AllowDomainProjectData, AllowDomainProjectErrors, AllowDomainProjectResponses, ArchiveFileData, ArchiveFileErrors, ArchiveFileResponses, AssignGroupNodeData, AssignGroupNodeErrors, AssignGroupNodeResponses, AuthPasswordData, AuthPasswordErrors, AuthPasswordResponses, AuthPublickeyData, AuthPublickeyErrors, AuthPublickeyResponses, AvailablePortsData, AvailablePortsErrors, AvailablePortsResponses, BanUserData, BanUserErrors, BanUserResponses, CallbackData, CallbackErrors, ChangeServerTemplateData, ChangeServerTemplateErrors, ChangeServerTemplateResponses, CheckProjectSlugData, CheckProjectSlugErrors, CheckProjectSlugResponses, ChmodFileData, ChmodFileErrors, ChmodFileResponses, ChownFileData, ChownFileErrors, ChownFileResponses, CopyFileData, CopyFileErrors, CopyFileResponses, CreateApiKeyData, CreateApiKeyErrors, CreateApiKeyResponses, CreateBackupData, CreateBackupErrors, CreateBackupResponses, CreateDatabaseBackupData, CreateDatabaseBackupErrors, CreateDatabaseBackupResponses, CreateDatabaseHostData, CreateDatabaseHostErrors, CreateDatabaseHostResponses, CreateDeployConfigData, CreateDeployConfigErrors, CreateDeployConfigResponses, CreateDirectoryData, CreateDirectoryErrors, CreateDirectoryResponses, CreateGroupData, CreateGroupErrors, CreateGroupResponses, CreateInstanceDatabaseData, CreateInstanceDatabaseErrors, CreateInstanceDatabaseResponses, CreateInstanceUserData, CreateInstanceUserErrors, CreateInstanceUserResponses, CreateNodeData, CreateNodeErrors, CreateNodeResponses, CreateProjectData, CreateProjectDatabaseData, CreateProjectDatabaseErrors, CreateProjectDatabaseResponses, CreateProjectDomainData, CreateProjectDomainErrors, CreateProjectDomainResponses, CreateProjectErrors, CreateProjectInstanceData, CreateProjectInstanceErrors, CreateProjectInstanceResponses, CreateProjectResponses, CreateRouteData, CreateRouteDomainData, CreateRouteDomainErrors, CreateRouteDomainResponses, CreateRouteErrors, CreateRouteResponses, CreateScheduleData, CreateScheduleErrors, CreateScheduleResponses, CreateServerData, CreateServerErrors, CreateServerResponses, CreateUserData, CreateUserErrors, CreateUserResponses, DaemonConfigData, DaemonConfigErrors, DaemonConfigResponses, DaemonRegisterData, DaemonRegisterErrors, DaemonRegisterResponses, DaemonRootKeyData, DaemonRootKeyErrors, DaemonRootKeyResponses, DatabaseAgentConfigData, DatabaseAgentConfigErrors, DatabaseAgentConfigResponses, DatabaseAgentRegisterData, DatabaseAgentRegisterErrors, DatabaseAgentRegisterResponses, DatabaseAgentRootKeyData, DatabaseAgentRootKeyErrors, DatabaseAgentRootKeyResponses, DeleteAnyApiKeyData, DeleteAnyApiKeyErrors, DeleteAnyApiKeyResponses, DeleteApiKeyData, DeleteApiKeyErrors, DeleteApiKeyResponses, DeleteBackupData, DeleteBackupErrors, DeleteBackupResponses, DeleteDatabaseBackupData, DeleteDatabaseBackupErrors, DeleteDatabaseBackupJobData, DeleteDatabaseBackupJobErrors, DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupResponses, DeleteDatabaseHostData, DeleteDatabaseHostErrors, DeleteDatabaseHostResponses, DeleteDatabaseInstanceData, DeleteDatabaseInstanceErrors, DeleteDatabaseInstanceResponses, DeleteDeployConfigData, DeleteDeployConfigErrors, DeleteDeployConfigResponses, DeleteFileData, DeleteFileErrors, DeleteFileResponses, DeleteGroupData, DeleteGroupErrors, DeleteGroupResponses, DeleteInstanceDatabaseData, DeleteInstanceDatabaseErrors, DeleteInstanceDatabaseResponses, DeleteInstanceUserData, DeleteInstanceUserErrors, DeleteInstanceUserResponses, DeleteNodeData, DeleteNodeErrors, DeleteNodePortData, DeleteNodePortErrors, DeleteNodePortResponses, DeleteNodeResponses, DeleteOtherSessionsData, DeleteOtherSessionsErrors, DeleteOtherSessionsResponses, DeletePortData, DeletePortErrors, DeletePortResponses, DeleteProjectData, DeleteProjectDomainData, DeleteProjectDomainErrors, DeleteProjectDomainResponses, DeleteProjectErrors, DeleteProjectInstanceData, DeleteProjectInstanceErrors, DeleteProjectInstanceResponses, DeleteProjectLogoData, DeleteProjectLogoErrors, DeleteProjectLogoResponses, DeleteProjectResponses, DeleteRouteData, DeleteRouteDomainData, DeleteRouteDomainErrors, DeleteRouteDomainResponses, DeleteRouteErrors, DeleteRouteResponses, DeleteScheduleData, DeleteScheduleErrors, DeleteScheduleResponses, DeleteServerData, DeleteServerErrors, DeleteServerResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DeleteSshKeyData, DeleteSshKeyErrors, DeleteSshKeyResponses, DeleteUserData, DeleteUserErrors, DeleteUserResponses, DenyDomainProjectData, DenyDomainProjectErrors, DenyDomainProjectResponses, DeopUserData, DeopUserErrors, DeopUserResponses, DeployServerData, DeployServerErrors, DeployServerResponses, DownloadBackupData, DownloadBackupErrors, DownloadBackupResponses, DownloadDatabaseBackupData, DownloadDatabaseBackupErrors, DownloadDatabaseBackupResponses, DownloadUserData, DownloadUserErrors, DownloadUserResponses, EdgeTraefikData, EdgeTraefikErrors, EdgeTraefikResponses, ExportInstanceDatabaseData, ExportInstanceDatabaseErrors, ExportInstanceDatabaseResponses, ExtendDatabaseHostRegistrationData, ExtendDatabaseHostRegistrationErrors, ExtendDatabaseHostRegistrationResponses, ExtendNodeRegistrationData, ExtendNodeRegistrationErrors, ExtendNodeRegistrationResponses, GetConfigData, GetConfigErrors, GetConfigResponses, GetProjectData, GetProjectErrors, GetProjectResponses, GetUserData, GetUserErrors, GetUserResponses, InstallModpackData, InstallModpackErrors, InstallModpackResponses, InstallResourceData, InstallResourceErrors, InstallResourceResponses, InstancePolicyData, InstancePolicyErrors, InstancePolicyResponses, IntegrityReportData, IntegrityReportErrors, IntegrityReportResponses, IntegritySchemaData, IntegritySchemaErrors, IntegritySchemaResponses, ListAllApiKeysData, ListAllApiKeysErrors, ListAllApiKeysResponses, ListApiKeysData, ListApiKeysErrors, ListApiKeysResponses, ListBackupsData, ListBackupsErrors, ListBackupsResponses, ListDatabaseBackupsData, ListDatabaseBackupsErrors, ListDatabaseBackupsResponses, ListDatabaseHostRegistrationsData, ListDatabaseHostRegistrationsErrors, ListDatabaseHostRegistrationsResponses, ListDatabaseHostsData, ListDatabaseHostsErrors, ListDatabaseHostsResponses, ListDatabaseInstancesData, ListDatabaseInstancesErrors, ListDatabaseInstancesResponses, ListDeployConfigsData, ListDeployConfigsErrors, ListDeployConfigsResponses, ListDomainRoutesData, ListDomainRoutesErrors, ListDomainRoutesResponses, ListFilesData, ListFilesErrors, ListFilesResponses, ListGroupsData, ListGroupsErrors, ListGroupsResponses, ListInstalledResourcesData, ListInstalledResourcesErrors, ListInstalledResourcesResponses, ListInstanceDatabasesData, ListInstanceDatabasesErrors, ListInstanceDatabasesResponses, ListInstanceUsersData, ListInstanceUsersErrors, ListInstanceUsersResponses, ListIntegrityChecksData, ListIntegrityChecksErrors, ListIntegrityChecksResponses, ListNodeGroupsData, ListNodeGroupsErrors, ListNodeGroupsResponses, ListNodeRegistrationsData, ListNodeRegistrationsErrors, ListNodeRegistrationsResponses, ListNodesData, ListNodesErrors, ListNodesResponses, ListProjectDatabasesData, ListProjectDatabasesErrors, ListProjectDatabasesResponses, ListProjectDomainsData, ListProjectDomainsErrors, ListProjectDomainsResponses, ListProjectInstancesData, ListProjectInstancesErrors, ListProjectInstancesResponses, ListProjectsData, ListProjectsErrors, ListProjectsResponses, ListProjectUsersData, ListProjectUsersErrors, ListProjectUsersResponses, ListResourceUpdatesData, ListResourceUpdatesErrors, ListResourceUpdatesResponses, ListResourceVersionsData, ListResourceVersionsErrors, ListResourceVersionsResponses, ListRouteDomainsAdminData, ListRouteDomainsAdminErrors, ListRouteDomainsAdminResponses, ListRouteDomainsData, ListRouteDomainsErrors, ListRouteDomainsResponses, ListRoutesData, ListRoutesErrors, ListRoutesResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListServersData, ListServersErrors, ListServersResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, ListSshKeysData, ListSshKeysErrors, ListSshKeysResponses, ListTemplatesData, ListTemplatesErrors, ListTemplatesResponses, ListTemplateUsageData, ListTemplateUsageErrors, ListTemplateUsageResponses, ListUserProjectsData, ListUserProjectsErrors, ListUserProjectsResponses, ListUsersData, ListUsersErrors, ListUsersResponses, LoginData, LoginDevData, LoginDevErrors, LoginErrors, LogoutData, LogoutErrors, LogoutResponses, MeData, MeErrors, MeResponses, MetricsNodeData, MetricsNodeErrors, MetricsNodeResponses, ModpackStatusData, ModpackStatusErrors, ModpackStatusResponses, ModpackVersionsData, ModpackVersionsErrors, ModpackVersionsResponses, MoveServerData, MoveServerErrors, MoveServerResponses, OpUserData, OpUserErrors, OpUserResponses, PardonUserData, PardonUserErrors, PardonUserResponses, PowerProjectInstanceData, PowerProjectInstanceErrors, PowerProjectInstanceResponses, PowerServerData, PowerServerErrors, PowerServerResponses, PreviewTemplateResyncData, PreviewTemplateResyncErrors, PreviewTemplateResyncResponses, RealtimeDownloadBackupData, RealtimeDownloadBackupErrors, RealtimeDownloadBackupResponses, RefreshTemplateCacheData, RefreshTemplateCacheErrors, RefreshTemplateCacheResponses, RemoveGroupNodeData, RemoveGroupNodeErrors, RemoveGroupNodeResponses, RemoveProjectUserData, RemoveProjectUserErrors, RemoveProjectUserResponses, RenameFileData, RenameFileErrors, RenameFileResponses, RerollDaemonPasswordData, RerollDaemonPasswordErrors, RerollDaemonPasswordResponses, ResolveDomainZoneData, ResolveDomainZoneErrors, ResolveDomainZoneResponses, ResourceContextData, ResourceContextErrors, ResourceContextResponses, RestoreBackupData, RestoreBackupErrors, RestoreBackupResponses, RestoreDatabaseBackupData, RestoreDatabaseBackupErrors, RestoreDatabaseBackupResponses, ResyncTemplateData, ResyncTemplateErrors, ResyncTemplateResponses, RotateInstanceUserPasswordData, RotateInstanceUserPasswordErrors, RotateInstanceUserPasswordResponses, RouteBackendsData, RouteBackendsErrors, RouteBackendsResponses, RunIntegrityChecksData, RunIntegrityChecksErrors, RunIntegrityChecksResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SearchResourcesData, SearchResourcesErrors, SearchResourcesResponses, ServerInfoData, ServerInfoErrors, ServerInfoResponses, ServerLicensesData, ServerLicensesErrors, ServerLicensesResponses, ServerStartupData, ServerStartupErrors, ServerStartupResponses, ServerStatsData, ServerStatsErrors, ServerStatsResponses, ServerTerminalData, ServerTerminalErrors, ServerTerminalResponses, ServerVariablesData, ServerVariablesErrors, ServerVariablesResponses, SetConfigData, SetConfigErrors, SetConfigResponses, SetDatabaseBackupJobData, SetDatabaseBackupJobErrors, SetDatabaseBackupJobResponses, SetInstanceUserGrantsData, SetInstanceUserGrantsErrors, SetInstanceUserGrantsResponses, SetProjectLogoData, SetProjectLogoErrors, SetProjectLogoResponses, SetProjectUserData, SetProjectUserErrors, SetProjectUserResponses, SetResourceStateData, SetResourceStateErrors, SetResourceStateResponses, StatFileData, StatFileErrors, StatFileResponses, SymlinkFileData, SymlinkFileErrors, SymlinkFileResponses, SyncNodeData, SyncNodeErrors, SyncNodeResponses, TemplateInfoData, TemplateInfoErrors, TemplateInfoResponses, UnarchiveFileData, UnarchiveFileErrors, UnarchiveFileResponses, UninstallResourceData, UninstallResourceErrors, UninstallResourceResponses, UnlinkModpackData, UnlinkModpackErrors, UnlinkModpackResponses, UpdateAnyApiKeyData, UpdateAnyApiKeyErrors, UpdateAnyApiKeyResponses, UpdateApiKeyData, UpdateApiKeyErrors, UpdateApiKeyResponses, UpdateBackupData, UpdateBackupErrors, UpdateBackupResponses, UpdateDatabaseBackupData, UpdateDatabaseBackupErrors, UpdateDatabaseBackupResponses, UpdateDatabaseHostData, UpdateDatabaseHostErrors, UpdateDatabaseHostRegistrationData, UpdateDatabaseHostRegistrationErrors, UpdateDatabaseHostRegistrationResponses, UpdateDatabaseHostResponses, UpdateDatabaseInstanceData, UpdateDatabaseInstanceErrors, UpdateDatabaseInstanceResponses, UpdateDeployConfigData, UpdateDeployConfigErrors, UpdateDeployConfigResponses, UpdateNodeData, UpdateNodeErrors, UpdateNodeRegistrationData, UpdateNodeRegistrationErrors, UpdateNodeRegistrationResponses, UpdateNodeResponses, UpdatePortData, UpdatePortErrors, UpdatePortResponses, UpdateProjectData, UpdateProjectErrors, UpdateProjectResponses, UpdateResourcesData, UpdateResourcesErrors, UpdateResourcesResponses, UpdateRouteDomainData, UpdateRouteDomainErrors, UpdateRouteDomainResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateServerData, UpdateServerErrors, UpdateServerResponses, UpdateStartupData, UpdateStartupErrors, UpdateStartupResponses, UpdateUserData, UpdateUserErrors, UpdateUserResponses, UpdateVariablesData, UpdateVariablesErrors, UpdateVariablesResponses, UploadProjectLogoData, UploadProjectLogoErrors, UploadProjectLogoResponses, UploadUserData, UploadUserErrors, UploadUserResponses, VerifyProjectDomainData, VerifyProjectDomainErrors, VerifyProjectDomainResponses, WatchUserData, WatchUserErrors, WatchUserResponses, WipeServerData, WipeServerErrors, WipeServerResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -44,11 +44,11 @@ export const serverInfo = <ThrowOnError extends boolean = false>(options: Option
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::VIEW`.<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT` to rename a server.<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE` to update resources, internet access,<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE` to rename a server.<br/>
+ * Requires `AdminPermissions::SERVER_MANAGE` to update resources, internet access,<br/>
  * backup limits, custom dockerfile or the resource group. `group` with an `id` of `null`<br/>
  * removes the server from its group; the change applies on the server's next start.<br/>
- * Requires `ManagementPermissions::SERVER_SUSPEND` to (un)suspend a server or to change<br/>
+ * Requires `AdminPermissions::SERVER_SUSPEND` to (un)suspend a server or to change<br/>
  * the reason a server is suspended for.
  */
 export const updateServer = <ThrowOnError extends boolean = false>(options: Options<UpdateServerData, ThrowOnError>): RequestResult<UpdateServerResponses, UpdateServerErrors, ThrowOnError> => (options.client ?? client).patch<UpdateServerResponses, UpdateServerErrors, ThrowOnError>({
@@ -82,44 +82,24 @@ export const serverTerminal = <ThrowOnError extends boolean = false>(options: Op
 export const serverStats = <ThrowOnError extends boolean = false>(options: Options<ServerStatsData, ThrowOnError>): RequestResult<ServerStatsResponses, ServerStatsErrors, ThrowOnError> => (options.client ?? client).get<ServerStatsResponses, ServerStatsErrors, ThrowOnError>({ url: '/server/{server_id}/stats', ...options });
 
 /**
- *  Tries to start the server
+ *  Starts, stops, restarts or kills the server.
  *
- *  Tries to start the server<br/>
+ *  Starts, stops, restarts or kills the server.<br/>
+ * <br/>
+ * Starting and restarting are refused until every license the template<br/>
+ * requires is accepted.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ServerPermissions::POWER`.
  */
-export const startServer = <ThrowOnError extends boolean = false>(options: Options<StartServerData, ThrowOnError>): RequestResult<StartServerResponses, StartServerErrors, ThrowOnError> => (options.client ?? client).post<StartServerResponses, StartServerErrors, ThrowOnError>({ url: '/server/{server_id}/start', ...options });
-
-/**
- *  Tries to stop the server
- *
- *  Tries to stop the server<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ServerPermissions::POWER`.
- */
-export const stopServer = <ThrowOnError extends boolean = false>(options: Options<StopServerData, ThrowOnError>): RequestResult<StopServerResponses, StopServerErrors, ThrowOnError> => (options.client ?? client).post<StopServerResponses, StopServerErrors, ThrowOnError>({ url: '/server/{server_id}/stop', ...options });
-
-/**
- *  Tries to restart the server
- *
- *  Tries to restart the server<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ServerPermissions::POWER`.
- */
-export const restartServer = <ThrowOnError extends boolean = false>(options: Options<RestartServerData, ThrowOnError>): RequestResult<RestartServerResponses, RestartServerErrors, ThrowOnError> => (options.client ?? client).post<RestartServerResponses, RestartServerErrors, ThrowOnError>({ url: '/server/{server_id}/restart', ...options });
-
-/**
- *  Tries to kill the server
- *
- *  Tries to kill the server<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ServerPermissions::POWER`.
- */
-export const killServer = <ThrowOnError extends boolean = false>(options: Options<KillServerData, ThrowOnError>): RequestResult<KillServerResponses, KillServerErrors, ThrowOnError> => (options.client ?? client).post<KillServerResponses, KillServerErrors, ThrowOnError>({ url: '/server/{server_id}/kill', ...options });
+export const powerServer = <ThrowOnError extends boolean = false>(options: Options<PowerServerData, ThrowOnError>): RequestResult<PowerServerResponses, PowerServerErrors, ThrowOnError> => (options.client ?? client).post<PowerServerResponses, PowerServerErrors, ThrowOnError>({
+    url: '/server/{server_id}/power',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  *  Deletes every file of the server.
@@ -231,7 +211,7 @@ export const serverLicenses = <ThrowOnError extends boolean = false>(options: Op
  * # Permissions<br/>
  * Requires `ServerPermissions::POWER`.
  */
-export const acceptServerLicense = <ThrowOnError extends boolean = false>(options: Options<AcceptServerLicenseData, ThrowOnError>): RequestResult<AcceptServerLicenseResponses, AcceptServerLicenseErrors, ThrowOnError> => (options.client ?? client).post<AcceptServerLicenseResponses, AcceptServerLicenseErrors, ThrowOnError>({ url: '/server/{server_id}/licenses/{license_id}', ...options });
+export const acceptServerLicense = <ThrowOnError extends boolean = false>(options: Options<AcceptServerLicenseData, ThrowOnError>): RequestResult<AcceptServerLicenseResponses, AcceptServerLicenseErrors, ThrowOnError> => (options.client ?? client).put<AcceptServerLicenseResponses, AcceptServerLicenseErrors, ThrowOnError>({ url: '/server/{server_id}/licenses/{license_id}', ...options });
 
 /**
  *  Lists the contents of a directory on the server.
@@ -241,7 +221,7 @@ export const acceptServerLicense = <ThrowOnError extends boolean = false>(option
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const listFiles = <ThrowOnError extends boolean = false>(options: Options<ListFilesData, ThrowOnError>): RequestResult<ListFilesResponses, ListFilesErrors, ThrowOnError> => (options.client ?? client).get<ListFilesResponses, ListFilesErrors, ThrowOnError>({ url: '/file/{server_id}', ...options });
+export const listFiles = <ThrowOnError extends boolean = false>(options: Options<ListFilesData, ThrowOnError>): RequestResult<ListFilesResponses, ListFilesErrors, ThrowOnError> => (options.client ?? client).get<ListFilesResponses, ListFilesErrors, ThrowOnError>({ url: '/server/{server_id}/files', ...options });
 
 /**
  *  Gets metadata for a single file or directory on the server.
@@ -251,7 +231,7 @@ export const listFiles = <ThrowOnError extends boolean = false>(options: Options
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const statFile = <ThrowOnError extends boolean = false>(options: Options<StatFileData, ThrowOnError>): RequestResult<StatFileResponses, StatFileErrors, ThrowOnError> => (options.client ?? client).get<StatFileResponses, StatFileErrors, ThrowOnError>({ url: '/file/{server_id}/stat', ...options });
+export const statFile = <ThrowOnError extends boolean = false>(options: Options<StatFileData, ThrowOnError>): RequestResult<StatFileResponses, StatFileErrors, ThrowOnError> => (options.client ?? client).get<StatFileResponses, StatFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/stat', ...options });
 
 /**
  *  Renames or moves a file or directory on the server.
@@ -261,7 +241,7 @@ export const statFile = <ThrowOnError extends boolean = false>(options: Options<
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const renameFile = <ThrowOnError extends boolean = false>(options: Options<RenameFileData, ThrowOnError>): RequestResult<RenameFileResponses, RenameFileErrors, ThrowOnError> => (options.client ?? client).post<RenameFileResponses, RenameFileErrors, ThrowOnError>({ url: '/file/{server_id}/rename', ...options });
+export const renameFile = <ThrowOnError extends boolean = false>(options: Options<RenameFileData, ThrowOnError>): RequestResult<RenameFileResponses, RenameFileErrors, ThrowOnError> => (options.client ?? client).post<RenameFileResponses, RenameFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/rename', ...options });
 
 /**
  *  Copies a file on the server.
@@ -271,7 +251,7 @@ export const renameFile = <ThrowOnError extends boolean = false>(options: Option
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const copyFile = <ThrowOnError extends boolean = false>(options: Options<CopyFileData, ThrowOnError>): RequestResult<CopyFileResponses, CopyFileErrors, ThrowOnError> => (options.client ?? client).post<CopyFileResponses, CopyFileErrors, ThrowOnError>({ url: '/file/{server_id}/copy', ...options });
+export const copyFile = <ThrowOnError extends boolean = false>(options: Options<CopyFileData, ThrowOnError>): RequestResult<CopyFileResponses, CopyFileErrors, ThrowOnError> => (options.client ?? client).post<CopyFileResponses, CopyFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/copy', ...options });
 
 /**
  *  Deletes a file or directory on the server.
@@ -281,7 +261,7 @@ export const copyFile = <ThrowOnError extends boolean = false>(options: Options<
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const deleteFile = <ThrowOnError extends boolean = false>(options: Options<DeleteFileData, ThrowOnError>): RequestResult<DeleteFileResponses, DeleteFileErrors, ThrowOnError> => (options.client ?? client).post<DeleteFileResponses, DeleteFileErrors, ThrowOnError>({ url: '/file/{server_id}/delete', ...options });
+export const deleteFile = <ThrowOnError extends boolean = false>(options: Options<DeleteFileData, ThrowOnError>): RequestResult<DeleteFileResponses, DeleteFileErrors, ThrowOnError> => (options.client ?? client).post<DeleteFileResponses, DeleteFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/delete', ...options });
 
 /**
  *  Creates a directory on the server.
@@ -291,7 +271,7 @@ export const deleteFile = <ThrowOnError extends boolean = false>(options: Option
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const createDirectory = <ThrowOnError extends boolean = false>(options: Options<CreateDirectoryData, ThrowOnError>): RequestResult<CreateDirectoryResponses, CreateDirectoryErrors, ThrowOnError> => (options.client ?? client).post<CreateDirectoryResponses, CreateDirectoryErrors, ThrowOnError>({ url: '/file/{server_id}/mkdir', ...options });
+export const createDirectory = <ThrowOnError extends boolean = false>(options: Options<CreateDirectoryData, ThrowOnError>): RequestResult<CreateDirectoryResponses, CreateDirectoryErrors, ThrowOnError> => (options.client ?? client).post<CreateDirectoryResponses, CreateDirectoryErrors, ThrowOnError>({ url: '/server/{server_id}/files/mkdir', ...options });
 
 /**
  *  Creates a symlink on the server.
@@ -301,7 +281,7 @@ export const createDirectory = <ThrowOnError extends boolean = false>(options: O
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const symlinkFile = <ThrowOnError extends boolean = false>(options: Options<SymlinkFileData, ThrowOnError>): RequestResult<SymlinkFileResponses, SymlinkFileErrors, ThrowOnError> => (options.client ?? client).post<SymlinkFileResponses, SymlinkFileErrors, ThrowOnError>({ url: '/file/{server_id}/symlink', ...options });
+export const symlinkFile = <ThrowOnError extends boolean = false>(options: Options<SymlinkFileData, ThrowOnError>): RequestResult<SymlinkFileResponses, SymlinkFileErrors, ThrowOnError> => (options.client ?? client).post<SymlinkFileResponses, SymlinkFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/symlink', ...options });
 
 /**
  *  Changes the mode of a file or directory on the server.
@@ -311,7 +291,7 @@ export const symlinkFile = <ThrowOnError extends boolean = false>(options: Optio
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const chmodFile = <ThrowOnError extends boolean = false>(options: Options<ChmodFileData, ThrowOnError>): RequestResult<ChmodFileResponses, ChmodFileErrors, ThrowOnError> => (options.client ?? client).post<ChmodFileResponses, ChmodFileErrors, ThrowOnError>({ url: '/file/{server_id}/chmod', ...options });
+export const chmodFile = <ThrowOnError extends boolean = false>(options: Options<ChmodFileData, ThrowOnError>): RequestResult<ChmodFileResponses, ChmodFileErrors, ThrowOnError> => (options.client ?? client).post<ChmodFileResponses, ChmodFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/chmod', ...options });
 
 /**
  *  Changes the owner of a file or directory on the server.
@@ -321,7 +301,7 @@ export const chmodFile = <ThrowOnError extends boolean = false>(options: Options
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const chownFile = <ThrowOnError extends boolean = false>(options: Options<ChownFileData, ThrowOnError>): RequestResult<ChownFileResponses, ChownFileErrors, ThrowOnError> => (options.client ?? client).post<ChownFileResponses, ChownFileErrors, ThrowOnError>({ url: '/file/{server_id}/chown', ...options });
+export const chownFile = <ThrowOnError extends boolean = false>(options: Options<ChownFileData, ThrowOnError>): RequestResult<ChownFileResponses, ChownFileErrors, ThrowOnError> => (options.client ?? client).post<ChownFileResponses, ChownFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/chown', ...options });
 
 /**
  *  Gets a signed URL to download a file from the server.
@@ -331,7 +311,7 @@ export const chownFile = <ThrowOnError extends boolean = false>(options: Options
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const downloadUser = <ThrowOnError extends boolean = false>(options: Options<DownloadUserData, ThrowOnError>): RequestResult<DownloadUserResponses, DownloadUserErrors, ThrowOnError> => (options.client ?? client).get<DownloadUserResponses, DownloadUserErrors, ThrowOnError>({ url: '/file/{server_id}/download', ...options });
+export const downloadUser = <ThrowOnError extends boolean = false>(options: Options<DownloadUserData, ThrowOnError>): RequestResult<DownloadUserResponses, DownloadUserErrors, ThrowOnError> => (options.client ?? client).get<DownloadUserResponses, DownloadUserErrors, ThrowOnError>({ url: '/server/{server_id}/files/download', ...options });
 
 /**
  *  Gets a signed URL to upload a file to the server.
@@ -341,7 +321,7 @@ export const downloadUser = <ThrowOnError extends boolean = false>(options: Opti
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const uploadUser = <ThrowOnError extends boolean = false>(options: Options<UploadUserData, ThrowOnError>): RequestResult<UploadUserResponses, UploadUserErrors, ThrowOnError> => (options.client ?? client).get<UploadUserResponses, UploadUserErrors, ThrowOnError>({ url: '/file/{server_id}/upload', ...options });
+export const uploadUser = <ThrowOnError extends boolean = false>(options: Options<UploadUserData, ThrowOnError>): RequestResult<UploadUserResponses, UploadUserErrors, ThrowOnError> => (options.client ?? client).get<UploadUserResponses, UploadUserErrors, ThrowOnError>({ url: '/server/{server_id}/files/upload', ...options });
 
 /**
  *  Gets a signed websocket URL that streams changes of a directory on the server.
@@ -351,7 +331,7 @@ export const uploadUser = <ThrowOnError extends boolean = false>(options: Option
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const watchUser = <ThrowOnError extends boolean = false>(options: Options<WatchUserData, ThrowOnError>): RequestResult<WatchUserResponses, WatchUserErrors, ThrowOnError> => (options.client ?? client).get<WatchUserResponses, WatchUserErrors, ThrowOnError>({ url: '/file/{server_id}/watch', ...options });
+export const watchUser = <ThrowOnError extends boolean = false>(options: Options<WatchUserData, ThrowOnError>): RequestResult<WatchUserResponses, WatchUserErrors, ThrowOnError> => (options.client ?? client).get<WatchUserResponses, WatchUserErrors, ThrowOnError>({ url: '/server/{server_id}/files/watch', ...options });
 
 /**
  *  Creates an archive from one or more files and directories on the server.
@@ -362,7 +342,7 @@ export const watchUser = <ThrowOnError extends boolean = false>(options: Options
  * Requires `ServerPermissions::FILES_WRITE`.
  */
 export const archiveFile = <ThrowOnError extends boolean = false>(options: Options<ArchiveFileData, ThrowOnError>): RequestResult<ArchiveFileResponses, ArchiveFileErrors, ThrowOnError> => (options.client ?? client).post<ArchiveFileResponses, ArchiveFileErrors, ThrowOnError>({
-    url: '/file/{server_id}/archive',
+    url: '/server/{server_id}/files/archive',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -378,7 +358,7 @@ export const archiveFile = <ThrowOnError extends boolean = false>(options: Optio
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const unarchiveFile = <ThrowOnError extends boolean = false>(options: Options<UnarchiveFileData, ThrowOnError>): RequestResult<UnarchiveFileResponses, UnarchiveFileErrors, ThrowOnError> => (options.client ?? client).post<UnarchiveFileResponses, UnarchiveFileErrors, ThrowOnError>({ url: '/file/{server_id}/unarchive', ...options });
+export const unarchiveFile = <ThrowOnError extends boolean = false>(options: Options<UnarchiveFileData, ThrowOnError>): RequestResult<UnarchiveFileResponses, UnarchiveFileErrors, ThrowOnError> => (options.client ?? client).post<UnarchiveFileResponses, UnarchiveFileErrors, ThrowOnError>({ url: '/server/{server_id}/files/unarchive', ...options });
 
 /**
  *  Reads a `.properties`, `.json` or `.yaml`/`.yml` config file on the server as structured JSON.
@@ -388,7 +368,7 @@ export const unarchiveFile = <ThrowOnError extends boolean = false>(options: Opt
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const getConfig = <ThrowOnError extends boolean = false>(options: Options<GetConfigData, ThrowOnError>): RequestResult<GetConfigResponses, GetConfigErrors, ThrowOnError> => (options.client ?? client).get<GetConfigResponses, GetConfigErrors, ThrowOnError>({ url: '/file/{server_id}/config', ...options });
+export const getConfig = <ThrowOnError extends boolean = false>(options: Options<GetConfigData, ThrowOnError>): RequestResult<GetConfigResponses, GetConfigErrors, ThrowOnError> => (options.client ?? client).get<GetConfigResponses, GetConfigErrors, ThrowOnError>({ url: '/server/{server_id}/files/config', ...options });
 
 /**
  *  Writes structured JSON back to a `.properties`, `.json` or `.yaml`/`.yml` config file on the server.
@@ -398,8 +378,8 @@ export const getConfig = <ThrowOnError extends boolean = false>(options: Options
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const setConfig = <ThrowOnError extends boolean = false>(options: Options<SetConfigData, ThrowOnError>): RequestResult<SetConfigResponses, SetConfigErrors, ThrowOnError> => (options.client ?? client).post<SetConfigResponses, SetConfigErrors, ThrowOnError>({
-    url: '/file/{server_id}/config',
+export const setConfig = <ThrowOnError extends boolean = false>(options: Options<SetConfigData, ThrowOnError>): RequestResult<SetConfigResponses, SetConfigErrors, ThrowOnError> => (options.client ?? client).put<SetConfigResponses, SetConfigErrors, ThrowOnError>({
+    url: '/server/{server_id}/files/config',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -415,27 +395,20 @@ export const setConfig = <ThrowOnError extends boolean = false>(options: Options
  * # Permissions<br/>
  * Requires `ServerPermissions::BACKUP_VIEW`.
  */
-export const listBackups = <ThrowOnError extends boolean = false>(options: Options<ListBackupsData, ThrowOnError>): RequestResult<ListBackupsResponses, ListBackupsErrors, ThrowOnError> => (options.client ?? client).get<ListBackupsResponses, ListBackupsErrors, ThrowOnError>({ url: '/backup/{server_id}', ...options });
+export const listBackups = <ThrowOnError extends boolean = false>(options: Options<ListBackupsData, ThrowOnError>): RequestResult<ListBackupsResponses, ListBackupsErrors, ThrowOnError> => (options.client ?? client).get<ListBackupsResponses, ListBackupsErrors, ThrowOnError>({ url: '/server/{server_id}/backups', ...options });
 
 /**
- *  Creates a backup on whichever suitable storage the node picks.
+ *  Creates a backup.
  *
- *  Creates a backup on whichever suitable storage the node picks.<br/>
+ *  Creates a backup.<br/>
+ * <br/>
+ * Without `storage` the node picks a suitable backup storage itself.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ServerPermissions::BACKUP_CREATE`.
+ * Requires `ServerPermissions::BACKUP_CREATE`, and<br/>
+ * `AdminPermissions::BACKUP_STORAGE_SELECT` to pick the `storage`.
  */
-export const createBackup = <ThrowOnError extends boolean = false>(options: Options<CreateBackupData, ThrowOnError>): RequestResult<CreateBackupResponses, CreateBackupErrors, ThrowOnError> => (options.client ?? client).put<CreateBackupResponses, CreateBackupErrors, ThrowOnError>({ url: '/backup/{server_id}', ...options });
-
-/**
- *  Creates a backup on the given storage.
- *
- *  Creates a backup on the given storage.<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ServerPermissions::BACKUP_CREATE` and `ManagementPermissions::BACKUP_STORAGE_SELECT`.
- */
-export const createBackupWithStorage = <ThrowOnError extends boolean = false>(options: Options<CreateBackupWithStorageData, ThrowOnError>): RequestResult<CreateBackupWithStorageResponses, CreateBackupWithStorageErrors, ThrowOnError> => (options.client ?? client).put<CreateBackupWithStorageResponses, CreateBackupWithStorageErrors, ThrowOnError>({ url: '/backup/{server_id}/{backup_storage}', ...options });
+export const createBackup = <ThrowOnError extends boolean = false>(options: Options<CreateBackupData, ThrowOnError>): RequestResult<CreateBackupResponses, CreateBackupErrors, ThrowOnError> => (options.client ?? client).put<CreateBackupResponses, CreateBackupErrors, ThrowOnError>({ url: '/server/{server_id}/backups', ...options });
 
 /**
  *  Deletes a backup.
@@ -445,7 +418,7 @@ export const createBackupWithStorage = <ThrowOnError extends boolean = false>(op
  * # Permissions<br/>
  * Requires `ServerPermissions::BACKUP_DELETE`.
  */
-export const deleteBackup = <ThrowOnError extends boolean = false>(options: Options<DeleteBackupData, ThrowOnError>): RequestResult<DeleteBackupResponses, DeleteBackupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBackupResponses, DeleteBackupErrors, ThrowOnError>({ url: '/backup/{server_id}/{backup_storage}/{backup_id}', ...options });
+export const deleteBackup = <ThrowOnError extends boolean = false>(options: Options<DeleteBackupData, ThrowOnError>): RequestResult<DeleteBackupResponses, DeleteBackupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBackupResponses, DeleteBackupErrors, ThrowOnError>({ url: '/server/{server_id}/backups/{backup_storage}/{backup_id}', ...options });
 
 /**
  *  Gets a signed URL to download a backup.
@@ -455,7 +428,7 @@ export const deleteBackup = <ThrowOnError extends boolean = false>(options: Opti
  * # Permissions<br/>
  * Requires `ServerPermissions::BACKUP_DOWNLOAD`.
  */
-export const downloadBackup = <ThrowOnError extends boolean = false>(options: Options<DownloadBackupData, ThrowOnError>): RequestResult<DownloadBackupResponses, DownloadBackupErrors, ThrowOnError> => (options.client ?? client).get<DownloadBackupResponses, DownloadBackupErrors, ThrowOnError>({ url: '/backup/{server_id}/{backup_storage}/{backup_id}', ...options });
+export const downloadBackup = <ThrowOnError extends boolean = false>(options: Options<DownloadBackupData, ThrowOnError>): RequestResult<DownloadBackupResponses, DownloadBackupErrors, ThrowOnError> => (options.client ?? client).get<DownloadBackupResponses, DownloadBackupErrors, ThrowOnError>({ url: '/server/{server_id}/backups/{backup_storage}/{backup_id}', ...options });
 
 /**
  *  Updates a backup's metadata. Every parameter left out stays untouched;
@@ -466,7 +439,7 @@ export const downloadBackup = <ThrowOnError extends boolean = false>(options: Op
  * # Permissions<br/>
  * Requires `ServerPermissions::BACKUP_RESTORE`.
  */
-export const updateBackup = <ThrowOnError extends boolean = false>(options: Options<UpdateBackupData, ThrowOnError>): RequestResult<UpdateBackupResponses, UpdateBackupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateBackupResponses, UpdateBackupErrors, ThrowOnError>({ url: '/backup/{server_id}/{backup_storage}/{backup_id}', ...options });
+export const updateBackup = <ThrowOnError extends boolean = false>(options: Options<UpdateBackupData, ThrowOnError>): RequestResult<UpdateBackupResponses, UpdateBackupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateBackupResponses, UpdateBackupErrors, ThrowOnError>({ url: '/server/{server_id}/backups/{backup_storage}/{backup_id}', ...options });
 
 /**
  *  Restores the server from a backup.
@@ -476,7 +449,7 @@ export const updateBackup = <ThrowOnError extends boolean = false>(options: Opti
  * # Permissions<br/>
  * Requires `ServerPermissions::BACKUP_RESTORE`.
  */
-export const restoreBackup = <ThrowOnError extends boolean = false>(options: Options<RestoreBackupData, ThrowOnError>): RequestResult<RestoreBackupResponses, RestoreBackupErrors, ThrowOnError> => (options.client ?? client).post<RestoreBackupResponses, RestoreBackupErrors, ThrowOnError>({ url: '/backup/{server_id}/{backup_storage}/{backup_id}/restore', ...options });
+export const restoreBackup = <ThrowOnError extends boolean = false>(options: Options<RestoreBackupData, ThrowOnError>): RequestResult<RestoreBackupResponses, RestoreBackupErrors, ThrowOnError> => (options.client ?? client).post<RestoreBackupResponses, RestoreBackupErrors, ThrowOnError>({ url: '/server/{server_id}/backups/{backup_storage}/{backup_id}/restore', ...options });
 
 /**
  *  Gets a signed URL to download a live archive of the server's files, built on demand rather than from a stored backup.
@@ -486,7 +459,7 @@ export const restoreBackup = <ThrowOnError extends boolean = false>(options: Opt
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const realtimeDownloadBackup = <ThrowOnError extends boolean = false>(options: Options<RealtimeDownloadBackupData, ThrowOnError>): RequestResult<RealtimeDownloadBackupResponses, RealtimeDownloadBackupErrors, ThrowOnError> => (options.client ?? client).get<RealtimeDownloadBackupResponses, RealtimeDownloadBackupErrors, ThrowOnError>({ url: '/backup/{server_id}/rt', ...options });
+export const realtimeDownloadBackup = <ThrowOnError extends boolean = false>(options: Options<RealtimeDownloadBackupData, ThrowOnError>): RequestResult<RealtimeDownloadBackupResponses, RealtimeDownloadBackupErrors, ThrowOnError> => (options.client ?? client).get<RealtimeDownloadBackupResponses, RealtimeDownloadBackupErrors, ThrowOnError>({ url: '/server/{server_id}/backups/stream', ...options });
 
 /**
  *  Creates a new server, optionally inside one of the node's resource groups.
@@ -494,7 +467,7 @@ export const realtimeDownloadBackup = <ThrowOnError extends boolean = false>(opt
  *  Creates a new server, optionally inside one of the node's resource groups.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const createServer = <ThrowOnError extends boolean = false>(options: Options<CreateServerData, ThrowOnError>): RequestResult<CreateServerResponses, CreateServerErrors, ThrowOnError> => (options.client ?? client).put<CreateServerResponses, CreateServerErrors, ThrowOnError>({
     url: '/admin/server',
@@ -511,7 +484,7 @@ export const createServer = <ThrowOnError extends boolean = false>(options: Opti
  *  Deletes a server<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_DELETE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_DELETE`.
  */
 export const deleteServer = <ThrowOnError extends boolean = false>(options: Options<DeleteServerData, ThrowOnError>): RequestResult<DeleteServerResponses, DeleteServerErrors, ThrowOnError> => (options.client ?? client).delete<DeleteServerResponses, DeleteServerErrors, ThrowOnError>({ url: '/admin/server/{server_id}', ...options });
 
@@ -536,11 +509,11 @@ export const deleteServer = <ThrowOnError extends boolean = false>(options: Opti
  * wipe never happens without the backup that was asked for.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.<br/>
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.<br/>
  * Requires `ServerPermissions::BACKUP_CREATE` and a free backup slot to<br/>
  * take a backup, and `ServerPermissions::FILES_WRITE` to wipe.
  */
-export const changeServerTemplate = <ThrowOnError extends boolean = false>(options: Options<ChangeServerTemplateData, ThrowOnError>): RequestResult<ChangeServerTemplateResponses, ChangeServerTemplateErrors, ThrowOnError> => (options.client ?? client).post<ChangeServerTemplateResponses, ChangeServerTemplateErrors, ThrowOnError>({
+export const changeServerTemplate = <ThrowOnError extends boolean = false>(options: Options<ChangeServerTemplateData, ThrowOnError>): RequestResult<ChangeServerTemplateResponses, ChangeServerTemplateErrors, ThrowOnError> => (options.client ?? client).put<ChangeServerTemplateResponses, ChangeServerTemplateErrors, ThrowOnError>({
     url: '/admin/server/{server_id}/template',
     ...options,
     headers: {
@@ -564,9 +537,9 @@ export const changeServerTemplate = <ThrowOnError extends boolean = false>(optio
  * project's databases.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
-export const moveServer = <ThrowOnError extends boolean = false>(options: Options<MoveServerData, ThrowOnError>): RequestResult<MoveServerResponses, MoveServerErrors, ThrowOnError> => (options.client ?? client).post<MoveServerResponses, MoveServerErrors, ThrowOnError>({
+export const moveServer = <ThrowOnError extends boolean = false>(options: Options<MoveServerData, ThrowOnError>): RequestResult<MoveServerResponses, MoveServerErrors, ThrowOnError> => (options.client ?? client).put<MoveServerResponses, MoveServerErrors, ThrowOnError>({
     url: '/admin/server/{server_id}/project',
     ...options,
     headers: {
@@ -584,7 +557,7 @@ export const moveServer = <ThrowOnError extends boolean = false>(options: Option
  * but it is the only kind of port a route (subdomain) can be created for.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
 export const addPort = <ThrowOnError extends boolean = false>(options: Options<AddPortData, ThrowOnError>): RequestResult<AddPortResponses, AddPortErrors, ThrowOnError> => (options.client ?? client).put<AddPortResponses, AddPortErrors, ThrowOnError>({
     url: '/admin/server/{server_id}/ports',
@@ -601,7 +574,7 @@ export const addPort = <ThrowOnError extends boolean = false>(options: Options<A
  *  Removes a port allocation from the server.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
 export const deletePort = <ThrowOnError extends boolean = false>(options: Options<DeletePortData, ThrowOnError>): RequestResult<DeletePortResponses, DeletePortErrors, ThrowOnError> => (options.client ?? client).delete<DeletePortResponses, DeletePortErrors, ThrowOnError>({ url: '/admin/server/{server_id}/ports/{port_id}', ...options });
 
@@ -613,9 +586,9 @@ export const deletePort = <ThrowOnError extends boolean = false>(options: Option
  * Changing only `http` is a backend-side change and does not touch the node.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW` and `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `ProjectPermissions::VIEW` and `AdminPermissions::SERVER_MANAGE`.
  */
-export const updatePort = <ThrowOnError extends boolean = false>(options: Options<UpdatePortData, ThrowOnError>): RequestResult<UpdatePortResponses, UpdatePortErrors, ThrowOnError> => (options.client ?? client).post<UpdatePortResponses, UpdatePortErrors, ThrowOnError>({
+export const updatePort = <ThrowOnError extends boolean = false>(options: Options<UpdatePortData, ThrowOnError>): RequestResult<UpdatePortResponses, UpdatePortErrors, ThrowOnError> => (options.client ?? client).patch<UpdatePortResponses, UpdatePortErrors, ThrowOnError>({
     url: '/admin/server/{server_id}/ports/{port_id}',
     ...options,
     headers: {
@@ -630,7 +603,7 @@ export const updatePort = <ThrowOnError extends boolean = false>(options: Option
  *  Lists all nodes.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listNodes = <ThrowOnError extends boolean = false>(options?: Options<ListNodesData, ThrowOnError>): RequestResult<ListNodesResponses, ListNodesErrors, ThrowOnError> => (options?.client ?? client).get<ListNodesResponses, ListNodesErrors, ThrowOnError>({ url: '/admin/node', ...options });
 
@@ -643,7 +616,7 @@ export const listNodes = <ThrowOnError extends boolean = false>(options?: Option
  * using the returned code and registers itself against it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const createNode = <ThrowOnError extends boolean = false>(options: Options<CreateNodeData, ThrowOnError>): RequestResult<CreateNodeResponses, CreateNodeErrors, ThrowOnError> => (options.client ?? client).put<CreateNodeResponses, CreateNodeErrors, ThrowOnError>({
     url: '/admin/node',
@@ -655,25 +628,15 @@ export const createNode = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- *  Deletes a node. Nodes that still carry servers are rejected.
- *
- *  Deletes a node. Nodes that still carry servers are rejected.<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
- */
-export const deleteNode = <ThrowOnError extends boolean = false>(options: Options<DeleteNodeData, ThrowOnError>): RequestResult<DeleteNodeResponses, DeleteNodeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteNodeResponses, DeleteNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}', ...options });
-
-/**
  *  Pulls the current [`NodeConfig`] from a running node over mTLS and
  *
  *  Pulls the current `NodeConfig` from a running node over mTLS and<br/>
  * reconciles it into the backend's stored config.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
-export const updateNode = <ThrowOnError extends boolean = false>(options: Options<UpdateNodeData, ThrowOnError>): RequestResult<UpdateNodeResponses, UpdateNodeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateNodeResponses, UpdateNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}', ...options });
+export const syncNode = <ThrowOnError extends boolean = false>(options: Options<SyncNodeData, ThrowOnError>): RequestResult<SyncNodeResponses, SyncNodeErrors, ThrowOnError> => (options.client ?? client).post<SyncNodeResponses, SyncNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}/sync', ...options });
 
 /**
  *  Lists the node registrations that are still waiting for a daemon to set itself up.
@@ -683,7 +646,7 @@ export const updateNode = <ThrowOnError extends boolean = false>(options: Option
  * Expired registrations are pruned and never returned.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listNodeRegistrations = <ThrowOnError extends boolean = false>(options?: Options<ListNodeRegistrationsData, ThrowOnError>): RequestResult<ListNodeRegistrationsResponses, ListNodeRegistrationsErrors, ThrowOnError> => (options?.client ?? client).get<ListNodeRegistrationsResponses, ListNodeRegistrationsErrors, ThrowOnError>({ url: '/admin/node/registrations', ...options });
 
@@ -696,7 +659,7 @@ export const listNodeRegistrations = <ThrowOnError extends boolean = false>(opti
  * pulled its config yet picks up the new one.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const updateNodeRegistration = <ThrowOnError extends boolean = false>(options: Options<UpdateNodeRegistrationData, ThrowOnError>): RequestResult<UpdateNodeRegistrationResponses, UpdateNodeRegistrationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateNodeRegistrationResponses, UpdateNodeRegistrationErrors, ThrowOnError>({
     url: '/admin/node/registrations/{code}',
@@ -714,20 +677,34 @@ export const updateNodeRegistration = <ThrowOnError extends boolean = false>(opt
  * claimed yet, so the same setup code stays usable.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const extendNodeRegistration = <ThrowOnError extends boolean = false>(options: Options<ExtendNodeRegistrationData, ThrowOnError>): RequestResult<ExtendNodeRegistrationResponses, ExtendNodeRegistrationErrors, ThrowOnError> => (options.client ?? client).post<ExtendNodeRegistrationResponses, ExtendNodeRegistrationErrors, ThrowOnError>({ url: '/admin/node/registrations/{code}/extend', ...options });
 
 /**
- *  Updates maintenance mode for a node.
+ *  Deletes a node. Nodes that still carry servers are rejected.
  *
- *  Updates maintenance mode for a node.<br/>
+ *  Deletes a node. Nodes that still carry servers are rejected.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
-export const updateMaintenance = <ThrowOnError extends boolean = false>(options: Options<UpdateMaintenanceData, ThrowOnError>): RequestResult<UpdateMaintenanceResponses, UpdateMaintenanceErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMaintenanceResponses, UpdateMaintenanceErrors, ThrowOnError>({
-    url: '/admin/node/{node_id}/maintenance',
+export const deleteNode = <ThrowOnError extends boolean = false>(options: Options<DeleteNodeData, ThrowOnError>): RequestResult<DeleteNodeResponses, DeleteNodeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteNodeResponses, DeleteNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}', ...options });
+
+/**
+ *  Updates a node's maintenance mode and overallocation. Fields left out stay unchanged.
+ *
+ *  Updates a node's maintenance mode and overallocation. Fields left out stay unchanged.<br/>
+ * <br/>
+ * `overallocation` is how far the node may be allocated beyond its hardware when servers<br/>
+ * are deployed automatically, in percent. `120` allows 20% more cpu, memory, swap and disk<br/>
+ * to be allocated than the node has.<br/>
+ * <br/>
+ * # Permissions<br/>
+ * Requires `AdminPermissions::NODES_MANAGE`.
+ */
+export const updateNode = <ThrowOnError extends boolean = false>(options: Options<UpdateNodeData, ThrowOnError>): RequestResult<UpdateNodeResponses, UpdateNodeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateNodeResponses, UpdateNodeErrors, ThrowOnError>({
+    url: '/admin/node/{node_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -741,7 +718,7 @@ export const updateMaintenance = <ThrowOnError extends boolean = false>(options:
  *  Gets live resource usage for a node.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const metricsNode = <ThrowOnError extends boolean = false>(options: Options<MetricsNodeData, ThrowOnError>): RequestResult<MetricsNodeResponses, MetricsNodeErrors, ThrowOnError> => (options.client ?? client).get<MetricsNodeResponses, MetricsNodeErrors, ThrowOnError>({ url: '/admin/node/{node_id}/metrics', ...options });
 
@@ -751,7 +728,7 @@ export const metricsNode = <ThrowOnError extends boolean = false>(options: Optio
  *  Lists the node's port ranges, keyed by port allocation id, with each range's already-used ports excluded.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const availablePorts = <ThrowOnError extends boolean = false>(options: Options<AvailablePortsData, ThrowOnError>): RequestResult<AvailablePortsResponses, AvailablePortsErrors, ThrowOnError> => (options.client ?? client).get<AvailablePortsResponses, AvailablePortsErrors, ThrowOnError>({ url: '/admin/node/{node_id}/ports', ...options });
 
@@ -761,7 +738,7 @@ export const availablePorts = <ThrowOnError extends boolean = false>(options: Op
  *  Adds a port range the node can allocate to servers.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const addNodePort = <ThrowOnError extends boolean = false>(options: Options<AddNodePortData, ThrowOnError>): RequestResult<AddNodePortResponses, AddNodePortErrors, ThrowOnError> => (options.client ?? client).put<AddNodePortResponses, AddNodePortErrors, ThrowOnError>({
     url: '/admin/node/{node_id}/ports',
@@ -778,7 +755,7 @@ export const addNodePort = <ThrowOnError extends boolean = false>(options: Optio
  *  Removes a port range from the node.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const deleteNodePort = <ThrowOnError extends boolean = false>(options: Options<DeleteNodePortData, ThrowOnError>): RequestResult<DeleteNodePortResponses, DeleteNodePortErrors, ThrowOnError> => (options.client ?? client).delete<DeleteNodePortResponses, DeleteNodePortErrors, ThrowOnError>({ url: '/admin/node/{node_id}/ports/{port_id}', ...options });
 
@@ -790,33 +767,17 @@ export const deleteNodePort = <ThrowOnError extends boolean = false>(options: Op
  * the group's usage under.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listNodeGroups = <ThrowOnError extends boolean = false>(options: Options<ListNodeGroupsData, ThrowOnError>): RequestResult<ListNodeGroupsResponses, ListNodeGroupsErrors, ThrowOnError> => (options.client ?? client).get<ListNodeGroupsResponses, ListNodeGroupsErrors, ThrowOnError>({ url: '/admin/node/{node_id}/groups', ...options });
 
 /**
- *  Sets how far the node may be allocated beyond its hardware when servers are deployed
+ *  Lists all users.
  *
- *  Sets how far the node may be allocated beyond its hardware when servers are deployed<br/>
- * automatically, in percent. `120` allows 20% more cpu, memory, swap and disk to be<br/>
- * allocated than the node has.<br/>
+ *  Lists all users.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
- */
-export const updateNodeOverallocation = <ThrowOnError extends boolean = false>(options: Options<UpdateNodeOverallocationData, ThrowOnError>): RequestResult<UpdateNodeOverallocationResponses, UpdateNodeOverallocationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateNodeOverallocationResponses, UpdateNodeOverallocationErrors, ThrowOnError>({
-    url: '/admin/node/{node_id}/overallocation',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- *  Lists all users.
- *
- *  Lists all users.
+ * Requires `AdminPermissions::USER_VIEW`.
  */
 export const listUsers = <ThrowOnError extends boolean = false>(options?: Options<ListUsersData, ThrowOnError>): RequestResult<ListUsersResponses, ListUsersErrors, ThrowOnError> => (options?.client ?? client).get<ListUsersResponses, ListUsersErrors, ThrowOnError>({ url: '/admin/user', ...options });
 
@@ -831,7 +792,7 @@ export const listUsers = <ThrowOnError extends boolean = false>(options?: Option
  * for trusted tokens.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE`.
+ * Requires `AdminPermissions::USER_MANAGE`.
  */
 export const createUser = <ThrowOnError extends boolean = false>(options: Options<CreateUserData, ThrowOnError>): RequestResult<CreateUserResponses, CreateUserErrors, ThrowOnError> => (options.client ?? client).put<CreateUserResponses, CreateUserErrors, ThrowOnError>({
     url: '/admin/user',
@@ -848,7 +809,7 @@ export const createUser = <ThrowOnError extends boolean = false>(options: Option
  *  Deletes a user if they do not own projects.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE`. The user's role may never<br/>
+ * Requires `AdminPermissions::USER_MANAGE`. The user's role may never<br/>
  * exceed your own permissions.
  */
 export const deleteUser = <ThrowOnError extends boolean = false>(options: Options<DeleteUserData, ThrowOnError>): RequestResult<DeleteUserResponses, DeleteUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUserResponses, DeleteUserErrors, ThrowOnError>({ url: '/admin/user/{user_id}', ...options });
@@ -856,7 +817,10 @@ export const deleteUser = <ThrowOnError extends boolean = false>(options: Option
 /**
  *  Shows a user.
  *
- *  Shows a user.
+ *  Shows a user.<br/>
+ * <br/>
+ * # Permissions<br/>
+ * Requires `AdminPermissions::USER_VIEW`.
  */
 export const getUser = <ThrowOnError extends boolean = false>(options: Options<GetUserData, ThrowOnError>): RequestResult<GetUserResponses, GetUserErrors, ThrowOnError> => (options.client ?? client).get<GetUserResponses, GetUserErrors, ThrowOnError>({ url: '/admin/user/{user_id}', ...options });
 
@@ -866,7 +830,7 @@ export const getUser = <ThrowOnError extends boolean = false>(options: Options<G
  *  Updates a user.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE`. Both the user's current role<br/>
+ * Requires `AdminPermissions::USER_MANAGE`. Both the user's current role<br/>
  * and the assigned one may never exceed your own permissions.
  */
 export const updateUser = <ThrowOnError extends boolean = false>(options: Options<UpdateUserData, ThrowOnError>): RequestResult<UpdateUserResponses, UpdateUserErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserResponses, UpdateUserErrors, ThrowOnError>({
@@ -881,7 +845,10 @@ export const updateUser = <ThrowOnError extends boolean = false>(options: Option
 /**
  *  Lists the projects a user owns or is a member of.
  *
- *  Lists the projects a user owns or is a member of.
+ *  Lists the projects a user owns or is a member of.<br/>
+ * <br/>
+ * # Permissions<br/>
+ * Requires `AdminPermissions::USER_VIEW`.
  */
 export const listUserProjects = <ThrowOnError extends boolean = false>(options: Options<ListUserProjectsData, ThrowOnError>): RequestResult<ListUserProjectsResponses, ListUserProjectsErrors, ThrowOnError> => (options.client ?? client).get<ListUserProjectsResponses, ListUserProjectsErrors, ThrowOnError>({ url: '/admin/user/{user_id}/projects', ...options });
 
@@ -989,11 +956,11 @@ export const listProjects = <ThrowOnError extends boolean = false>(options?: Opt
  *  Creates a new project owned by the current user, or, with
  *
  *  Creates a new project owned by the current user, or, with<br/>
- * `ManagementPermissions::USER_MANAGE`, another user.<br/>
+ * `AdminPermissions::USER_MANAGE`, another user.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::USER_MANAGE` if `owner` is set.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `AdminPermissions::USER_MANAGE` if `owner` is set.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users create projects themselves.
  */
 export const createProject = <ThrowOnError extends boolean = false>(options: Options<CreateProjectData, ThrowOnError>): RequestResult<CreateProjectResponses, CreateProjectErrors, ThrowOnError> => (options.client ?? client).put<CreateProjectResponses, CreateProjectErrors, ThrowOnError>({
@@ -1032,10 +999,10 @@ export const getProject = <ThrowOnError extends boolean = false>(options: Option
  *  Updates project metadata.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` to change the<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` to change the<br/>
  * name or the slug if this instance does not let users rename their own projects.<br/>
- * Only the current owner or a holder of `ManagementPermissions::USER_MANAGE`<br/>
+ * Only the current owner or a holder of `AdminPermissions::USER_MANAGE`<br/>
  * may transfer the ownership.
  */
 export const updateProject = <ThrowOnError extends boolean = false>(options: Options<UpdateProjectData, ThrowOnError>): RequestResult<UpdateProjectResponses, UpdateProjectErrors, ThrowOnError> => (options.client ?? client).patch<UpdateProjectResponses, UpdateProjectErrors, ThrowOnError>({
@@ -1053,8 +1020,8 @@ export const updateProject = <ThrowOnError extends boolean = false>(options: Opt
  *  Removes the project logo.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users update their own projects.
  */
 export const deleteProjectLogo = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectLogoData, ThrowOnError>): RequestResult<DeleteProjectLogoResponses, DeleteProjectLogoErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectLogoResponses, DeleteProjectLogoErrors, ThrowOnError>({ url: '/project/{project_id}/logo', ...options });
@@ -1067,8 +1034,8 @@ export const deleteProjectLogo = <ThrowOnError extends boolean = false>(options:
  * The request body is the raw image: PNG, JPEG, GIF or WebP, at most 2 MiB.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users update their own projects.
  */
 export const uploadProjectLogo = <ThrowOnError extends boolean = false>(options: Options<UploadProjectLogoData, ThrowOnError>): RequestResult<UploadProjectLogoResponses, UploadProjectLogoErrors, ThrowOnError> => (options.client ?? client).post<UploadProjectLogoResponses, UploadProjectLogoErrors, ThrowOnError>({
@@ -1088,8 +1055,8 @@ export const uploadProjectLogo = <ThrowOnError extends boolean = false>(options:
  * trusted logo URLs.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT`.<br/>
- * Requires `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS` if this<br/>
+ * Requires `ProjectPermissions::SETTINGS_MANAGE`.<br/>
+ * Requires `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS` if this<br/>
  * instance does not let users update their own projects.
  */
 export const setProjectLogo = <ThrowOnError extends boolean = false>(options: Options<SetProjectLogoData, ThrowOnError>): RequestResult<SetProjectLogoResponses, SetProjectLogoErrors, ThrowOnError> => (options.client ?? client).put<SetProjectLogoResponses, SetProjectLogoErrors, ThrowOnError>({
@@ -1118,7 +1085,7 @@ export const listProjectUsers = <ThrowOnError extends boolean = false>(options: 
  * always holds every permission and cannot be changed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::USER_EDIT`. Both the granted permissions<br/>
+ * Requires `ProjectPermissions::MEMBERS_MANAGE`. Both the granted permissions<br/>
  * and the member's current ones may never exceed your own.
  */
 export const setProjectUser = <ThrowOnError extends boolean = false>(options: Options<SetProjectUserData, ThrowOnError>): RequestResult<SetProjectUserResponses, SetProjectUserErrors, ThrowOnError> => (options.client ?? client).put<SetProjectUserResponses, SetProjectUserErrors, ThrowOnError>({
@@ -1138,7 +1105,7 @@ export const setProjectUser = <ThrowOnError extends boolean = false>(options: Op
  * The project owner cannot be removed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::USER_EDIT`. The member's permissions may<br/>
+ * Requires `ProjectPermissions::MEMBERS_MANAGE`. The member's permissions may<br/>
  * never exceed your own.
  */
 export const removeProjectUser = <ThrowOnError extends boolean = false>(options: Options<RemoveProjectUserData, ThrowOnError>): RequestResult<RemoveProjectUserResponses, RemoveProjectUserErrors, ThrowOnError> => (options.client ?? client).delete<RemoveProjectUserResponses, RemoveProjectUserErrors, ThrowOnError>({ url: '/project/{project_id}/users/{user_id}', ...options });
@@ -1264,16 +1231,6 @@ export const authPassword = <ThrowOnError extends boolean = false>(options: Opti
 export const authPublickey = <ThrowOnError extends boolean = false>(options: Options<AuthPublickeyData, ThrowOnError>): RequestResult<AuthPublickeyResponses, AuthPublickeyErrors, ThrowOnError> => (options.client ?? client).get<AuthPublickeyResponses, AuthPublickeyErrors, ThrowOnError>({ url: '/internal/auth/publickey', ...options });
 
 /**
- *  Bans a player from the Minecraft server.
- *
- *  Bans a player from the Minecraft server.<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ServerPermissions::TERMINAL_WRITE`.
- */
-export const banUser = <ThrowOnError extends boolean = false>(options: Options<BanUserData, ThrowOnError>): RequestResult<BanUserResponses, BanUserErrors, ThrowOnError> => (options.client ?? client).post<BanUserResponses, BanUserErrors, ThrowOnError>({ url: '/minecraft/{server_id}/ban', ...options });
-
-/**
  *  Lifts a ban on a player from the Minecraft server.
  *
  *  Lifts a ban on a player from the Minecraft server.<br/>
@@ -1281,17 +1238,17 @@ export const banUser = <ThrowOnError extends boolean = false>(options: Options<B
  * # Permissions<br/>
  * Requires `ServerPermissions::TERMINAL_WRITE`.
  */
-export const pardonUser = <ThrowOnError extends boolean = false>(options: Options<PardonUserData, ThrowOnError>): RequestResult<PardonUserResponses, PardonUserErrors, ThrowOnError> => (options.client ?? client).post<PardonUserResponses, PardonUserErrors, ThrowOnError>({ url: '/minecraft/{server_id}/pardon', ...options });
+export const pardonUser = <ThrowOnError extends boolean = false>(options: Options<PardonUserData, ThrowOnError>): RequestResult<PardonUserResponses, PardonUserErrors, ThrowOnError> => (options.client ?? client).delete<PardonUserResponses, PardonUserErrors, ThrowOnError>({ url: '/server/{server_id}/minecraft/bans/{player}', ...options });
 
 /**
- *  Grants a player operator status on the Minecraft server.
+ *  Bans a player from the Minecraft server.
  *
- *  Grants a player operator status on the Minecraft server.<br/>
+ *  Bans a player from the Minecraft server.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ServerPermissions::TERMINAL_WRITE`.
  */
-export const opUser = <ThrowOnError extends boolean = false>(options: Options<OpUserData, ThrowOnError>): RequestResult<OpUserResponses, OpUserErrors, ThrowOnError> => (options.client ?? client).post<OpUserResponses, OpUserErrors, ThrowOnError>({ url: '/minecraft/{server_id}/op', ...options });
+export const banUser = <ThrowOnError extends boolean = false>(options: Options<BanUserData, ThrowOnError>): RequestResult<BanUserResponses, BanUserErrors, ThrowOnError> => (options.client ?? client).put<BanUserResponses, BanUserErrors, ThrowOnError>({ url: '/server/{server_id}/minecraft/bans/{player}', ...options });
 
 /**
  *  Revokes a player's operator status on the Minecraft server.
@@ -1301,7 +1258,17 @@ export const opUser = <ThrowOnError extends boolean = false>(options: Options<Op
  * # Permissions<br/>
  * Requires `ServerPermissions::TERMINAL_WRITE`.
  */
-export const deopUser = <ThrowOnError extends boolean = false>(options: Options<DeopUserData, ThrowOnError>): RequestResult<DeopUserResponses, DeopUserErrors, ThrowOnError> => (options.client ?? client).post<DeopUserResponses, DeopUserErrors, ThrowOnError>({ url: '/minecraft/{server_id}/deop', ...options });
+export const deopUser = <ThrowOnError extends boolean = false>(options: Options<DeopUserData, ThrowOnError>): RequestResult<DeopUserResponses, DeopUserErrors, ThrowOnError> => (options.client ?? client).delete<DeopUserResponses, DeopUserErrors, ThrowOnError>({ url: '/server/{server_id}/minecraft/ops/{player}', ...options });
+
+/**
+ *  Grants a player operator status on the Minecraft server.
+ *
+ *  Grants a player operator status on the Minecraft server.<br/>
+ * <br/>
+ * # Permissions<br/>
+ * Requires `ServerPermissions::TERMINAL_WRITE`.
+ */
+export const opUser = <ThrowOnError extends boolean = false>(options: Options<OpUserData, ThrowOnError>): RequestResult<OpUserResponses, OpUserErrors, ThrowOnError> => (options.client ?? client).put<OpUserResponses, OpUserErrors, ThrowOnError>({ url: '/server/{server_id}/minecraft/ops/{player}', ...options });
 
 /**
  *  Reports which loaders and providers this server can browse.
@@ -1316,7 +1283,7 @@ export const deopUser = <ThrowOnError extends boolean = false>(options: Options<
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const resourceContext = <ThrowOnError extends boolean = false>(options: Options<ResourceContextData, ThrowOnError>): RequestResult<ResourceContextResponses, ResourceContextErrors, ThrowOnError> => (options.client ?? client).get<ResourceContextResponses, ResourceContextErrors, ThrowOnError>({ url: '/resource/{server_id}', ...options });
+export const resourceContext = <ThrowOnError extends boolean = false>(options: Options<ResourceContextData, ThrowOnError>): RequestResult<ResourceContextResponses, ResourceContextErrors, ThrowOnError> => (options.client ?? client).get<ResourceContextResponses, ResourceContextErrors, ThrowOnError>({ url: '/server/{server_id}/resources', ...options });
 
 /**
  *  Searches a provider for projects compatible with `loader`.
@@ -1327,21 +1294,21 @@ export const resourceContext = <ThrowOnError extends boolean = false>(options: O
  * typing burst in the search box costs one upstream request per distinct<br/>
  * query rather than one per keystroke per client.
  */
-export const searchResources = <ThrowOnError extends boolean = false>(options: Options<SearchResourcesData, ThrowOnError>): RequestResult<SearchResourcesResponses, SearchResourcesErrors, ThrowOnError> => (options.client ?? client).get<SearchResourcesResponses, SearchResourcesErrors, ThrowOnError>({ url: '/resource/{server_id}/search', ...options });
+export const searchResources = <ThrowOnError extends boolean = false>(options: Options<SearchResourcesData, ThrowOnError>): RequestResult<SearchResourcesResponses, SearchResourcesErrors, ThrowOnError> => (options.client ?? client).get<SearchResourcesResponses, SearchResourcesErrors, ThrowOnError>({ url: '/server/{server_id}/resources/search', ...options });
 
 /**
  *  Lists the versions of a project that fit `loader`.
  *
  *  Lists the versions of a project that fit `loader`.
  */
-export const listResourceVersions = <ThrowOnError extends boolean = false>(options: Options<ListResourceVersionsData, ThrowOnError>): RequestResult<ListResourceVersionsResponses, ListResourceVersionsErrors, ThrowOnError> => (options.client ?? client).get<ListResourceVersionsResponses, ListResourceVersionsErrors, ThrowOnError>({ url: '/resource/{server_id}/versions', ...options });
+export const listResourceVersions = <ThrowOnError extends boolean = false>(options: Options<ListResourceVersionsData, ThrowOnError>): RequestResult<ListResourceVersionsResponses, ListResourceVersionsErrors, ThrowOnError> => (options.client ?? client).get<ListResourceVersionsResponses, ListResourceVersionsErrors, ThrowOnError>({ url: '/server/{server_id}/resources/versions', ...options });
 
 /**
  *  Removes an installed resource's file and its record.
  *
  *  Removes an installed resource's file and its record.
  */
-export const uninstallResource = <ThrowOnError extends boolean = false>(options: Options<UninstallResourceData, ThrowOnError>): RequestResult<UninstallResourceResponses, UninstallResourceErrors, ThrowOnError> => (options.client ?? client).delete<UninstallResourceResponses, UninstallResourceErrors, ThrowOnError>({ url: '/resource/{server_id}/installed', ...options });
+export const uninstallResource = <ThrowOnError extends boolean = false>(options: Options<UninstallResourceData, ThrowOnError>): RequestResult<UninstallResourceResponses, UninstallResourceErrors, ThrowOnError> => (options.client ?? client).delete<UninstallResourceResponses, UninstallResourceErrors, ThrowOnError>({ url: '/server/{server_id}/resources/installed', ...options });
 
 /**
  *  Lists what is on this server: browser-installed resources, plus resource
@@ -1364,7 +1331,7 @@ export const uninstallResource = <ThrowOnError extends boolean = false>(options:
  * the directory in `unreadable`, so an unreachable node degrades to<br/>
  * "couldn't check" instead of discarding the version history.
  */
-export const listInstalledResources = <ThrowOnError extends boolean = false>(options: Options<ListInstalledResourcesData, ThrowOnError>): RequestResult<ListInstalledResourcesResponses, ListInstalledResourcesErrors, ThrowOnError> => (options.client ?? client).get<ListInstalledResourcesResponses, ListInstalledResourcesErrors, ThrowOnError>({ url: '/resource/{server_id}/installed', ...options });
+export const listInstalledResources = <ThrowOnError extends boolean = false>(options: Options<ListInstalledResourcesData, ThrowOnError>): RequestResult<ListInstalledResourcesResponses, ListInstalledResourcesErrors, ThrowOnError> => (options.client ?? client).get<ListInstalledResourcesResponses, ListInstalledResourcesErrors, ThrowOnError>({ url: '/server/{server_id}/resources/installed', ...options });
 
 /**
  *  Downloads a version onto the server and records it as installed.
@@ -1376,7 +1343,7 @@ export const listInstalledResources = <ThrowOnError extends boolean = false>(opt
  * leaves the working version in place.
  */
 export const installResource = <ThrowOnError extends boolean = false>(options: Options<InstallResourceData, ThrowOnError>): RequestResult<InstallResourceResponses, InstallResourceErrors, ThrowOnError> => (options.client ?? client).post<InstallResourceResponses, InstallResourceErrors, ThrowOnError>({
-    url: '/resource/{server_id}/install',
+    url: '/server/{server_id}/resources/installed',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1394,25 +1361,21 @@ export const installResource = <ThrowOnError extends boolean = false>(options: O
  * goes through the Valkey cache, so repeat visits are nearly free; a<br/>
  * provider that cannot be reached is skipped rather than failing the report.
  */
-export const listResourceUpdates = <ThrowOnError extends boolean = false>(options: Options<ListResourceUpdatesData, ThrowOnError>): RequestResult<ListResourceUpdatesResponses, ListResourceUpdatesErrors, ThrowOnError> => (options.client ?? client).get<ListResourceUpdatesResponses, ListResourceUpdatesErrors, ThrowOnError>({ url: '/resource/{server_id}/updates', ...options });
+export const listResourceUpdates = <ThrowOnError extends boolean = false>(options: Options<ListResourceUpdatesData, ThrowOnError>): RequestResult<ListResourceUpdatesResponses, ListResourceUpdatesErrors, ThrowOnError> => (options.client ?? client).get<ListResourceUpdatesResponses, ListResourceUpdatesErrors, ThrowOnError>({ url: '/server/{server_id}/resources/updates', ...options });
 
 /**
- *  Updates one installed resource to the newest compatible version.
+ *  Updates installed resources that have a newer compatible version.
  *
- *  Updates one installed resource to the newest compatible version.
- */
-export const updateResource = <ThrowOnError extends boolean = false>(options: Options<UpdateResourceData, ThrowOnError>): RequestResult<UpdateResourceResponses, UpdateResourceErrors, ThrowOnError> => (options.client ?? client).post<UpdateResourceResponses, UpdateResourceErrors, ThrowOnError>({ url: '/resource/{server_id}/update', ...options });
-
-/**
- *  Updates every installed resource that has a newer compatible version.
- *
- *  Updates every installed resource that has a newer compatible version.<br/>
+ *  Updates installed resources that have a newer compatible version.<br/>
+ * <br/>
+ * With `provider` and `project` only that resource is updated, and it is an error when it<br/>
+ * is not installed or has no update. Without them every installed resource is updated.<br/>
  * <br/>
  * Reports per resource instead of failing as a whole: with a dozen mods from<br/>
  * four providers, one unreachable provider or one distribution-blocked file<br/>
  * should not stop the rest from updating.
  */
-export const updateAllResources = <ThrowOnError extends boolean = false>(options: Options<UpdateAllResourcesData, ThrowOnError>): RequestResult<UpdateAllResourcesResponses, UpdateAllResourcesErrors, ThrowOnError> => (options.client ?? client).post<UpdateAllResourcesResponses, UpdateAllResourcesErrors, ThrowOnError>({ url: '/resource/{server_id}/update-all', ...options });
+export const updateResources = <ThrowOnError extends boolean = false>(options: Options<UpdateResourcesData, ThrowOnError>): RequestResult<UpdateResourcesResponses, UpdateResourcesErrors, ThrowOnError> => (options.client ?? client).post<UpdateResourcesResponses, UpdateResourcesErrors, ThrowOnError>({ url: '/server/{server_id}/resources/updates', ...options });
 
 /**
  *  Enables or disables a resource file by moving it in or out of the
@@ -1428,7 +1391,7 @@ export const updateAllResources = <ThrowOnError extends boolean = false>(options
  * Idempotent — asking for the state a file is already in succeeds without<br/>
  * touching the filesystem.
  */
-export const setResourceState = <ThrowOnError extends boolean = false>(options: Options<SetResourceStateData, ThrowOnError>): RequestResult<SetResourceStateResponses, SetResourceStateErrors, ThrowOnError> => (options.client ?? client).post<SetResourceStateResponses, SetResourceStateErrors, ThrowOnError>({ url: '/resource/{server_id}/state', ...options });
+export const setResourceState = <ThrowOnError extends boolean = false>(options: Options<SetResourceStateData, ThrowOnError>): RequestResult<SetResourceStateResponses, SetResourceStateErrors, ThrowOnError> => (options.client ?? client).post<SetResourceStateResponses, SetResourceStateErrors, ThrowOnError>({ url: '/server/{server_id}/resources/state', ...options });
 
 /**
  *  Forgets the modpack this server is linked to.
@@ -1443,7 +1406,7 @@ export const setResourceState = <ThrowOnError extends boolean = false>(options: 
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`.
  */
-export const unlinkModpack = <ThrowOnError extends boolean = false>(options: Options<UnlinkModpackData, ThrowOnError>): RequestResult<UnlinkModpackResponses, UnlinkModpackErrors, ThrowOnError> => (options.client ?? client).delete<UnlinkModpackResponses, UnlinkModpackErrors, ThrowOnError>({ url: '/modpack/{server_id}', ...options });
+export const unlinkModpack = <ThrowOnError extends boolean = false>(options: Options<UnlinkModpackData, ThrowOnError>): RequestResult<UnlinkModpackResponses, UnlinkModpackErrors, ThrowOnError> => (options.client ?? client).delete<UnlinkModpackResponses, UnlinkModpackErrors, ThrowOnError>({ url: '/server/{server_id}/modpack', ...options });
 
 /**
  *  Progress of this server's modpack install, if one has run.
@@ -1453,7 +1416,7 @@ export const unlinkModpack = <ThrowOnError extends boolean = false>(options: Opt
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const modpackStatus = <ThrowOnError extends boolean = false>(options: Options<ModpackStatusData, ThrowOnError>): RequestResult<ModpackStatusResponses, ModpackStatusErrors, ThrowOnError> => (options.client ?? client).get<ModpackStatusResponses, ModpackStatusErrors, ThrowOnError>({ url: '/modpack/{server_id}', ...options });
+export const modpackStatus = <ThrowOnError extends boolean = false>(options: Options<ModpackStatusData, ThrowOnError>): RequestResult<ModpackStatusResponses, ModpackStatusErrors, ThrowOnError> => (options.client ?? client).get<ModpackStatusResponses, ModpackStatusErrors, ThrowOnError>({ url: '/server/{server_id}/modpack', ...options });
 
 /**
  *  Installs, updates or reinstalls a modpack in the background.
@@ -1479,14 +1442,14 @@ export const modpackStatus = <ThrowOnError extends boolean = false>(options: Opt
  * cannot start. `backup` creates a backup right before the switch-over.<br/>
  * <br/>
  * Returns as soon as the job is accepted. Progress is polled from<br/>
- * `GET /modpack/{id}`. The server has to stay stopped while it runs.<br/>
+ * `GET /server/{id}/modpack`. The server has to stay stopped while it runs.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_WRITE`, and<br/>
  * `ServerPermissions::BUILD_EDIT` when `sync_platform` is set.
  */
 export const installModpack = <ThrowOnError extends boolean = false>(options: Options<InstallModpackData, ThrowOnError>): RequestResult<InstallModpackResponses, InstallModpackErrors, ThrowOnError> => (options.client ?? client).post<InstallModpackResponses, InstallModpackErrors, ThrowOnError>({
-    url: '/modpack/{server_id}/install',
+    url: '/server/{server_id}/modpack/install',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1511,15 +1474,21 @@ export const installModpack = <ThrowOnError extends boolean = false>(options: Op
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
-export const modpackVersions = <ThrowOnError extends boolean = false>(options: Options<ModpackVersionsData, ThrowOnError>): RequestResult<ModpackVersionsResponses, ModpackVersionsErrors, ThrowOnError> => (options.client ?? client).get<ModpackVersionsResponses, ModpackVersionsErrors, ThrowOnError>({ url: '/modpack/{server_id}/versions', ...options });
+export const modpackVersions = <ThrowOnError extends boolean = false>(options: Options<ModpackVersionsData, ThrowOnError>): RequestResult<ModpackVersionsResponses, ModpackVersionsErrors, ThrowOnError> => (options.client ?? client).get<ModpackVersionsResponses, ModpackVersionsErrors, ThrowOnError>({ url: '/server/{server_id}/modpack/versions', ...options });
 
 /**
- *  Lists the current user's API keys.
+ *  Lists API keys.
  *
- *  Lists the current user's API keys.<br/>
+ *  Lists API keys.<br/>
  * <br/>
- * Both project-scoped and instance-wide keys are listed. Tokens are never<br/>
- * included — only the prefix that identifies them.
+ * Without `project`, lists the current user's keys, both project-scoped and<br/>
+ * instance-wide. With `project`, lists the keys scoped to that project: your own,<br/>
+ * or every member's when you may manage the project's settings. Tokens are never<br/>
+ * included, only the prefix that identifies them.<br/>
+ * <br/>
+ * # Permissions<br/>
+ * With `project`, requires `ProjectPermissions::VIEW`, and<br/>
+ * `ProjectPermissions::SETTINGS_MANAGE` to list every member's keys.
  */
 export const listApiKeys = <ThrowOnError extends boolean = false>(options?: Options<ListApiKeysData, ThrowOnError>): RequestResult<ListApiKeysResponses, ListApiKeysErrors, ThrowOnError> => (options?.client ?? client).get<ListApiKeysResponses, ListApiKeysErrors, ThrowOnError>({ url: '/api-key', ...options });
 
@@ -1534,7 +1503,7 @@ export const listApiKeys = <ThrowOnError extends boolean = false>(options?: Opti
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::VIEW` on the project a key is scoped to.<br/>
- * Requires `ManagementPermissions::API_KEYS_MANAGE` for an instance-wide<br/>
+ * Requires `AdminPermissions::API_KEYS_MANAGE` for an instance-wide<br/>
  * key (`project` omitted).<br/>
  * The requested permissions may never exceed your own.
  */
@@ -1548,24 +1517,12 @@ export const createApiKey = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- *  Lists the API keys scoped to a project.
- *
- *  Lists the API keys scoped to a project.<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ProjectPermissions::VIEW`, which lists your own keys.<br/>
- * Requires `ProjectPermissions::ADMIN_MANAGEMENT` to also see the keys<br/>
- * other members created for this project.
- */
-export const listProjectApiKeys = <ThrowOnError extends boolean = false>(options: Options<ListProjectApiKeysData, ThrowOnError>): RequestResult<ListProjectApiKeysResponses, ListProjectApiKeysErrors, ThrowOnError> => (options.client ?? client).get<ListProjectApiKeysResponses, ListProjectApiKeysErrors, ThrowOnError>({ url: '/api-key/project/{project_id}', ...options });
-
-/**
  *  Deletes an API key, revoking it immediately.
  *
  *  Deletes an API key, revoking it immediately.<br/>
  * <br/>
  * # Permissions<br/>
- * Your own keys always. Requires `ProjectPermissions::ADMIN_MANAGEMENT` to<br/>
+ * Your own keys always. Requires `ProjectPermissions::SETTINGS_MANAGE` to<br/>
  * revoke someone else's key in a project you administrate; instance-wide<br/>
  * keys can only be revoked by their owner or through the admin route.
  */
@@ -1599,7 +1556,7 @@ export const updateApiKey = <ThrowOnError extends boolean = false>(options: Opti
  * when it is created.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::API_KEYS_VIEW`.
+ * Requires `AdminPermissions::API_KEYS_VIEW`.
  */
 export const listAllApiKeys = <ThrowOnError extends boolean = false>(options?: Options<ListAllApiKeysData, ThrowOnError>): RequestResult<ListAllApiKeysResponses, ListAllApiKeysErrors, ThrowOnError> => (options?.client ?? client).get<ListAllApiKeysResponses, ListAllApiKeysErrors, ThrowOnError>({ url: '/admin/api-key', ...options });
 
@@ -1609,7 +1566,7 @@ export const listAllApiKeys = <ThrowOnError extends boolean = false>(options?: O
  *  Deletes any API key on this instance, revoking it immediately.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::API_KEYS_MANAGE`.
+ * Requires `AdminPermissions::API_KEYS_MANAGE`.
  */
 export const deleteAnyApiKey = <ThrowOnError extends boolean = false>(options: Options<DeleteAnyApiKeyData, ThrowOnError>): RequestResult<DeleteAnyApiKeyResponses, DeleteAnyApiKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteAnyApiKeyResponses, DeleteAnyApiKeyErrors, ThrowOnError>({ url: '/admin/api-key/{api_key_id}', ...options });
 
@@ -1621,7 +1578,7 @@ export const deleteAnyApiKey = <ThrowOnError extends boolean = false>(options: O
  * The scope (project or instance-wide) is fixed at creation.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::API_KEYS_MANAGE`. Both the key's current<br/>
+ * Requires `AdminPermissions::API_KEYS_MANAGE`. Both the key's current<br/>
  * permissions and the new ones may never exceed your own.
  */
 export const updateAnyApiKey = <ThrowOnError extends boolean = false>(options: Options<UpdateAnyApiKeyData, ThrowOnError>): RequestResult<UpdateAnyApiKeyResponses, UpdateAnyApiKeyErrors, ThrowOnError> => (options.client ?? client).patch<UpdateAnyApiKeyResponses, UpdateAnyApiKeyErrors, ThrowOnError>({
@@ -1639,7 +1596,7 @@ export const updateAnyApiKey = <ThrowOnError extends boolean = false>(options: O
  *  Lists every template with the number of servers running it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const listTemplateUsage = <ThrowOnError extends boolean = false>(options?: Options<ListTemplateUsageData, ThrowOnError>): RequestResult<ListTemplateUsageResponses, ListTemplateUsageErrors, ThrowOnError> => (options?.client ?? client).get<ListTemplateUsageResponses, ListTemplateUsageErrors, ThrowOnError>({ url: '/admin/template', ...options });
 
@@ -1655,9 +1612,9 @@ export const listTemplateUsage = <ThrowOnError extends boolean = false>(options?
  * whose template no longer exists.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
-export const previewTemplateResync = <ThrowOnError extends boolean = false>(options?: Options<PreviewTemplateResyncData, ThrowOnError>): RequestResult<PreviewTemplateResyncResponses, PreviewTemplateResyncErrors, ThrowOnError> => (options?.client ?? client).get<PreviewTemplateResyncResponses, PreviewTemplateResyncErrors, ThrowOnError>({ url: '/admin/template/resync', ...options });
+export const previewTemplateResync = <ThrowOnError extends boolean = false>(options?: Options<PreviewTemplateResyncData, ThrowOnError>): RequestResult<PreviewTemplateResyncResponses, PreviewTemplateResyncErrors, ThrowOnError> => (options?.client ?? client).get<PreviewTemplateResyncResponses, PreviewTemplateResyncErrors, ThrowOnError>({ url: '/admin/template/resync/preview', ...options });
 
 /**
  *  Regenerates the build output of servers from their template and pushes it
@@ -1672,7 +1629,7 @@ export const previewTemplateResync = <ThrowOnError extends boolean = false>(opti
  * cycles the servers that are running so it applies immediately.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const resyncTemplate = <ThrowOnError extends boolean = false>(options: Options<ResyncTemplateData, ThrowOnError>): RequestResult<ResyncTemplateResponses, ResyncTemplateErrors, ThrowOnError> => (options.client ?? client).post<ResyncTemplateResponses, ResyncTemplateErrors, ThrowOnError>({
     url: '/admin/template/resync',
@@ -1693,7 +1650,7 @@ export const resyncTemplate = <ThrowOnError extends boolean = false>(options: Op
  * individually — one that fails to refresh never stops the rest.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const refreshTemplateCache = <ThrowOnError extends boolean = false>(options: Options<RefreshTemplateCacheData, ThrowOnError>): RequestResult<RefreshTemplateCacheResponses, RefreshTemplateCacheErrors, ThrowOnError> => (options.client ?? client).post<RefreshTemplateCacheResponses, RefreshTemplateCacheErrors, ThrowOnError>({
     url: '/admin/template/cache/refresh',
@@ -1705,22 +1662,6 @@ export const refreshTemplateCache = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- *  Lists the route domains that can be used for new routes.
- *
- *  Lists the route domains that can be used for new routes.<br/>
- * <br/>
- * `http_available` and `tcp_available` tell which kinds of routes the domain can carry:<br/>
- * HTTP routes need Pangolin and a linked Pangolin domain, TCP routes need Cloudflare and a<br/>
- * resolved zone for the domain. On a project's own domain HTTP routes need the edge, and TCP<br/>
- * routes are always available since their records are created by the domain's owner.<br/>
- * <br/>
- * Private domains are only listed when the given project has been granted access to them,<br/>
- * or when the caller holds `ManagementPermissions::DOMAINS_VIEW`. The given project's own<br/>
- * verified domains are listed with `custom` set.
- */
-export const listRouteDomains = <ThrowOnError extends boolean = false>(options?: Options<ListRouteDomainsData, ThrowOnError>): RequestResult<ListRouteDomainsResponses, ListRouteDomainsErrors, ThrowOnError> => (options?.client ?? client).get<ListRouteDomainsResponses, ListRouteDomainsErrors, ThrowOnError>({ url: '/route/domains', ...options });
-
-/**
  *  Lists all routes pointing at the server.
  *
  *  Lists all routes pointing at the server.<br/>
@@ -1728,7 +1669,7 @@ export const listRouteDomains = <ThrowOnError extends boolean = false>(options?:
  * # Permissions<br/>
  * Requires `ServerPermissions::ROUTES_VIEW`.
  */
-export const listRoutes = <ThrowOnError extends boolean = false>(options: Options<ListRoutesData, ThrowOnError>): RequestResult<ListRoutesResponses, ListRoutesErrors, ThrowOnError> => (options.client ?? client).get<ListRoutesResponses, ListRoutesErrors, ThrowOnError>({ url: '/route/{server_id}', ...options });
+export const listRoutes = <ThrowOnError extends boolean = false>(options: Options<ListRoutesData, ThrowOnError>): RequestResult<ListRoutesResponses, ListRoutesErrors, ThrowOnError> => (options.client ?? client).get<ListRoutesResponses, ListRoutesErrors, ThrowOnError>({ url: '/server/{server_id}/routes', ...options });
 
 /**
  *  Creates a route for the server and provisions it.
@@ -1751,13 +1692,13 @@ export const listRoutes = <ThrowOnError extends boolean = false>(options: Option
  * the project's own domains, never on a domain provided by this instance.<br/>
  * <br/>
  * A port carries one route, or any number of routes with<br/>
- * `ManagementPermissions::LIMITS_BYPASS`.<br/>
+ * `AdminPermissions::LIMITS_BYPASS`.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ServerPermissions::ROUTES_MANAGE`.
  */
 export const createRoute = <ThrowOnError extends boolean = false>(options: Options<CreateRouteData, ThrowOnError>): RequestResult<CreateRouteResponses, CreateRouteErrors, ThrowOnError> => (options.client ?? client).put<CreateRouteResponses, CreateRouteErrors, ThrowOnError>({
-    url: '/route/{server_id}',
+    url: '/server/{server_id}/routes',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -1773,7 +1714,7 @@ export const createRoute = <ThrowOnError extends boolean = false>(options: Optio
  * # Permissions<br/>
  * Requires `ServerPermissions::ROUTES_MANAGE`.
  */
-export const deleteRoute = <ThrowOnError extends boolean = false>(options: Options<DeleteRouteData, ThrowOnError>): RequestResult<DeleteRouteResponses, DeleteRouteErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRouteResponses, DeleteRouteErrors, ThrowOnError>({ url: '/route/{server_id}/{route_id}', ...options });
+export const deleteRoute = <ThrowOnError extends boolean = false>(options: Options<DeleteRouteData, ThrowOnError>): RequestResult<DeleteRouteResponses, DeleteRouteErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRouteResponses, DeleteRouteErrors, ThrowOnError>({ url: '/server/{server_id}/routes/{route_id}', ...options });
 
 /**
  *  Reports which route backends the backend config provides.
@@ -1783,7 +1724,7 @@ export const deleteRoute = <ThrowOnError extends boolean = false>(options: Optio
  * Cloudflare carries TCP routes (SRV records), Pangolin carries HTTP routes.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_VIEW`.
+ * Requires `AdminPermissions::DOMAINS_VIEW`.
  */
 export const routeBackends = <ThrowOnError extends boolean = false>(options?: Options<RouteBackendsData, ThrowOnError>): RequestResult<RouteBackendsResponses, RouteBackendsErrors, ThrowOnError> => (options?.client ?? client).get<RouteBackendsResponses, RouteBackendsErrors, ThrowOnError>({ url: '/admin/route/backends', ...options });
 
@@ -1793,7 +1734,7 @@ export const routeBackends = <ThrowOnError extends boolean = false>(options?: Op
  *  Lists every route domain on this instance.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_VIEW`.
+ * Requires `AdminPermissions::DOMAINS_VIEW`.
  */
 export const listRouteDomainsAdmin = <ThrowOnError extends boolean = false>(options?: Options<ListRouteDomainsAdminData, ThrowOnError>): RequestResult<ListRouteDomainsAdminResponses, ListRouteDomainsAdminErrors, ThrowOnError> => (options?.client ?? client).get<ListRouteDomainsAdminResponses, ListRouteDomainsAdminErrors, ThrowOnError>({ url: '/admin/route/domains', ...options });
 
@@ -1808,7 +1749,7 @@ export const listRouteDomainsAdmin = <ThrowOnError extends boolean = false>(opti
  * until the zone is resolved (see the zone endpoint).<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const createRouteDomain = <ThrowOnError extends boolean = false>(options: Options<CreateRouteDomainData, ThrowOnError>): RequestResult<CreateRouteDomainResponses, CreateRouteDomainErrors, ThrowOnError> => (options.client ?? client).put<CreateRouteDomainResponses, CreateRouteDomainErrors, ThrowOnError>({
     url: '/admin/route/domains',
@@ -1825,7 +1766,7 @@ export const createRouteDomain = <ThrowOnError extends boolean = false>(options:
  *  Lists every route pointing at the domain, across all projects.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_VIEW`.
+ * Requires `AdminPermissions::DOMAINS_VIEW`.
  */
 export const listDomainRoutes = <ThrowOnError extends boolean = false>(options: Options<ListDomainRoutesData, ThrowOnError>): RequestResult<ListDomainRoutesResponses, ListDomainRoutesErrors, ThrowOnError> => (options.client ?? client).get<ListDomainRoutesResponses, ListDomainRoutesErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/routes', ...options });
 
@@ -1838,7 +1779,7 @@ export const listDomainRoutes = <ThrowOnError extends boolean = false>(options: 
  * instance because it was added to Cloudflare afterwards.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const resolveDomainZone = <ThrowOnError extends boolean = false>(options: Options<ResolveDomainZoneData, ThrowOnError>): RequestResult<ResolveDomainZoneResponses, ResolveDomainZoneErrors, ThrowOnError> => (options.client ?? client).post<ResolveDomainZoneResponses, ResolveDomainZoneErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/zone', ...options });
 
@@ -1850,7 +1791,7 @@ export const resolveDomainZone = <ThrowOnError extends boolean = false>(options:
  * A domain that still has routes cannot be deleted.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const deleteRouteDomain = <ThrowOnError extends boolean = false>(options: Options<DeleteRouteDomainData, ThrowOnError>): RequestResult<DeleteRouteDomainResponses, DeleteRouteDomainErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRouteDomainResponses, DeleteRouteDomainErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}', ...options });
 
@@ -1862,7 +1803,7 @@ export const deleteRouteDomain = <ThrowOnError extends boolean = false>(options:
  * Existing routes keep the settings they were provisioned with.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const updateRouteDomain = <ThrowOnError extends boolean = false>(options: Options<UpdateRouteDomainData, ThrowOnError>): RequestResult<UpdateRouteDomainResponses, UpdateRouteDomainErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRouteDomainResponses, UpdateRouteDomainErrors, ThrowOnError>({
     url: '/admin/route/domains/{domain_id}',
@@ -1879,7 +1820,7 @@ export const updateRouteDomain = <ThrowOnError extends boolean = false>(options:
  *  Revokes a project's access to a private route domain.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const denyDomainProject = <ThrowOnError extends boolean = false>(options: Options<DenyDomainProjectData, ThrowOnError>): RequestResult<DenyDomainProjectResponses, DenyDomainProjectErrors, ThrowOnError> => (options.client ?? client).delete<DenyDomainProjectResponses, DenyDomainProjectErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/projects/{project_id}', ...options });
 
@@ -1889,7 +1830,7 @@ export const denyDomainProject = <ThrowOnError extends boolean = false>(options:
  *  Grants a project access to a private route domain.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DOMAINS_MANAGE`.
+ * Requires `AdminPermissions::DOMAINS_MANAGE`.
  */
 export const allowDomainProject = <ThrowOnError extends boolean = false>(options: Options<AllowDomainProjectData, ThrowOnError>): RequestResult<AllowDomainProjectResponses, AllowDomainProjectErrors, ThrowOnError> => (options.client ?? client).put<AllowDomainProjectResponses, AllowDomainProjectErrors, ThrowOnError>({ url: '/admin/route/domains/{domain_id}/projects/{project_id}', ...options });
 
@@ -1907,7 +1848,7 @@ export const allowDomainProject = <ThrowOnError extends boolean = false>(options
  * # Permissions<br/>
  * Requires `ProjectPermissions::VIEW`.
  */
-export const listProjectDomains = <ThrowOnError extends boolean = false>(options: Options<ListProjectDomainsData, ThrowOnError>): RequestResult<ListProjectDomainsResponses, ListProjectDomainsErrors, ThrowOnError> => (options.client ?? client).get<ListProjectDomainsResponses, ListProjectDomainsErrors, ThrowOnError>({ url: '/project/{project_id}/domain', ...options });
+export const listProjectDomains = <ThrowOnError extends boolean = false>(options: Options<ListProjectDomainsData, ThrowOnError>): RequestResult<ListProjectDomainsResponses, ListProjectDomainsErrors, ThrowOnError> => (options.client ?? client).get<ListProjectDomainsResponses, ListProjectDomainsErrors, ThrowOnError>({ url: '/project/{project_id}/domains', ...options });
 
 /**
  *  Adds a domain the project owns.
@@ -1917,19 +1858,38 @@ export const listProjectDomains = <ThrowOnError extends boolean = false>(options
  * The domain stays unverified until the returned TXT record is found in DNS. Pending<br/>
  * domains are checked periodically and removed when they are not verified within a week.<br/>
  * A project may add up to ten domains, or more with<br/>
- * `ManagementPermissions::LIMITS_BYPASS`.<br/>
+ * `AdminPermissions::LIMITS_BYPASS`.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::DOMAINS_MANAGE`.
  */
 export const createProjectDomain = <ThrowOnError extends boolean = false>(options: Options<CreateProjectDomainData, ThrowOnError>): RequestResult<CreateProjectDomainResponses, CreateProjectDomainErrors, ThrowOnError> => (options.client ?? client).put<CreateProjectDomainResponses, CreateProjectDomainErrors, ThrowOnError>({
-    url: '/project/{project_id}/domain',
+    url: '/project/{project_id}/domains',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
+
+/**
+ *  Lists the route domains that can be used for new routes.
+ *
+ *  Lists the route domains that can be used for new routes.<br/>
+ * <br/>
+ * `http_available` and `tcp_available` tell which kinds of routes the domain can carry:<br/>
+ * HTTP routes need Pangolin and a linked Pangolin domain, TCP routes need Cloudflare and a<br/>
+ * resolved zone for the domain. On a project's own domain HTTP routes need the edge, and TCP<br/>
+ * routes are always available since their records are created by the domain's owner.<br/>
+ * <br/>
+ * Private domains are only listed when the project has been granted access to them,<br/>
+ * or when the caller holds `AdminPermissions::DOMAINS_VIEW`. The project's own verified<br/>
+ * domains are listed with `custom` set.<br/>
+ * <br/>
+ * # Permissions<br/>
+ * Requires `ProjectPermissions::VIEW`.
+ */
+export const listRouteDomains = <ThrowOnError extends boolean = false>(options: Options<ListRouteDomainsData, ThrowOnError>): RequestResult<ListRouteDomainsResponses, ListRouteDomainsErrors, ThrowOnError> => (options.client ?? client).get<ListRouteDomainsResponses, ListRouteDomainsErrors, ThrowOnError>({ url: '/project/{project_id}/domains/available', ...options });
 
 /**
  *  Checks the domain's verification record right away instead of waiting for the
@@ -1940,7 +1900,7 @@ export const createProjectDomain = <ThrowOnError extends boolean = false>(option
  * # Permissions<br/>
  * Requires `ProjectPermissions::DOMAINS_MANAGE`.
  */
-export const verifyProjectDomain = <ThrowOnError extends boolean = false>(options: Options<VerifyProjectDomainData, ThrowOnError>): RequestResult<VerifyProjectDomainResponses, VerifyProjectDomainErrors, ThrowOnError> => (options.client ?? client).post<VerifyProjectDomainResponses, VerifyProjectDomainErrors, ThrowOnError>({ url: '/project/{project_id}/domain/{domain_id}/verify', ...options });
+export const verifyProjectDomain = <ThrowOnError extends boolean = false>(options: Options<VerifyProjectDomainData, ThrowOnError>): RequestResult<VerifyProjectDomainResponses, VerifyProjectDomainErrors, ThrowOnError> => (options.client ?? client).post<VerifyProjectDomainResponses, VerifyProjectDomainErrors, ThrowOnError>({ url: '/project/{project_id}/domains/{domain_id}/verify', ...options });
 
 /**
  *  Removes one of the project's domains.
@@ -1950,7 +1910,7 @@ export const verifyProjectDomain = <ThrowOnError extends boolean = false>(option
  * # Permissions<br/>
  * Requires `ProjectPermissions::DOMAINS_MANAGE`.
  */
-export const deleteProjectDomain = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectDomainData, ThrowOnError>): RequestResult<DeleteProjectDomainResponses, DeleteProjectDomainErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectDomainResponses, DeleteProjectDomainErrors, ThrowOnError>({ url: '/project/{project_id}/domain/{domain_id}', ...options });
+export const deleteProjectDomain = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectDomainData, ThrowOnError>): RequestResult<DeleteProjectDomainResponses, DeleteProjectDomainErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectDomainResponses, DeleteProjectDomainErrors, ThrowOnError>({ url: '/project/{project_id}/domains/{domain_id}', ...options });
 
 /**
  *  Lists the server's schedules, with the next time each enabled one fires.
@@ -1963,7 +1923,7 @@ export const deleteProjectDomain = <ThrowOnError extends boolean = false>(option
  * # Permissions<br/>
  * Requires `ServerPermissions::SCHEDULE_VIEW`.
  */
-export const listSchedules = <ThrowOnError extends boolean = false>(options: Options<ListSchedulesData, ThrowOnError>): RequestResult<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError> => (options.client ?? client).get<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError>({ url: '/schedule/{server_id}', ...options });
+export const listSchedules = <ThrowOnError extends boolean = false>(options: Options<ListSchedulesData, ThrowOnError>): RequestResult<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError> => (options.client ?? client).get<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError>({ url: '/server/{server_id}/schedules', ...options });
 
 /**
  *  Creates a schedule and pushes it to the server's node.
@@ -1977,14 +1937,14 @@ export const listSchedules = <ThrowOnError extends boolean = false>(options: Opt
  * Requires `ServerPermissions::SCHEDULE_MANAGE`,<br/>
  * `ServerPermissions::POWER` for a power task,<br/>
  * `ServerPermissions::TERMINAL_WRITE` for a console command task,<br/>
- * `ManagementPermissions::SERVER_MANAGE` for a container command task,<br/>
+ * `AdminPermissions::SERVER_MANAGE` for a container command task,<br/>
  * `ServerPermissions::BACKUP_CREATE` for a backup task,<br/>
  * `ServerPermissions::BACKUP_DELETE` for a task with a retention policy<br/>
- * and `ManagementPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
+ * and `AdminPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
  * names a backup storage.
  */
 export const createSchedule = <ThrowOnError extends boolean = false>(options: Options<CreateScheduleData, ThrowOnError>): RequestResult<CreateScheduleResponses, CreateScheduleErrors, ThrowOnError> => (options.client ?? client).put<CreateScheduleResponses, CreateScheduleErrors, ThrowOnError>({
-    url: '/schedule/{server_id}',
+    url: '/server/{server_id}/schedules',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2000,7 +1960,7 @@ export const createSchedule = <ThrowOnError extends boolean = false>(options: Op
  * # Permissions<br/>
  * Requires `ServerPermissions::SCHEDULE_MANAGE`.
  */
-export const deleteSchedule = <ThrowOnError extends boolean = false>(options: Options<DeleteScheduleData, ThrowOnError>): RequestResult<DeleteScheduleResponses, DeleteScheduleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteScheduleResponses, DeleteScheduleErrors, ThrowOnError>({ url: '/schedule/{server_id}/{schedule_id}', ...options });
+export const deleteSchedule = <ThrowOnError extends boolean = false>(options: Options<DeleteScheduleData, ThrowOnError>): RequestResult<DeleteScheduleResponses, DeleteScheduleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteScheduleResponses, DeleteScheduleErrors, ThrowOnError>({ url: '/server/{server_id}/schedules/{schedule_id}', ...options });
 
 /**
  *  Replaces a schedule's configuration and steps.
@@ -2011,14 +1971,14 @@ export const deleteSchedule = <ThrowOnError extends boolean = false>(options: Op
  * Requires `ServerPermissions::SCHEDULE_MANAGE`,<br/>
  * `ServerPermissions::POWER` for a power task,<br/>
  * `ServerPermissions::TERMINAL_WRITE` for a console command task,<br/>
- * `ManagementPermissions::SERVER_MANAGE` for a container command task,<br/>
+ * `AdminPermissions::SERVER_MANAGE` for a container command task,<br/>
  * `ServerPermissions::BACKUP_CREATE` for a backup task,<br/>
  * `ServerPermissions::BACKUP_DELETE` for a task with a retention policy<br/>
- * and `ManagementPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
+ * and `AdminPermissions::BACKUP_STORAGE_SELECT` for a task that<br/>
  * names a backup storage.
  */
 export const updateSchedule = <ThrowOnError extends boolean = false>(options: Options<UpdateScheduleData, ThrowOnError>): RequestResult<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError>({
-    url: '/schedule/{server_id}/{schedule_id}',
+    url: '/server/{server_id}/schedules/{schedule_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2039,7 +1999,7 @@ export const updateSchedule = <ThrowOnError extends boolean = false>(options: Op
  * Requires `ServerPermissions::SCHEDULE_MANAGE` and the permissions its<br/>
  * tasks would need to be created.
  */
-export const runSchedule = <ThrowOnError extends boolean = false>(options: Options<RunScheduleData, ThrowOnError>): RequestResult<RunScheduleResponses, RunScheduleErrors, ThrowOnError> => (options.client ?? client).post<RunScheduleResponses, RunScheduleErrors, ThrowOnError>({ url: '/schedule/{server_id}/{schedule_id}/run', ...options });
+export const runSchedule = <ThrowOnError extends boolean = false>(options: Options<RunScheduleData, ThrowOnError>): RequestResult<RunScheduleResponses, RunScheduleErrors, ThrowOnError> => (options.client ?? client).post<RunScheduleResponses, RunScheduleErrors, ThrowOnError>({ url: '/server/{server_id}/schedules/{schedule_id}/run', ...options });
 
 /**
  *  Lists the project's database instances with their live state.
@@ -2047,9 +2007,9 @@ export const runSchedule = <ThrowOnError extends boolean = false>(options: Optio
  *  Lists the project's database instances with their live state.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
-export const listProjectInstances = <ThrowOnError extends boolean = false>(options: Options<ListProjectInstancesData, ThrowOnError>): RequestResult<ListProjectInstancesResponses, ListProjectInstancesErrors, ThrowOnError> => (options.client ?? client).get<ListProjectInstancesResponses, ListProjectInstancesErrors, ThrowOnError>({ url: '/project/{project_id}/instance', ...options });
+export const listProjectInstances = <ThrowOnError extends boolean = false>(options: Options<ListProjectInstancesData, ThrowOnError>): RequestResult<ListProjectInstancesResponses, ListProjectInstancesErrors, ThrowOnError> => (options.client ?? client).get<ListProjectInstancesResponses, ListProjectInstancesErrors, ThrowOnError>({ url: '/project/{project_id}/instances', ...options });
 
 /**
  *  Creates a database instance for the project.
@@ -2058,13 +2018,13 @@ export const listProjectInstances = <ThrowOnError extends boolean = false>(optio
  * <br/>
  * The project picks only the engine; its image and limits come from the<br/>
  * instance defaults in the backend config. A project may own up to four<br/>
- * instances, or more with `ManagementPermissions::LIMITS_BYPASS`.<br/>
+ * instances, or more with `AdminPermissions::LIMITS_BYPASS`.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const createProjectInstance = <ThrowOnError extends boolean = false>(options: Options<CreateProjectInstanceData, ThrowOnError>): RequestResult<CreateProjectInstanceResponses, CreateProjectInstanceErrors, ThrowOnError> => (options.client ?? client).put<CreateProjectInstanceResponses, CreateProjectInstanceErrors, ThrowOnError>({
-    url: '/project/{project_id}/instance',
+    url: '/project/{project_id}/instances',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2078,9 +2038,9 @@ export const createProjectInstance = <ThrowOnError extends boolean = false>(opti
  *  Deletes an instance together with everything stored in it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
-export const deleteProjectInstance = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectInstanceData, ThrowOnError>): RequestResult<DeleteProjectInstanceResponses, DeleteProjectInstanceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectInstanceResponses, DeleteProjectInstanceErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}', ...options });
+export const deleteProjectInstance = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectInstanceData, ThrowOnError>): RequestResult<DeleteProjectInstanceResponses, DeleteProjectInstanceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectInstanceResponses, DeleteProjectInstanceErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}', ...options });
 
 /**
  *  Starts, stops, restarts or kills an instance.
@@ -2088,10 +2048,10 @@ export const deleteProjectInstance = <ThrowOnError extends boolean = false>(opti
  *  Starts, stops, restarts or kills an instance.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::POWER`.
  */
 export const powerProjectInstance = <ThrowOnError extends boolean = false>(options: Options<PowerProjectInstanceData, ThrowOnError>): RequestResult<PowerProjectInstanceResponses, PowerProjectInstanceErrors, ThrowOnError> => (options.client ?? client).post<PowerProjectInstanceResponses, PowerProjectInstanceErrors, ThrowOnError>({
-    url: '/project/{project_id}/instance/{instance_id}/power',
+    url: '/project/{project_id}/instances/{instance_id}/power',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2105,9 +2065,9 @@ export const powerProjectInstance = <ThrowOnError extends boolean = false>(optio
  *  Lists the databases on one of the project's instances.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
-export const listInstanceDatabases = <ThrowOnError extends boolean = false>(options: Options<ListInstanceDatabasesData, ThrowOnError>): RequestResult<ListInstanceDatabasesResponses, ListInstanceDatabasesErrors, ThrowOnError> => (options.client ?? client).get<ListInstanceDatabasesResponses, ListInstanceDatabasesErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database', ...options });
+export const listInstanceDatabases = <ThrowOnError extends boolean = false>(options: Options<ListInstanceDatabasesData, ThrowOnError>): RequestResult<ListInstanceDatabasesResponses, ListInstanceDatabasesErrors, ThrowOnError> => (options.client ?? client).get<ListInstanceDatabasesResponses, ListInstanceDatabasesErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases', ...options });
 
 /**
  *  Creates a database on one of the project's instances. There is no limit
@@ -2116,10 +2076,10 @@ export const listInstanceDatabases = <ThrowOnError extends boolean = false>(opti
  * on how many an instance may hold.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const createInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<CreateInstanceDatabaseData, ThrowOnError>): RequestResult<CreateInstanceDatabaseResponses, CreateInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).put<CreateInstanceDatabaseResponses, CreateInstanceDatabaseErrors, ThrowOnError>({
-    url: '/project/{project_id}/instance/{instance_id}/database',
+    url: '/project/{project_id}/instances/{instance_id}/databases',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2128,14 +2088,16 @@ export const createInstanceDatabase = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
- *  Deletes a database together with every user granted on it.
+ *  Deletes a database together with every user granted on it. For engines
  *
- *  Deletes a database together with every user granted on it.<br/>
+ *  Deletes a database together with every user granted on it. For engines<br/>
+ * without named databases (Redis), `database_id` is the instance's id and<br/>
+ * the whole instance is deleted.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
-export const deleteInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<DeleteInstanceDatabaseData, ThrowOnError>): RequestResult<DeleteInstanceDatabaseResponses, DeleteInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteInstanceDatabaseResponses, DeleteInstanceDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}', ...options });
+export const deleteInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<DeleteInstanceDatabaseData, ThrowOnError>): RequestResult<DeleteInstanceDatabaseResponses, DeleteInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteInstanceDatabaseResponses, DeleteInstanceDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}', ...options });
 
 /**
  *  Downloads a dump of a database without storing it as a backup.
@@ -2143,9 +2105,9 @@ export const deleteInstanceDatabase = <ThrowOnError extends boolean = false>(opt
  *  Downloads a dump of a database without storing it as a backup.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::EXPORT`.
  */
-export const exportInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<ExportInstanceDatabaseData, ThrowOnError>): RequestResult<ExportInstanceDatabaseResponses, ExportInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).get<ExportInstanceDatabaseResponses, ExportInstanceDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/export', ...options });
+export const exportInstanceDatabase = <ThrowOnError extends boolean = false>(options: Options<ExportInstanceDatabaseData, ThrowOnError>): RequestResult<ExportInstanceDatabaseResponses, ExportInstanceDatabaseErrors, ThrowOnError> => (options.client ?? client).get<ExportInstanceDatabaseResponses, ExportInstanceDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/export', ...options });
 
 /**
  *  Lists the users on one of the project's instances, with the connection
@@ -2154,9 +2116,9 @@ export const exportInstanceDatabase = <ThrowOnError extends boolean = false>(opt
  * string each of them uses.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
-export const listInstanceUsers = <ThrowOnError extends boolean = false>(options: Options<ListInstanceUsersData, ThrowOnError>): RequestResult<ListInstanceUsersResponses, ListInstanceUsersErrors, ThrowOnError> => (options.client ?? client).get<ListInstanceUsersResponses, ListInstanceUsersErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/user', ...options });
+export const listInstanceUsers = <ThrowOnError extends boolean = false>(options: Options<ListInstanceUsersData, ThrowOnError>): RequestResult<ListInstanceUsersResponses, ListInstanceUsersErrors, ThrowOnError> => (options.client ?? client).get<ListInstanceUsersResponses, ListInstanceUsersErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/users', ...options });
 
 /**
  *  Creates a user, granted on as many of the instance's databases as the
@@ -2165,10 +2127,10 @@ export const listInstanceUsers = <ThrowOnError extends boolean = false>(options:
  * payload lists, each read-only or read-write.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
 export const createInstanceUser = <ThrowOnError extends boolean = false>(options: Options<CreateInstanceUserData, ThrowOnError>): RequestResult<CreateInstanceUserResponses, CreateInstanceUserErrors, ThrowOnError> => (options.client ?? client).put<CreateInstanceUserResponses, CreateInstanceUserErrors, ThrowOnError>({
-    url: '/project/{project_id}/instance/{instance_id}/user',
+    url: '/project/{project_id}/instances/{instance_id}/users',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2183,10 +2145,10 @@ export const createInstanceUser = <ThrowOnError extends boolean = false>(options
  * lose their access.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
 export const setInstanceUserGrants = <ThrowOnError extends boolean = false>(options: Options<SetInstanceUserGrantsData, ThrowOnError>): RequestResult<SetInstanceUserGrantsResponses, SetInstanceUserGrantsErrors, ThrowOnError> => (options.client ?? client).put<SetInstanceUserGrantsResponses, SetInstanceUserGrantsErrors, ThrowOnError>({
-    url: '/project/{project_id}/instance/{instance_id}/user/{user_id}/grants',
+    url: '/project/{project_id}/instances/{instance_id}/users/{user_id}/grants',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2200,9 +2162,9 @@ export const setInstanceUserGrants = <ThrowOnError extends boolean = false>(opti
  *  Deletes a user.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
-export const deleteInstanceUser = <ThrowOnError extends boolean = false>(options: Options<DeleteInstanceUserData, ThrowOnError>): RequestResult<DeleteInstanceUserResponses, DeleteInstanceUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteInstanceUserResponses, DeleteInstanceUserErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/user/{user_id}', ...options });
+export const deleteInstanceUser = <ThrowOnError extends boolean = false>(options: Options<DeleteInstanceUserData, ThrowOnError>): RequestResult<DeleteInstanceUserResponses, DeleteInstanceUserErrors, ThrowOnError> => (options.client ?? client).delete<DeleteInstanceUserResponses, DeleteInstanceUserErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/users/{user_id}', ...options });
 
 /**
  *  Replaces a user's password with a freshly generated one.
@@ -2210,9 +2172,9 @@ export const deleteInstanceUser = <ThrowOnError extends boolean = false>(options
  *  Replaces a user's password with a freshly generated one.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::USERS_MANAGE`.
  */
-export const rotateInstanceUserPassword = <ThrowOnError extends boolean = false>(options: Options<RotateInstanceUserPasswordData, ThrowOnError>): RequestResult<RotateInstanceUserPasswordResponses, RotateInstanceUserPasswordErrors, ThrowOnError> => (options.client ?? client).post<RotateInstanceUserPasswordResponses, RotateInstanceUserPasswordErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/user/{user_id}/rotate', ...options });
+export const rotateInstanceUserPassword = <ThrowOnError extends boolean = false>(options: Options<RotateInstanceUserPasswordData, ThrowOnError>): RequestResult<RotateInstanceUserPasswordResponses, RotateInstanceUserPasswordErrors, ThrowOnError> => (options.client ?? client).post<RotateInstanceUserPasswordResponses, RotateInstanceUserPasswordErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/users/{user_id}/rotate', ...options });
 
 /**
  *  Lists the backups of a database together with its backup limit and its
@@ -2221,9 +2183,9 @@ export const rotateInstanceUserPassword = <ThrowOnError extends boolean = false>
  * automatic backup job.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::BACKUP_VIEW`.
  */
-export const listDatabaseBackups = <ThrowOnError extends boolean = false>(options: Options<ListDatabaseBackupsData, ThrowOnError>): RequestResult<ListDatabaseBackupsResponses, ListDatabaseBackupsErrors, ThrowOnError> => (options.client ?? client).get<ListDatabaseBackupsResponses, ListDatabaseBackupsErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup', ...options });
+export const listDatabaseBackups = <ThrowOnError extends boolean = false>(options: Options<ListDatabaseBackupsData, ThrowOnError>): RequestResult<ListDatabaseBackupsResponses, ListDatabaseBackupsErrors, ThrowOnError> => (options.client ?? client).get<ListDatabaseBackupsResponses, ListDatabaseBackupsErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups', ...options });
 
 /**
  *  Starts a backup of the database. The backup runs in the background and
@@ -2232,10 +2194,10 @@ export const listDatabaseBackups = <ThrowOnError extends boolean = false>(option
  * is listed once it completed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`. The backup limit does<br/>
- * not apply with `ManagementPermissions::LIMITS_BYPASS`.
+ * Requires `DatabasePermissions::BACKUP_CREATE`. The backup limit does<br/>
+ * not apply with `AdminPermissions::LIMITS_BYPASS`.
  */
-export const createDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<CreateDatabaseBackupData, ThrowOnError>): RequestResult<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).put<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup', ...options });
+export const createDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<CreateDatabaseBackupData, ThrowOnError>): RequestResult<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).put<CreateDatabaseBackupResponses, CreateDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups', ...options });
 
 /**
  *  Deletes a backup.
@@ -2243,9 +2205,9 @@ export const createDatabaseBackup = <ThrowOnError extends boolean = false>(optio
  *  Deletes a backup.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_MANAGE`.
  */
-export const deleteDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseBackupData, ThrowOnError>): RequestResult<DeleteDatabaseBackupResponses, DeleteDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseBackupResponses, DeleteDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}', ...options });
+export const deleteDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseBackupData, ThrowOnError>): RequestResult<DeleteDatabaseBackupResponses, DeleteDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseBackupResponses, DeleteDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}', ...options });
 
 /**
  *  Downloads a backup as a zstd-compressed dump.
@@ -2253,9 +2215,9 @@ export const deleteDatabaseBackup = <ThrowOnError extends boolean = false>(optio
  *  Downloads a backup as a zstd-compressed dump.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_DOWNLOAD`.
  */
-export const downloadDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<DownloadDatabaseBackupData, ThrowOnError>): RequestResult<DownloadDatabaseBackupResponses, DownloadDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).get<DownloadDatabaseBackupResponses, DownloadDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}', ...options });
+export const downloadDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<DownloadDatabaseBackupData, ThrowOnError>): RequestResult<DownloadDatabaseBackupResponses, DownloadDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).get<DownloadDatabaseBackupResponses, DownloadDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}', ...options });
 
 /**
  *  Renames a backup or changes whether it is protected. A `null` field is
@@ -2265,9 +2227,9 @@ export const downloadDatabaseBackup = <ThrowOnError extends boolean = false>(opt
  * are never removed by automatic backups.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_MANAGE`.
  */
-export const updateDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseBackupData, ThrowOnError>): RequestResult<UpdateDatabaseBackupResponses, UpdateDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseBackupResponses, UpdateDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}', ...options });
+export const updateDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseBackupData, ThrowOnError>): RequestResult<UpdateDatabaseBackupResponses, UpdateDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseBackupResponses, UpdateDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}', ...options });
 
 /**
  *  Wipes the database and restores the backup into it. The restore runs in
@@ -2276,9 +2238,9 @@ export const updateDatabaseBackup = <ThrowOnError extends boolean = false>(optio
  * the background; the backup listing reports it as running until it ends.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_RESTORE`.
  */
-export const restoreDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<RestoreDatabaseBackupData, ThrowOnError>): RequestResult<RestoreDatabaseBackupResponses, RestoreDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).post<RestoreDatabaseBackupResponses, RestoreDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}/restore', ...options });
+export const restoreDatabaseBackup = <ThrowOnError extends boolean = false>(options: Options<RestoreDatabaseBackupData, ThrowOnError>): RequestResult<RestoreDatabaseBackupResponses, RestoreDatabaseBackupErrors, ThrowOnError> => (options.client ?? client).post<RestoreDatabaseBackupResponses, RestoreDatabaseBackupErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}/restore', ...options });
 
 /**
  *  Removes the database's automatic backup job. Existing backups are kept.
@@ -2286,9 +2248,9 @@ export const restoreDatabaseBackup = <ThrowOnError extends boolean = false>(opti
  *  Removes the database's automatic backup job. Existing backups are kept.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::BACKUP_SCHEDULE`.
  */
-export const deleteDatabaseBackupJob = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseBackupJobData, ThrowOnError>): RequestResult<DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupJobErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupJobErrors, ThrowOnError>({ url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/job', ...options });
+export const deleteDatabaseBackupJob = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseBackupJobData, ThrowOnError>): RequestResult<DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupJobErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseBackupJobResponses, DeleteDatabaseBackupJobErrors, ThrowOnError>({ url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/job', ...options });
 
 /**
  *  Creates or replaces the database's automatic backup job.
@@ -2300,11 +2262,11 @@ export const deleteDatabaseBackupJob = <ThrowOnError extends boolean = false>(op
  * The policy must keep at least one backup and at most the backup limit.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`. The backup limit does<br/>
- * not apply with `ManagementPermissions::LIMITS_BYPASS`.
+ * Requires `DatabasePermissions::BACKUP_SCHEDULE`. The backup limit does<br/>
+ * not apply with `AdminPermissions::LIMITS_BYPASS`.
  */
 export const setDatabaseBackupJob = <ThrowOnError extends boolean = false>(options: Options<SetDatabaseBackupJobData, ThrowOnError>): RequestResult<SetDatabaseBackupJobResponses, SetDatabaseBackupJobErrors, ThrowOnError> => (options.client ?? client).put<SetDatabaseBackupJobResponses, SetDatabaseBackupJobErrors, ThrowOnError>({
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/job',
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/job',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2321,9 +2283,9 @@ export const setDatabaseBackupJob = <ThrowOnError extends boolean = false>(optio
  * Engines without named databases (Redis) are listed once per instance.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_VIEW`.
+ * Requires `DatabasePermissions::VIEW`.
  */
-export const listProjectDatabases = <ThrowOnError extends boolean = false>(options: Options<ListProjectDatabasesData, ThrowOnError>): RequestResult<ListProjectDatabasesResponses, ListProjectDatabasesErrors, ThrowOnError> => (options.client ?? client).get<ListProjectDatabasesResponses, ListProjectDatabasesErrors, ThrowOnError>({ url: '/project/{project_id}/database', ...options });
+export const listProjectDatabases = <ThrowOnError extends boolean = false>(options: Options<ListProjectDatabasesData, ThrowOnError>): RequestResult<ListProjectDatabasesResponses, ListProjectDatabasesErrors, ThrowOnError> => (options.client ?? client).get<ListProjectDatabasesResponses, ListProjectDatabasesErrors, ThrowOnError>({ url: '/project/{project_id}/databases', ...options });
 
 /**
  *  Creates a database together with a user that owns it.
@@ -2336,10 +2298,10 @@ export const listProjectDatabases = <ThrowOnError extends boolean = false>(optio
  * project, so a second one is refused.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
+ * Requires `DatabasePermissions::MANAGE`.
  */
 export const createProjectDatabase = <ThrowOnError extends boolean = false>(options: Options<CreateProjectDatabaseData, ThrowOnError>): RequestResult<CreateProjectDatabaseResponses, CreateProjectDatabaseErrors, ThrowOnError> => (options.client ?? client).put<CreateProjectDatabaseResponses, CreateProjectDatabaseErrors, ThrowOnError>({
-    url: '/project/{project_id}/database',
+    url: '/project/{project_id}/databases',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2348,26 +2310,14 @@ export const createProjectDatabase = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- *  Deletes a database together with every user granted on it. For engines
- *
- *  Deletes a database together with every user granted on it. For engines<br/>
- * without named databases (Redis), `database_id` is the instance's id and<br/>
- * the whole instance is deleted.<br/>
- * <br/>
- * # Permissions<br/>
- * Requires `ProjectPermissions::DATABASE_MANAGE`.
- */
-export const deleteProjectDatabase = <ThrowOnError extends boolean = false>(options: Options<DeleteProjectDatabaseData, ThrowOnError>): RequestResult<DeleteProjectDatabaseResponses, DeleteProjectDatabaseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProjectDatabaseResponses, DeleteProjectDatabaseErrors, ThrowOnError>({ url: '/project/{project_id}/database/{instance_id}/{database_id}', ...options });
-
-/**
  *  Lists every registered database host.
  *
  *  Lists every registered database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_VIEW`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_VIEW`.
  */
-export const listDatabaseHosts = <ThrowOnError extends boolean = false>(options?: Options<ListDatabaseHostsData, ThrowOnError>): RequestResult<ListDatabaseHostsResponses, ListDatabaseHostsErrors, ThrowOnError> => (options?.client ?? client).get<ListDatabaseHostsResponses, ListDatabaseHostsErrors, ThrowOnError>({ url: '/admin/database/host', ...options });
+export const listDatabaseHosts = <ThrowOnError extends boolean = false>(options?: Options<ListDatabaseHostsData, ThrowOnError>): RequestResult<ListDatabaseHostsResponses, ListDatabaseHostsErrors, ThrowOnError> => (options?.client ?? client).get<ListDatabaseHostsResponses, ListDatabaseHostsErrors, ThrowOnError>({ url: '/admin/database/hosts', ...options });
 
 /**
  *  Creates a new setup code for a database host.
@@ -2378,10 +2328,10 @@ export const listDatabaseHosts = <ThrowOnError extends boolean = false>(options?
  * using the returned code and registers itself against it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const createDatabaseHost = <ThrowOnError extends boolean = false>(options: Options<CreateDatabaseHostData, ThrowOnError>): RequestResult<CreateDatabaseHostResponses, CreateDatabaseHostErrors, ThrowOnError> => (options.client ?? client).put<CreateDatabaseHostResponses, CreateDatabaseHostErrors, ThrowOnError>({
-    url: '/admin/database/host',
+    url: '/admin/database/hosts',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2398,9 +2348,9 @@ export const createDatabaseHost = <ThrowOnError extends boolean = false>(options
  * Expired registrations are pruned and never returned.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_VIEW`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_VIEW`.
  */
-export const listDatabaseHostRegistrations = <ThrowOnError extends boolean = false>(options?: Options<ListDatabaseHostRegistrationsData, ThrowOnError>): RequestResult<ListDatabaseHostRegistrationsResponses, ListDatabaseHostRegistrationsErrors, ThrowOnError> => (options?.client ?? client).get<ListDatabaseHostRegistrationsResponses, ListDatabaseHostRegistrationsErrors, ThrowOnError>({ url: '/admin/database/host/registrations', ...options });
+export const listDatabaseHostRegistrations = <ThrowOnError extends boolean = false>(options?: Options<ListDatabaseHostRegistrationsData, ThrowOnError>): RequestResult<ListDatabaseHostRegistrationsResponses, ListDatabaseHostRegistrationsErrors, ThrowOnError> => (options?.client ?? client).get<ListDatabaseHostRegistrationsResponses, ListDatabaseHostRegistrationsErrors, ThrowOnError>({ url: '/admin/database/hosts/registrations', ...options });
 
 /**
  *  Replaces the intended config of a database host registration that has not
@@ -2412,10 +2362,10 @@ export const listDatabaseHostRegistrations = <ThrowOnError extends boolean = fal
  * pulled its config yet picks up the new one.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const updateDatabaseHostRegistration = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseHostRegistrationData, ThrowOnError>): RequestResult<UpdateDatabaseHostRegistrationResponses, UpdateDatabaseHostRegistrationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseHostRegistrationResponses, UpdateDatabaseHostRegistrationErrors, ThrowOnError>({
-    url: '/admin/database/host/registrations/{code}',
+    url: '/admin/database/hosts/registrations/{code}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2430,9 +2380,9 @@ export const updateDatabaseHostRegistration = <ThrowOnError extends boolean = fa
  * been claimed yet, so the same setup code stays usable.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
-export const extendDatabaseHostRegistration = <ThrowOnError extends boolean = false>(options: Options<ExtendDatabaseHostRegistrationData, ThrowOnError>): RequestResult<ExtendDatabaseHostRegistrationResponses, ExtendDatabaseHostRegistrationErrors, ThrowOnError> => (options.client ?? client).post<ExtendDatabaseHostRegistrationResponses, ExtendDatabaseHostRegistrationErrors, ThrowOnError>({ url: '/admin/database/host/registrations/{code}/extend', ...options });
+export const extendDatabaseHostRegistration = <ThrowOnError extends boolean = false>(options: Options<ExtendDatabaseHostRegistrationData, ThrowOnError>): RequestResult<ExtendDatabaseHostRegistrationResponses, ExtendDatabaseHostRegistrationErrors, ThrowOnError> => (options.client ?? client).post<ExtendDatabaseHostRegistrationResponses, ExtendDatabaseHostRegistrationErrors, ThrowOnError>({ url: '/admin/database/hosts/registrations/{code}/extend', ...options });
 
 /**
  *  Unregisters a database host that carries no instances.
@@ -2440,9 +2390,9 @@ export const extendDatabaseHostRegistration = <ThrowOnError extends boolean = fa
  *  Unregisters a database host that carries no instances.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
-export const deleteDatabaseHost = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseHostData, ThrowOnError>): RequestResult<DeleteDatabaseHostResponses, DeleteDatabaseHostErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseHostResponses, DeleteDatabaseHostErrors, ThrowOnError>({ url: '/admin/database/host/{host_id}', ...options });
+export const deleteDatabaseHost = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseHostData, ThrowOnError>): RequestResult<DeleteDatabaseHostResponses, DeleteDatabaseHostErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseHostResponses, DeleteDatabaseHostErrors, ThrowOnError>({ url: '/admin/database/hosts/{host_id}', ...options });
 
 /**
  *  Updates a registered database host.
@@ -2450,10 +2400,10 @@ export const deleteDatabaseHost = <ThrowOnError extends boolean = false>(options
  *  Updates a registered database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const updateDatabaseHost = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseHostData, ThrowOnError>): RequestResult<UpdateDatabaseHostResponses, UpdateDatabaseHostErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseHostResponses, UpdateDatabaseHostErrors, ThrowOnError>({
-    url: '/admin/database/host/{host_id}',
+    url: '/admin/database/hosts/{host_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2467,9 +2417,9 @@ export const updateDatabaseHost = <ThrowOnError extends boolean = false>(options
  *  Lists the database instances of a host, enriched with their live state.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_VIEW`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_VIEW`.
  */
-export const listDatabaseInstances = <ThrowOnError extends boolean = false>(options: Options<ListDatabaseInstancesData, ThrowOnError>): RequestResult<ListDatabaseInstancesResponses, ListDatabaseInstancesErrors, ThrowOnError> => (options.client ?? client).get<ListDatabaseInstancesResponses, ListDatabaseInstancesErrors, ThrowOnError>({ url: '/admin/database/host/{host_id}/instance', ...options });
+export const listDatabaseInstances = <ThrowOnError extends boolean = false>(options: Options<ListDatabaseInstancesData, ThrowOnError>): RequestResult<ListDatabaseInstancesResponses, ListDatabaseInstancesErrors, ThrowOnError> => (options.client ?? client).get<ListDatabaseInstancesResponses, ListDatabaseInstancesErrors, ThrowOnError>({ url: '/admin/database/hosts/{host_id}/instances', ...options });
 
 /**
  *  Deletes a database instance and everything stored in it.
@@ -2477,9 +2427,9 @@ export const listDatabaseInstances = <ThrowOnError extends boolean = false>(opti
  *  Deletes a database instance and everything stored in it.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
-export const deleteDatabaseInstance = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseInstanceData, ThrowOnError>): RequestResult<DeleteDatabaseInstanceResponses, DeleteDatabaseInstanceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseInstanceResponses, DeleteDatabaseInstanceErrors, ThrowOnError>({ url: '/admin/database/host/{host_id}/instance/{instance_id}', ...options });
+export const deleteDatabaseInstance = <ThrowOnError extends boolean = false>(options: Options<DeleteDatabaseInstanceData, ThrowOnError>): RequestResult<DeleteDatabaseInstanceResponses, DeleteDatabaseInstanceErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDatabaseInstanceResponses, DeleteDatabaseInstanceErrors, ThrowOnError>({ url: '/admin/database/hosts/{host_id}/instances/{instance_id}', ...options });
 
 /**
  *  Renames a database instance and changes its resource and backup limits.
@@ -2490,10 +2440,10 @@ export const deleteDatabaseInstance = <ThrowOnError extends boolean = false>(opt
  * where that happens.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::DATABASE_HOSTS_MANAGE`.
+ * Requires `AdminPermissions::DATABASE_HOSTS_MANAGE`.
  */
 export const updateDatabaseInstance = <ThrowOnError extends boolean = false>(options: Options<UpdateDatabaseInstanceData, ThrowOnError>): RequestResult<UpdateDatabaseInstanceResponses, UpdateDatabaseInstanceErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDatabaseInstanceResponses, UpdateDatabaseInstanceErrors, ThrowOnError>({
-    url: '/admin/database/host/{host_id}/instance/{instance_id}',
+    url: '/admin/database/hosts/{host_id}/instances/{instance_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -2508,7 +2458,7 @@ export const updateDatabaseInstance = <ThrowOnError extends boolean = false>(opt
  * backend, each node and each database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
 export const listIntegrityChecks = <ThrowOnError extends boolean = false>(options?: Options<ListIntegrityChecksData, ThrowOnError>): RequestResult<ListIntegrityChecksResponses, ListIntegrityChecksErrors, ThrowOnError> => (options?.client ?? client).get<ListIntegrityChecksResponses, ListIntegrityChecksErrors, ThrowOnError>({ url: '/admin/integrity/checks', ...options });
 
@@ -2519,7 +2469,7 @@ export const listIntegrityChecks = <ThrowOnError extends boolean = false>(option
  * every report it produced.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
 export const integrityReport = <ThrowOnError extends boolean = false>(options?: Options<IntegrityReportData, ThrowOnError>): RequestResult<IntegrityReportResponses, IntegrityReportErrors, ThrowOnError> => (options?.client ?? client).get<IntegrityReportResponses, IntegrityReportErrors, ThrowOnError>({ url: '/admin/integrity', ...options });
 
@@ -2532,9 +2482,9 @@ export const integrityReport = <ThrowOnError extends boolean = false>(options?: 
  * `deep` is set. Deep checks read every backup on every node in full.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
-export const runIntegrityChecks = <ThrowOnError extends boolean = false>(options: Options<RunIntegrityChecksData, ThrowOnError>): RequestResult<RunIntegrityChecksResponses, RunIntegrityChecksErrors, ThrowOnError> => (options.client ?? client).put<RunIntegrityChecksResponses, RunIntegrityChecksErrors, ThrowOnError>({
+export const runIntegrityChecks = <ThrowOnError extends boolean = false>(options: Options<RunIntegrityChecksData, ThrowOnError>): RequestResult<RunIntegrityChecksResponses, RunIntegrityChecksErrors, ThrowOnError> => (options.client ?? client).post<RunIntegrityChecksResponses, RunIntegrityChecksErrors, ThrowOnError>({
     url: '/admin/integrity/run',
     ...options,
     headers: {
@@ -2550,7 +2500,7 @@ export const runIntegrityChecks = <ThrowOnError extends boolean = false>(options
  * database host.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::INTEGRITY_VIEW`.
+ * Requires `AdminPermissions::INTEGRITY_VIEW`.
  */
 export const integritySchema = <ThrowOnError extends boolean = false>(options?: Options<IntegritySchemaData, ThrowOnError>): RequestResult<IntegritySchemaResponses, IntegritySchemaErrors, ThrowOnError> => (options?.client ?? client).get<IntegritySchemaResponses, IntegritySchemaErrors, ThrowOnError>({ url: '/admin/integrity/schema', ...options });
 
@@ -2560,7 +2510,7 @@ export const integritySchema = <ThrowOnError extends boolean = false>(options?: 
  *  Lists the self-service actions this instance allows the caller.<br/>
  * <br/>
  * An action the instance withdraws stays available to callers holding<br/>
- * `ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`; `bypassed` marks an<br/>
+ * `AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`; `bypassed` marks an<br/>
  * action that is only allowed through that bypass. Owning the project is checked<br/>
  * separately, when the action itself is performed.
  */
@@ -2574,7 +2524,7 @@ export const instancePolicy = <ThrowOnError extends boolean = false>(options?: O
  * database hosts use the group.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_VIEW`.
+ * Requires `AdminPermissions::NODES_VIEW`.
  */
 export const listGroups = <ThrowOnError extends boolean = false>(options?: Options<ListGroupsData, ThrowOnError>): RequestResult<ListGroupsResponses, ListGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListGroupsResponses, ListGroupsErrors, ThrowOnError>({ url: '/admin/group', ...options });
 
@@ -2589,7 +2539,7 @@ export const listGroups = <ThrowOnError extends boolean = false>(options?: Optio
  * free text and only have to be unique among the groups sharing a parent.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const createGroup = <ThrowOnError extends boolean = false>(options: Options<CreateGroupData, ThrowOnError>): RequestResult<CreateGroupResponses, CreateGroupErrors, ThrowOnError> => (options.client ?? client).put<CreateGroupResponses, CreateGroupErrors, ThrowOnError>({
     url: '/admin/group',
@@ -2608,7 +2558,7 @@ export const createGroup = <ThrowOnError extends boolean = false>(options: Optio
  * can't be deleted.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const deleteGroup = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupData, ThrowOnError>): RequestResult<DeleteGroupResponses, DeleteGroupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupResponses, DeleteGroupErrors, ThrowOnError>({ url: '/admin/group/{group_id}', ...options });
 
@@ -2619,7 +2569,7 @@ export const deleteGroup = <ThrowOnError extends boolean = false>(options: Optio
  * change on their next start. The node has to be removed from the group's subgroups first.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const removeGroupNode = <ThrowOnError extends boolean = false>(options: Options<RemoveGroupNodeData, ThrowOnError>): RequestResult<RemoveGroupNodeResponses, RemoveGroupNodeErrors, ThrowOnError> => (options.client ?? client).delete<RemoveGroupNodeResponses, RemoveGroupNodeErrors, ThrowOnError>({ url: '/admin/group/{group_id}/nodes/{node_id}', ...options });
 
@@ -2631,7 +2581,7 @@ export const removeGroupNode = <ThrowOnError extends boolean = false>(options: O
  * assigned to.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::NODES_MANAGE`.
+ * Requires `AdminPermissions::NODES_MANAGE`.
  */
 export const assignGroupNode = <ThrowOnError extends boolean = false>(options: Options<AssignGroupNodeData, ThrowOnError>): RequestResult<AssignGroupNodeResponses, AssignGroupNodeErrors, ThrowOnError> => (options.client ?? client).put<AssignGroupNodeResponses, AssignGroupNodeErrors, ThrowOnError>({
     url: '/admin/group/{group_id}/nodes/{node_id}',
@@ -2648,7 +2598,7 @@ export const assignGroupNode = <ThrowOnError extends boolean = false>(options: O
  *  Lists all deploy configs.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const listDeployConfigs = <ThrowOnError extends boolean = false>(options?: Options<ListDeployConfigsData, ThrowOnError>): RequestResult<ListDeployConfigsResponses, ListDeployConfigsErrors, ThrowOnError> => (options?.client ?? client).get<ListDeployConfigsResponses, ListDeployConfigsErrors, ThrowOnError>({ url: '/admin/deploy/configs', ...options });
 
@@ -2660,7 +2610,7 @@ export const listDeployConfigs = <ThrowOnError extends boolean = false>(options?
  * against the template.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const createDeployConfig = <ThrowOnError extends boolean = false>(options: Options<CreateDeployConfigData, ThrowOnError>): RequestResult<CreateDeployConfigResponses, CreateDeployConfigErrors, ThrowOnError> => (options.client ?? client).put<CreateDeployConfigResponses, CreateDeployConfigErrors, ThrowOnError>({
     url: '/admin/deploy/configs',
@@ -2677,7 +2627,7 @@ export const createDeployConfig = <ThrowOnError extends boolean = false>(options
  *  Deletes a deploy config. Servers deployed from it are not changed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const deleteDeployConfig = <ThrowOnError extends boolean = false>(options: Options<DeleteDeployConfigData, ThrowOnError>): RequestResult<DeleteDeployConfigResponses, DeleteDeployConfigErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDeployConfigResponses, DeleteDeployConfigErrors, ThrowOnError>({ url: '/admin/deploy/configs/{config_id}', ...options });
 
@@ -2687,7 +2637,7 @@ export const deleteDeployConfig = <ThrowOnError extends boolean = false>(options
  *  Replaces a deploy config. Servers deployed from it earlier are not changed.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_MANAGE`.
+ * Requires `AdminPermissions::SERVER_MANAGE`.
  */
 export const updateDeployConfig = <ThrowOnError extends boolean = false>(options: Options<UpdateDeployConfigData, ThrowOnError>): RequestResult<UpdateDeployConfigResponses, UpdateDeployConfigErrors, ThrowOnError> => (options.client ?? client).put<UpdateDeployConfigResponses, UpdateDeployConfigErrors, ThrowOnError>({
     url: '/admin/deploy/configs/{config_id}',
@@ -2712,7 +2662,7 @@ export const updateDeployConfig = <ThrowOnError extends boolean = false>(options
  * server is placed in the config's group.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ManagementPermissions::SERVER_DEPLOY`.
+ * Requires `AdminPermissions::SERVER_DEPLOY`.
  */
 export const deployServer = <ThrowOnError extends boolean = false>(options: Options<DeployServerData, ThrowOnError>): RequestResult<DeployServerResponses, DeployServerErrors, ThrowOnError> => (options.client ?? client).post<DeployServerResponses, DeployServerErrors, ThrowOnError>({
     url: '/admin/deploy/configs/{config_id}/deploy',

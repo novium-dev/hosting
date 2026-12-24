@@ -1,15 +1,16 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
-use crate::db::group::{GroupLimits, MAX_GROUP_DEPTH, group_path, normalize_group_name};
+use crate::auth::permissions::AdminPermissions;
+use crate::db::group::{
+    self, GroupLimits, MAX_GROUP_DEPTH, group_path, node_in_group, normalize_group_name,
+};
 use crate::service::admin::group::group_admin_service_error::{
     AssignGroupNodeError, CreateGroupError, DeleteGroupError, ListGroupsError, RemoveGroupNodeError,
 };
 use crate::service::*;
-use crate::utils::task::detached;
+use crate::utils::task::detached_transaction;
 use daemon_common::service::group::group_service_error::ConfigureGroupError;
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, query, query_scalar};
 use std::collections::HashMap;
 use tracing::error;
 use uuid::Uuid;
@@ -49,56 +50,34 @@ pub(crate) impl GroupAdminService for Backend {
     /// database hosts use the group.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_groups(&self, #[special] auth: Authentication) -> Result<Vec<GroupInfo>, _> {
-        auth.require::<_, _, ListGroupsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListGroupsError>((), AdminPermissions::NODES_VIEW)?;
 
         let mut nodes: HashMap<i32, Vec<GroupNodeInfo>> = HashMap::new();
-        for row in query!(
-            r#"SELECT node_groups.group_id, node_groups.node, node_groups.cpu, node_groups.ram, node_groups.swap,
-                      COUNT(servers.id) AS "server_count!"
-               FROM node_groups
-               LEFT JOIN servers ON servers.node = node_groups.node AND servers.group_id = node_groups.group_id
-               GROUP BY node_groups.node, node_groups.group_id
-               ORDER BY node_groups.node"#
-        )
-        .fetch_all(&*self.database)
-        .await?
-        {
+        for row in group::nodes(&*self.database).await? {
             nodes.entry(row.group_id).or_default().push(GroupNodeInfo {
+                limits: GroupLimits::from_db(row.cpu, row.ram, row.swap),
                 node: row.node,
-                limits: GroupLimits {
-                    cpu: row.cpu,
-                    ram: row.ram.map(i32::cast_unsigned),
-                    swap: row.swap.map(i32::cast_unsigned),
-                },
                 server_count: row.server_count,
             });
         }
 
-        Ok(query!(
-            r#"SELECT group_paths.id AS "id!", group_paths.name AS "name!", group_paths.parent,
-                      group_paths.label AS "label!",
-                      (SELECT COUNT(*) FROM deploy_configs WHERE deploy_configs.group_id = group_paths.id) AS "deploy_config_count!",
-                      (SELECT COUNT(*) FROM database_host_groups WHERE database_host_groups.group_id = group_paths.id) AS "database_host_count!"
-               FROM group_paths
-               ORDER BY group_paths.path"#
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|row| GroupInfo {
-            id: row.id,
-            name: row.name,
-            parent: row.parent,
-            label: row.label,
-            nodes: nodes.remove(&row.id).unwrap_or_default(),
-            deploy_config_count: row.deploy_config_count,
-            database_host_count: row.database_host_count,
-        })
-        .collect())
+        Ok(group::list(&*self.database)
+            .await?
+            .into_iter()
+            .map(|row| GroupInfo {
+                id: row.id,
+                name: row.name,
+                parent: row.parent,
+                label: row.label,
+                nodes: nodes.remove(&row.id).unwrap_or_default(),
+                deploy_config_count: row.deploy_config_count,
+                database_host_count: row.database_host_count,
+            })
+            .collect())
     }
 
     /// Creates a group and returns its id. Groups are global and only take effect on the nodes
@@ -109,7 +88,7 @@ pub(crate) impl GroupAdminService for Backend {
     /// free text and only have to be unique among the groups sharing a parent.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("", method = PUT)]
     #[error(group::{not_found, invalid_name, already_exists <- [sql:unique], too_deep}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn create_group(
@@ -117,7 +96,7 @@ pub(crate) impl GroupAdminService for Backend {
         #[special] auth: Authentication,
         group: CreateGroupPayload,
     ) -> Result<i32, _> {
-        auth.require::<_, _, CreateGroupError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, CreateGroupError>((), AdminPermissions::NODES_MANAGE)?;
 
         let name = normalize_group_name(&group.name).ok_or(CreateGroupError::GroupInvalidName)?;
 
@@ -130,13 +109,7 @@ pub(crate) impl GroupAdminService for Backend {
             }
         }
 
-        Ok(query_scalar!(
-            "INSERT INTO groups (name, parent) VALUES ($1, $2) RETURNING id",
-            name,
-            group.parent
-        )
-        .fetch_one(&*self.database)
-        .await?)
+        Ok(group::insert(&*self.database, &name, group.parent).await?)
     }
 
     /// Deletes a group and removes it from every node. Servers in the group leave it and pick
@@ -144,54 +117,38 @@ pub(crate) impl GroupAdminService for Backend {
     /// can't be deleted.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{group_id}", method = DELETE)]
     #[error(group::{not_found, has_subgroups, in_use <- [sql:foreign_key]}, node::failure, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn delete_group(&self, #[special] auth: Authentication, group_id: i32) -> Result<(), _> {
-        auth.require::<_, _, DeleteGroupError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, DeleteGroupError>((), AdminPermissions::NODES_MANAGE)?;
 
         let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let group = group_path(&mut **tx, group_id)
-                        .await?
-                        .ok_or(DeleteGroupError::GroupNotFound)?;
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let group = group_path(&mut **tx, group_id)
+                    .await?
+                    .ok_or(DeleteGroupError::GroupNotFound)?;
 
-                    let has_subgroups = query_scalar!(
-                        r#"SELECT EXISTS (SELECT 1 FROM groups WHERE parent = $1) AS "exists!""#,
-                        group_id
-                    )
-                    .fetch_one(&mut **tx)
-                    .await?;
-                    if has_subgroups {
-                        return Err(DeleteGroupError::GroupHasSubgroups);
-                    }
+                if group::has_subgroups(&mut **tx, group_id).await? {
+                    return Err(DeleteGroupError::GroupHasSubgroups);
+                }
 
-                    let members: Vec<Uuid> =
-                        query_scalar!("SELECT node FROM node_groups WHERE group_id = $1", group_id)
-                            .fetch_all(&mut **tx)
-                            .await?;
+                let members = group::member_nodes(&mut **tx, group_id).await?;
+                group::delete(&mut **tx, group_id).await?;
 
-                    query!("DELETE FROM groups WHERE id = $1", group_id)
-                        .execute(&mut **tx)
-                        .await?;
+                let nodes = backend.nodes.read().await.clone();
+                for node in members.iter().filter_map(|id| nodes.get(id)) {
+                    node.delete_group(group.daemon_name.clone())
+                        .await
+                        .map_err(|err| {
+                            error!("Failed to delete group on node {}: {err:?}", node.id);
+                            DeleteGroupError::NodeFailure
+                        })?;
+                }
 
-                    let nodes = backend.nodes.read().await.clone();
-                    for node in members.iter().filter_map(|id| nodes.get(id)) {
-                        node.delete_group(group.daemon_name.clone())
-                            .await
-                            .map_err(|err| {
-                                error!("Failed to delete group on node {}: {err:?}", node.id);
-                                DeleteGroupError::NodeFailure
-                            })?;
-                    }
-
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -201,7 +158,7 @@ pub(crate) impl GroupAdminService for Backend {
     /// assigned to.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{group_id}/nodes/{node_id}", method = PUT)]
     #[error(group::{not_found, invalid_name, limits_invalid, parent_not_on_node}, node::{not_found, failure}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn assign_group_node(
@@ -211,67 +168,45 @@ pub(crate) impl GroupAdminService for Backend {
         node_id: Uuid,
         limits: GroupLimits,
     ) -> Result<(), _> {
-        auth.require::<_, _, AssignGroupNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, AssignGroupNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         if !limits.is_valid() {
             return Err(AssignGroupNodeError::GroupLimitsInvalid);
         }
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
             .ok_or(AssignGroupNodeError::NodeNotFound)?;
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let group = group_path(&mut **tx, group_id)
-                        .await?
-                        .ok_or(AssignGroupNodeError::GroupNotFound)?;
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let group = group_path(&mut **tx, group_id)
+                    .await?
+                    .ok_or(AssignGroupNodeError::GroupNotFound)?;
 
-                    if let Some(parent) = group.parent {
-                        let parent_on_node = query_scalar!(
-                            r#"SELECT EXISTS (SELECT 1 FROM node_groups WHERE node = $1 AND group_id = $2) AS "exists!""#,
-                            node_id,
-                            parent
-                        )
-                        .fetch_one(&mut **tx)
-                        .await?;
-                        if !parent_on_node {
-                            return Err(AssignGroupNodeError::GroupParentNotOnNode);
+                if let Some(parent) = group.parent
+                    && !node_in_group(&mut **tx, node_id, parent).await?
+                {
+                    return Err(AssignGroupNodeError::GroupParentNotOnNode);
+                }
+
+                group::set_node_limits(&mut **tx, group_id, node_id, &limits).await?;
+
+                node.configure_group(group.daemon_name, limits.cpu, limits.ram, limits.swap)
+                    .await
+                    .map_err(|err| match err {
+                        ConfigureGroupError::GroupInvalidName => {
+                            AssignGroupNodeError::GroupInvalidName
                         }
-                    }
+                        err => {
+                            error!("Failed to configure group: {err:?}");
+                            AssignGroupNodeError::NodeFailure
+                        }
+                    })?;
 
-                    query!(
-                        r#"INSERT INTO node_groups (node, group_id, cpu, ram, swap) VALUES ($1, $2, $3, $4, $5)
-                           ON CONFLICT (node, group_id) DO UPDATE SET cpu = $3, ram = $4, swap = $5"#,
-                        node_id,
-                        group_id,
-                        limits.cpu,
-                        limits.ram.map(u32::cast_signed),
-                        limits.swap.map(u32::cast_signed),
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-
-                    node.configure_group(group.daemon_name, limits.cpu, limits.ram, limits.swap)
-                        .await
-                        .map_err(|err| match err {
-                            ConfigureGroupError::GroupInvalidName => AssignGroupNodeError::GroupInvalidName,
-                            err => {
-                                error!("Failed to configure group: {err:?}");
-                                AssignGroupNodeError::NodeFailure
-                            }
-                        })?;
-
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -280,7 +215,7 @@ pub(crate) impl GroupAdminService for Backend {
     /// change on their next start. The node has to be removed from the group's subgroups first.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{group_id}/nodes/{node_id}", method = DELETE)]
     #[error(group::{not_on_node, subgroups_on_node}, node::{not_found, failure}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn remove_group_node(
@@ -289,60 +224,34 @@ pub(crate) impl GroupAdminService for Backend {
         group_id: i32,
         node_id: Uuid,
     ) -> Result<(), _> {
-        auth.require::<_, _, RemoveGroupNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, RemoveGroupNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
             .ok_or(RemoveGroupNodeError::NodeNotFound)?;
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let group = group_path(&mut **tx, group_id)
-                        .await?
-                        .ok_or(RemoveGroupNodeError::GroupNotOnNode)?;
-
-                    let subgroups_on_node = query_scalar!(
-                        r#"SELECT EXISTS (
-                           SELECT 1 FROM node_groups
-                           JOIN groups ON groups.id = node_groups.group_id
-                           WHERE node_groups.node = $1 AND groups.parent = $2
-                       ) AS "exists!""#,
-                        node_id,
-                        group_id
-                    )
-                    .fetch_one(&mut **tx)
-                    .await?;
-                    if subgroups_on_node {
-                        return Err(RemoveGroupNodeError::GroupSubgroupsOnNode);
-                    }
-
-                    let deleted = query!(
-                        "DELETE FROM node_groups WHERE node = $1 AND group_id = $2",
-                        node_id,
-                        group_id,
-                    )
-                    .execute(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let group = group_path(&mut **tx, group_id)
                     .await?
-                    .rows_affected();
-                    if deleted == 0 {
-                        return Err(RemoveGroupNodeError::GroupNotOnNode);
-                    }
+                    .ok_or(RemoveGroupNodeError::GroupNotOnNode)?;
 
-                    node.delete_group(group.daemon_name).await.map_err(|err| {
-                        error!("Failed to delete group: {err:?}");
-                        RemoveGroupNodeError::NodeFailure
-                    })?;
+                if group::subgroups_on_node(&mut **tx, group_id, node_id).await? {
+                    return Err(RemoveGroupNodeError::GroupSubgroupsOnNode);
+                }
 
-                    Ok(())
-                })
+                if !group::remove_node(&mut **tx, group_id, node_id).await? {
+                    return Err(RemoveGroupNodeError::GroupNotOnNode);
+                }
+
+                node.delete_group(group.daemon_name).await.map_err(|err| {
+                    error!("Failed to delete group: {err:?}");
+                    RemoveGroupNodeError::NodeFailure
+                })?;
+
+                Ok(())
             })
-            .await
         })
         .await
     }

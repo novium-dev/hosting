@@ -2,7 +2,6 @@
 // segment (or a framework/static path) would shadow that route and lock users
 // out of it. Keep this in sync with the top-level entries under `app/`.
 export const RESERVED_SLUGS = new Set<string>([
-  // Framework / static paths
   "api",
   "_next",
   "static",
@@ -11,7 +10,6 @@ export const RESERVED_SLUGS = new Set<string>([
   "robots.txt",
   "sitemap.xml",
   "manifest.json",
-  // Top-level app routes that would be shadowed by `/<slug>`
   "admin",
   "create",
   "onboarding",
@@ -25,7 +23,6 @@ export const RESERVED_SLUGS = new Set<string>([
   "accept-invitation",
   "profile",
   "settings",
-  // Brand / product reserved
   "novium",
 ]);
 

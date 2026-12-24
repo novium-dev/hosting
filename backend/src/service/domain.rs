@@ -1,22 +1,37 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions};
 use crate::db::project::ProjectId;
-use crate::db::route::ProjectRouteDomain;
+use crate::db::route;
+use crate::db::route::domain::{self, NewProjectDomain, ProjectRouteDomain, RouteDomain};
 use crate::routes::acme::delegation_record;
 use crate::routes::verify::{VerifyError, generate_token, verification_record};
-use crate::routes::{RouteRecord, is_valid_domain};
+use crate::routes::{RouteKind, RouteRecord, is_valid_domain};
 use crate::service::domain::project_domain_service_error::{
     CreateProjectDomainError, DeleteProjectDomainError, ListProjectDomainsError,
-    VerifyProjectDomainError,
+    ListRouteDomainsError, VerifyProjectDomainError,
 };
 use crate::service::*;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_scalar};
 use zelus::service;
 
 const MAX_PROJECT_DOMAINS: i64 = 10;
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the domain's flags in the api response"
+)]
+pub(crate) struct RouteDomainInfo {
+    pub(crate) id: i32,
+    pub(crate) domain: String,
+    pub(crate) https: bool,
+    pub(crate) private: bool,
+    pub(crate) custom: bool,
+    pub(crate) http_available: bool,
+    pub(crate) tcp_available: bool,
+}
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct DomainCertificateInfo {
@@ -97,7 +112,28 @@ fn overlaps(domain: &str, other: &str) -> bool {
         || other.ends_with(&format!(".{domain}"))
 }
 
-#[service(path = "/project/{project_id}/domain", tag = "route", no_sdk)]
+impl Backend {
+    fn route_domain_info(&self, domain: RouteDomain) -> RouteDomainInfo {
+        let custom = !domain.is_platform();
+        RouteDomainInfo {
+            http_available: if custom {
+                self.config.routes.edge.is_some()
+            } else {
+                self.route_backends.supports(RouteKind::Http) && domain.pangolin_domain_id.is_some()
+            },
+            tcp_available: custom
+                || (self.route_backends.supports(RouteKind::Tcp)
+                    && domain.cloudflare_zone_id.is_some()),
+            custom,
+            id: domain.id,
+            domain: domain.domain,
+            https: domain.https,
+            private: domain.private,
+        }
+    }
+}
+
+#[service(path = "/project/{project_id}/domains", tag = "route", no_sdk)]
 pub(crate) impl ProjectDomainService for Backend {
     /// Lists the project's own domains.
     ///
@@ -118,11 +154,48 @@ pub(crate) impl ProjectDomainService for Backend {
     ) -> Result<Vec<ProjectDomainInfo>, _> {
         auth.require::<_, _, ListProjectDomainsError>(project_id, ProjectPermissions::VIEW)?;
 
-        Ok(self
-            .project_route_domains(&*self.database, project_id)
+        Ok(domain::list_for_project(&*self.database, project_id)
             .await?
             .into_iter()
             .map(|domain| self.project_domain_info(domain))
+            .collect())
+    }
+
+    /// Lists the route domains that can be used for new routes.
+    ///
+    /// `http_available` and `tcp_available` tell which kinds of routes the domain can carry:
+    /// HTTP routes need Pangolin and a linked Pangolin domain, TCP routes need Cloudflare and a
+    /// resolved zone for the domain. On a project's own domain HTTP routes need the edge, and TCP
+    /// routes are always available since their records are created by the domain's owner.
+    ///
+    /// Private domains are only listed when the project has been granted access to them,
+    /// or when the caller holds [`AdminPermissions::DOMAINS_VIEW`]. The project's own verified
+    /// domains are listed with `custom` set.
+    ///
+    /// # Permissions
+    /// Requires [`ProjectPermissions::VIEW`].
+    #[route("/available", method = GET)]
+    #[error(auth::{permission_denied, unreachable}, project::not_found, db::failure <- [sql:*])]
+    async fn list_route_domains(
+        &self,
+        #[special] auth: Authentication,
+        project_id: ProjectId,
+    ) -> Result<Vec<RouteDomainInfo>, _> {
+        auth.require::<_, _, ListRouteDomainsError>(project_id, ProjectPermissions::VIEW)?;
+
+        let all = auth.has((), AdminPermissions::DOMAINS_VIEW);
+        let granted = domain::granted_to(&*self.database, project_id).await?;
+
+        Ok(domain::list(&*self.database)
+            .await?
+            .into_iter()
+            .filter(|domain| {
+                domain.project.map_or_else(
+                    || all || !domain.private || granted.contains(&domain.id),
+                    |owner| domain.verified && owner == project_id,
+                )
+            })
+            .map(|domain| self.route_domain_info(domain))
             .collect())
     }
 
@@ -131,7 +204,7 @@ pub(crate) impl ProjectDomainService for Backend {
     /// The domain stays unverified until the returned TXT record is found in DNS. Pending
     /// domains are checked periodically and removed when they are not verified within a week.
     /// A project may add up to ten domains, or more with
-    /// [`ManagementPermissions::LIMITS_BYPASS`].
+    /// [`AdminPermissions::LIMITS_BYPASS`].
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::DOMAINS_MANAGE`].
@@ -158,7 +231,7 @@ pub(crate) impl ProjectDomainService for Backend {
             return Err(CreateProjectDomainError::RouteDomainInvalid);
         }
 
-        let domains = self.route_domains(&*self.database).await?;
+        let domains = domain::list(&*self.database).await?;
 
         if domains
             .iter()
@@ -174,34 +247,23 @@ pub(crate) impl ProjectDomainService for Backend {
             return Err(CreateProjectDomainError::RouteDomainClaimed);
         }
 
-        if !auth.has((), ManagementPermissions::LIMITS_BYPASS) {
-            let count = query_scalar!(
-                r#"SELECT COUNT(*) AS "count!" FROM route_domains WHERE project = $1"#,
-                &project_id
-            )
-            .fetch_one(&*self.database)
-            .await?;
-
-            if count >= MAX_PROJECT_DOMAINS {
-                return Err(CreateProjectDomainError::RouteDomainLimitExceeded);
-            }
+        if !auth.has((), AdminPermissions::LIMITS_BYPASS)
+            && domain::count_for_project(&*self.database, project_id).await? >= MAX_PROJECT_DOMAINS
+        {
+            return Err(CreateProjectDomainError::RouteDomainLimitExceeded);
         }
 
-        let id = query_scalar!(
-            r#"INSERT INTO route_domains (domain, project, created_by, verification_token)
-               VALUES ($1, $2, $3, $4)
-               ON CONFLICT (project, domain) WHERE project IS NOT NULL DO NOTHING
-               RETURNING id"#,
-            domain,
-            &project_id,
-            auth.user_id(),
-            generate_token(),
-        )
-        .fetch_optional(&*self.database)
+        let id = NewProjectDomain {
+            domain: &domain,
+            project: project_id,
+            created_by: auth.user_id(),
+            verification_token: &generate_token(),
+        }
+        .insert(&*self.database)
         .await?
         .ok_or(CreateProjectDomainError::RouteDomainExists)?;
 
-        self.project_route_domain(&*self.database, project_id, id)
+        domain::find_for_project(&*self.database, project_id, id)
             .await?
             .map(|domain| self.project_domain_info(domain))
             .ok_or(CreateProjectDomainError::DbFailure)
@@ -230,8 +292,7 @@ pub(crate) impl ProjectDomainService for Backend {
             ProjectPermissions::DOMAINS_MANAGE,
         )?;
 
-        if self
-            .project_route_domain(&*self.database, project_id, domain_id)
+        if domain::find_for_project(&*self.database, project_id, domain_id)
             .await?
             .is_none()
         {
@@ -247,7 +308,7 @@ pub(crate) impl ProjectDomainService for Backend {
                 VerifyError::Database => VerifyProjectDomainError::DbFailure,
             })?;
 
-        self.project_route_domain(&*self.database, project_id, domain_id)
+        domain::find_for_project(&*self.database, project_id, domain_id)
             .await?
             .map(|domain| self.project_domain_info(domain))
             .ok_or(VerifyProjectDomainError::RouteDomainNotFound)
@@ -275,32 +336,18 @@ pub(crate) impl ProjectDomainService for Backend {
             ProjectPermissions::DOMAINS_MANAGE,
         )?;
 
-        if self
-            .project_route_domain(&*self.database, project_id, domain_id)
+        if domain::find_for_project(&*self.database, project_id, domain_id)
             .await?
             .is_none()
         {
             return Err(DeleteProjectDomainError::RouteDomainNotFound);
         }
 
-        let routes = query_scalar!(
-            r#"SELECT COUNT(*) AS "count!" FROM routes WHERE domain = $1"#,
-            domain_id
-        )
-        .fetch_one(&*self.database)
-        .await?;
-
-        if routes > 0 {
+        if route::count_for_domain(&*self.database, domain_id).await? > 0 {
             return Err(DeleteProjectDomainError::RouteDomainInUse);
         }
 
-        query!(
-            "DELETE FROM route_domains WHERE id = $1 AND project = $2",
-            domain_id,
-            &project_id
-        )
-        .execute(&*self.database)
-        .await?;
+        domain::delete_for_project(&*self.database, project_id, domain_id).await?;
 
         self.sync_edge().await;
 

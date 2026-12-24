@@ -12,7 +12,7 @@ export default function MembersPage() {
   const { t } = useTranslation();
   const { slug } = useParams<{ slug: string }>();
   const { data: project, isLoading } = useProject(slug);
-  const grantable = useGrantablePermissions(project?.permissions ?? 0);
+  const grantable = useGrantablePermissions(project?.permissions);
 
   const { data: members } = useSWR(
     project ? ["project-users", project.id] : null,

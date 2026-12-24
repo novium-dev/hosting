@@ -1,7 +1,8 @@
 use crate::auth::api_key::ApiKeyAuthentication;
 use crate::auth::effective::{EffectivePermissions, UserAccess, Visibility};
-use crate::auth::permissions::{Resolve, Scope};
+use crate::auth::permissions::{Grant, Resolve, Scope};
 use crate::auth::user::UserAuthentication;
+use crate::db::project::ProjectId;
 use crate::service::error_auth_invalid::FromAuthInvalid;
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
 use crate::service::error_auth_unreachable::FromAuthUnreachable;
@@ -58,6 +59,11 @@ impl Authentication {
     pub fn permissions<P: Resolve<S>, S>(&self, scope: S) -> P {
         self.access()
             .map_or_default(|access| access.permissions(scope))
+    }
+
+    pub fn project_grant(&self, project: ProjectId) -> Grant {
+        self.access()
+            .map_or_default(|access| access.project(project))
     }
 
     pub fn visible_projects(&self, members_only: bool) -> Visibility {

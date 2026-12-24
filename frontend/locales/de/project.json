@@ -44,8 +44,6 @@
       "updated": "API-Schlüssel aktualisiert"
     },
     "permissionsField": {
-      "instanceLabel": "Instanzberechtigungen",
-      "serverLabel": "Serverberechtigungen",
       "serverDescription": "Gilt für jeden Server, auf den der Besitzer des Schlüssels zugreifen kann."
     }
   },

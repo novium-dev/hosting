@@ -20,10 +20,7 @@ import { toPage, usePagedTable } from "@/hooks/use-paged-table";
 import type { ProjectOwnerOption } from "@/components/create-project-form";
 import { CreateProjectDialog } from "./create-project-dialog";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { listProjects, type ProjectSort } from "@/lib/api";
 
 export function ProjectsTable({
@@ -44,10 +41,7 @@ export function ProjectsTable({
   const rows = data?.items ?? [];
 
   const canViewUsers = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.USER_VIEW,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.USER_VIEW)
     : false;
 
   return (

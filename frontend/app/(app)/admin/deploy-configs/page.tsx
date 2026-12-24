@@ -42,10 +42,7 @@ import {
 
 import { authClient } from "@/lib/auth-client";
 import { formatMib } from "@/lib/groups";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { DeployConfigDialog } from "./deploy-config-dialog";
 import type { DeployConfig } from "@/types/api";
 
@@ -58,16 +55,13 @@ export default function AdminDeployConfigsPage() {
   const { t } = useTranslation();
   const { data: session, isLoading } = authClient.useSession();
   const canManage = session
-    ? hasManagementPermission(
+    ? hasAdminPermission(
         session.user.permissions,
-        ManagementPermission.SERVER_MANAGE,
+        AdminPermission.SERVER_MANAGE,
       )
     : false;
   const canViewGroups = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.NODES_VIEW,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.NODES_VIEW)
     : false;
 
   const [dialogOpen, setDialogOpen] = useState(false);

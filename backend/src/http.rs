@@ -1,4 +1,5 @@
 use crate::Backend;
+use crate::openapi::ApiSpec;
 use crate::service::admin::api_key::ApiKeyAdminService;
 use crate::service::admin::database::DatabaseAdminService;
 use crate::service::admin::deploy::DeployAdminService;
@@ -28,6 +29,7 @@ use crate::service::route::RouteService;
 use crate::service::schedule::ScheduleService;
 use crate::service::server::ServerService;
 use crate::service::template::TemplateService;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::{Extension, Router};
 use axum_server::{Handle, Server};
@@ -71,6 +73,17 @@ impl Backend {
             .layer(Extension(self.clone()))
             .into_openapi()
             .split_for_parts();
+
+        let spec = ApiSpec::new(&api).expect("OpenAPI document serializes to JSON");
+        let backend = self.clone();
+        let api_router = api_router.route(
+            "/openapi.json",
+            axum::routing::get(move |request: Request| {
+                let spec = spec.clone();
+                let backend = backend.clone();
+                async move { spec.serve(backend, request).await }
+            }),
+        );
 
         let backend = self.clone();
         let api_router = api_router.route(

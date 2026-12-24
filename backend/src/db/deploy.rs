@@ -1,13 +1,13 @@
 use crate::Backend;
-use crate::db::group::GroupRef;
+use crate::db::group::{self, GroupRef};
 use crate::db::node::{BackendNode, NodePortAllocation, used_ports};
 use crate::db::server::ports::NetworkProtocol;
 use crate::templates::TemplatePortDefinition;
 use daemon_common::service::resource::ResourceResponse;
 use futures::future::join_all;
 use serde::Serialize;
-use sqlx::query;
 use sqlx::types::Json;
+use sqlx::{PgExecutor, query, query_scalar};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use tracing::warn;
@@ -262,15 +262,10 @@ impl Backend {
         definitions: &HashMap<String, TemplatePortDefinition>,
         node: Option<Uuid>,
     ) -> Result<Option<Placement>, sqlx::Error> {
-        let members: HashSet<Uuid> = query!(
-            "SELECT node FROM node_groups WHERE group_id = $1",
-            config.group.id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|row| row.node)
-        .collect();
+        let members: HashSet<Uuid> = group::member_nodes(&*self.database, config.group.id)
+            .await?
+            .into_iter()
+            .collect();
 
         let candidates: Vec<Arc<BackendNode>> = self
             .nodes
@@ -358,4 +353,71 @@ impl Backend {
 
         Ok(best.map(|(_, placement)| placement))
     }
+}
+
+pub struct DeployConfigFields<'a> {
+    pub name: &'a str,
+    pub group: i32,
+    pub template: &'a str,
+    pub variables: &'a HashMap<String, String>,
+    pub cpu: f32,
+    pub ram: u32,
+    pub swap: u32,
+    pub disk: Option<u64>,
+    pub internet_access: bool,
+    pub backup_limit: Option<u32>,
+}
+
+impl DeployConfigFields<'_> {
+    pub async fn insert(&self, executor: impl PgExecutor<'_>) -> Result<i32, sqlx::Error> {
+        query_scalar!(
+            r#"INSERT INTO deploy_configs (name, group_id, template, variables, cpu, ram, swap, disk, internet_access, backup_limit)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id"#,
+            self.name,
+            self.group,
+            self.template,
+            Json(self.variables) as _,
+            self.cpu,
+            self.ram.cast_signed(),
+            self.swap.cast_signed(),
+            self.disk.map(u64::cast_signed),
+            self.internet_access,
+            self.backup_limit.map(u32::cast_signed),
+        )
+        .fetch_one(executor)
+        .await
+    }
+
+    pub async fn update(
+        &self,
+        executor: impl PgExecutor<'_>,
+        id: i32,
+    ) -> Result<bool, sqlx::Error> {
+        let updated = query!(
+            r#"UPDATE deploy_configs SET name = $2, group_id = $3, template = $4, variables = $5, cpu = $6,
+                      ram = $7, swap = $8, disk = $9, internet_access = $10, backup_limit = $11
+               WHERE id = $1"#,
+            id,
+            self.name,
+            self.group,
+            self.template,
+            Json(self.variables) as _,
+            self.cpu,
+            self.ram.cast_signed(),
+            self.swap.cast_signed(),
+            self.disk.map(u64::cast_signed),
+            self.internet_access,
+            self.backup_limit.map(u32::cast_signed),
+        )
+        .execute(executor)
+        .await?;
+        Ok(updated.rows_affected() > 0)
+    }
+}
+
+pub async fn delete(executor: impl PgExecutor<'_>, id: i32) -> Result<bool, sqlx::Error> {
+    let deleted = query!("DELETE FROM deploy_configs WHERE id = $1", id)
+        .execute(executor)
+        .await?;
+    Ok(deleted.rows_affected() > 0)
 }

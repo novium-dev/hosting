@@ -106,7 +106,7 @@ export type ContainerState = typeof ContainerState[keyof typeof ContainerState];
 
 export type CreateApiKeyPayload = {
     name: string;
-    permissions: number;
+    permissions: Grant;
     project?: NanoId | null;
 };
 
@@ -243,6 +243,13 @@ export type DomainCertificateInfo = {
     error?: string | null;
     expires_at?: string | null;
     issued_at?: string | null;
+};
+
+export type Grant = {
+    admin: number;
+    database: number;
+    project: number;
+    server: number;
 };
 
 export type GroupLimits = {
@@ -515,6 +522,11 @@ export type NetworkPort = {
 export const NetworkProtocol = { TCP: 'tcp', UDP: 'udp' } as const;
 
 export type NetworkProtocol = typeof NetworkProtocol[keyof typeof NetworkProtocol];
+
+export type NodeChanges = {
+    maintenance?: boolean | null;
+    overallocation?: number | null;
+};
 
 export type NodePortAllocation = {
     end: number;
@@ -890,7 +902,7 @@ export type SetProjectLogo = {
 export type SetProjectUserPayload = {
     email: string;
     expires_at?: string | null;
-    permissions: number;
+    permissions: Grant;
 };
 
 export type SetupNodeConfigRequest = {
@@ -1061,12 +1073,12 @@ export type UnresolvedDependency = {
 
 export type UpdateAnyApiKeyPayload = {
     name?: string | null;
-    permissions?: number | null;
+    permissions?: Grant | null;
 };
 
 export type UpdateApiKeyPayload = {
     name?: string | null;
-    permissions?: number | null;
+    permissions?: Grant | null;
 };
 
 export type UpdateDatabaseHost = {
@@ -1190,10 +1202,6 @@ export type VariableType = IndexSetString | {
 export type VolumeMapping = {
     [key: string]: string;
 };
-
-export type Bool = boolean;
-
-export type U16 = number;
 
 export type ListServersData = {
     body?: never;
@@ -1746,8 +1754,8 @@ export type ServerStatsResponses = {
 
 export type ServerStatsResponse = ServerStatsResponses[keyof ServerStatsResponses];
 
-export type StartServerData = {
-    body?: never;
+export type PowerServerData = {
+    body: PowerAction;
     headers?: {
         /**
          * The api key
@@ -1761,10 +1769,10 @@ export type StartServerData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/server/{server_id}/start';
+    url: '/server/{server_id}/power';
 };
 
-export type StartServerErrors = {
+export type PowerServerErrors = {
     /**
      * A license required by this server has not been accepted yet
      */
@@ -1830,283 +1838,16 @@ export type StartServerErrors = {
     };
 };
 
-export type StartServerError = StartServerErrors[keyof StartServerErrors];
+export type PowerServerError = PowerServerErrors[keyof PowerServerErrors];
 
-export type StartServerResponses = {
+export type PowerServerResponses = {
     /**
      * Success
      */
     204: void;
 };
 
-export type StartServerResponse = StartServerResponses[keyof StartServerResponses];
-
-export type StopServerData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The server ID
-         */
-        server_id: NanoId;
-    };
-    query?: never;
-    url: '/server/{server_id}/stop';
-};
-
-export type StopServerErrors = {
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Server not found
-     */
-    '404‍': {
-        error?: {
-            id?: 'server/not_found';
-            msg?: 'Server not found';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‌': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * Node operation failed
-     */
-    '502‎': {
-        error?: {
-            id?: 'node/failure';
-            msg?: 'Node operation failed';
-        };
-    };
-};
-
-export type StopServerError = StopServerErrors[keyof StopServerErrors];
-
-export type StopServerResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type StopServerResponse = StopServerResponses[keyof StopServerResponses];
-
-export type RestartServerData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The server ID
-         */
-        server_id: NanoId;
-    };
-    query?: never;
-    url: '/server/{server_id}/restart';
-};
-
-export type RestartServerErrors = {
-    /**
-     * A license required by this server has not been accepted yet
-     */
-    '400‎': {
-        error?: {
-            id?: 'license/not_accepted';
-            msg?: 'A license required by this server has not been accepted yet';
-        };
-    };
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Server not found
-     */
-    '404‍': {
-        error?: {
-            id?: 'server/not_found';
-            msg?: 'Server not found';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‌': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * Node operation failed
-     */
-    '502‏': {
-        error?: {
-            id?: 'node/failure';
-            msg?: 'Node operation failed';
-        };
-    };
-};
-
-export type RestartServerError = RestartServerErrors[keyof RestartServerErrors];
-
-export type RestartServerResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type RestartServerResponse = RestartServerResponses[keyof RestartServerResponses];
-
-export type KillServerData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The server ID
-         */
-        server_id: NanoId;
-    };
-    query?: never;
-    url: '/server/{server_id}/kill';
-};
-
-export type KillServerErrors = {
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Server not found
-     */
-    '404‍': {
-        error?: {
-            id?: 'server/not_found';
-            msg?: 'Server not found';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‌': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * Node operation failed
-     */
-    '502‎': {
-        error?: {
-            id?: 'node/failure';
-            msg?: 'Node operation failed';
-        };
-    };
-};
-
-export type KillServerError = KillServerErrors[keyof KillServerErrors];
-
-export type KillServerResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type KillServerResponse = KillServerResponses[keyof KillServerResponses];
+export type PowerServerResponse = PowerServerResponses[keyof PowerServerResponses];
 
 export type WipeServerData = {
     body: Option;
@@ -2926,7 +2667,7 @@ export type ListFilesData = {
          */
         limit?: number;
     };
-    url: '/file/{server_id}';
+    url: '/server/{server_id}/files';
 };
 
 export type ListFilesErrors = {
@@ -3034,6 +2775,9 @@ export type ListFilesResponses = {
         mode: number;
         name: string;
         path?: string | null;
+        /**
+         * @deprecated
+         */
         relative_path: string;
         size: number;
         uid: number;
@@ -3062,7 +2806,7 @@ export type StatFileData = {
          */
         file: string;
     };
-    url: '/file/{server_id}/stat';
+    url: '/server/{server_id}/files/stat';
 };
 
 export type StatFileErrors = {
@@ -3161,6 +2905,9 @@ export type StatFileResponses = {
         mode: number;
         name: string;
         path?: string | null;
+        /**
+         * @deprecated
+         */
         relative_path: string;
         size: number;
         uid: number;
@@ -3193,7 +2940,7 @@ export type RenameFileData = {
          */
         to: string;
     };
-    url: '/file/{server_id}/rename';
+    url: '/server/{server_id}/files/rename';
 };
 
 export type RenameFileErrors = {
@@ -3324,7 +3071,7 @@ export type CopyFileData = {
          */
         to: string;
     };
-    url: '/file/{server_id}/copy';
+    url: '/server/{server_id}/files/copy';
 };
 
 export type CopyFileErrors = {
@@ -3473,7 +3220,7 @@ export type DeleteFileData = {
          */
         recursive: boolean;
     };
-    url: '/file/{server_id}/delete';
+    url: '/server/{server_id}/files/delete';
 };
 
 export type DeleteFileErrors = {
@@ -3613,7 +3360,7 @@ export type CreateDirectoryData = {
          */
         recursive: boolean;
     };
-    url: '/file/{server_id}/mkdir';
+    url: '/server/{server_id}/files/mkdir';
 };
 
 export type CreateDirectoryErrors = {
@@ -3753,7 +3500,7 @@ export type SymlinkFileData = {
          */
         content: string;
     };
-    url: '/file/{server_id}/symlink';
+    url: '/server/{server_id}/files/symlink';
 };
 
 export type SymlinkFileErrors = {
@@ -3893,7 +3640,7 @@ export type ChmodFileData = {
          */
         mode: number;
     };
-    url: '/file/{server_id}/chmod';
+    url: '/server/{server_id}/files/chmod';
 };
 
 export type ChmodFileErrors = {
@@ -4028,7 +3775,7 @@ export type ChownFileData = {
          */
         gid?: number | null;
     };
-    url: '/file/{server_id}/chown';
+    url: '/server/{server_id}/files/chown';
 };
 
 export type ChownFileErrors = {
@@ -4159,7 +3906,7 @@ export type DownloadUserData = {
          */
         limit?: number | null;
     };
-    url: '/file/{server_id}/download';
+    url: '/server/{server_id}/files/download';
 };
 
 export type DownloadUserErrors = {
@@ -4243,7 +3990,7 @@ export type UploadUserData = {
          */
         file: string;
     };
-    url: '/file/{server_id}/upload';
+    url: '/server/{server_id}/files/upload';
 };
 
 export type UploadUserErrors = {
@@ -4327,7 +4074,7 @@ export type WatchUserData = {
          */
         file?: string | null;
     };
-    url: '/file/{server_id}/watch';
+    url: '/server/{server_id}/files/watch';
 };
 
 export type WatchUserErrors = {
@@ -4415,7 +4162,7 @@ export type ArchiveFileData = {
          */
         compression: string;
     };
-    url: '/file/{server_id}/archive';
+    url: '/server/{server_id}/files/archive';
 };
 
 export type ArchiveFileErrors = {
@@ -4582,7 +4329,7 @@ export type UnarchiveFileData = {
          */
         to: string;
     };
-    url: '/file/{server_id}/unarchive';
+    url: '/server/{server_id}/files/unarchive';
 };
 
 export type UnarchiveFileErrors = {
@@ -4727,7 +4474,7 @@ export type GetConfigData = {
          */
         file: string;
     };
-    url: '/file/{server_id}/config';
+    url: '/server/{server_id}/files/config';
 };
 
 export type GetConfigErrors = {
@@ -4870,7 +4617,7 @@ export type SetConfigData = {
          */
         file: string;
     };
-    url: '/file/{server_id}/config';
+    url: '/server/{server_id}/files/config';
 };
 
 export type SetConfigErrors = {
@@ -5037,7 +4784,7 @@ export type ListBackupsData = {
          */
         limit?: number;
     };
-    url: '/backup/{server_id}';
+    url: '/server/{server_id}/backups';
 };
 
 export type ListBackupsErrors = {
@@ -5145,15 +4892,37 @@ export type CreateBackupData = {
          * The name to give the backup
          */
         name?: string | null;
+        /**
+         * The backup storage to create the backup on
+         */
+        storage?: string | null;
     };
-    url: '/backup/{server_id}';
+    url: '/server/{server_id}/backups';
 };
 
 export type CreateBackupErrors = {
     /**
-     * No suitable backup storage was found
+     * The specified backup storage was not found
      */
     '400‪': {
+        error?: {
+            id?: 'backup/storage_not_found';
+            msg?: 'The specified backup storage was not found';
+        };
+    };
+    /**
+     * The selected backup storage is incompatible
+     */
+    '400‫': {
+        error?: {
+            id?: 'backup/storage_incompatible';
+            msg?: 'The selected backup storage is incompatible';
+        };
+    };
+    /**
+     * No suitable backup storage was found
+     */
+    '400‬': {
         error?: {
             id?: 'backup/no_suitable_storage_found';
             msg?: 'No suitable backup storage was found';
@@ -5162,7 +4931,7 @@ export type CreateBackupErrors = {
     /**
      * The server backup limit has been reached
      */
-    '400‫': {
+    '400‭': {
         error?: {
             id?: 'backup/limit_exceeded';
             msg?: 'The server backup limit has been reached';
@@ -5244,137 +5013,6 @@ export type CreateBackupResponses = {
 
 export type CreateBackupResponse = CreateBackupResponses[keyof CreateBackupResponses];
 
-export type CreateBackupWithStorageData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The server ID
-         */
-        server_id: NanoId;
-        /**
-         * The backup storage ID
-         */
-        backup_storage: string;
-    };
-    query?: {
-        /**
-         * The name to give the backup
-         */
-        name?: string | null;
-    };
-    url: '/backup/{server_id}/{backup_storage}';
-};
-
-export type CreateBackupWithStorageErrors = {
-    /**
-     * The specified backup storage was not found
-     */
-    '400‪': {
-        error?: {
-            id?: 'backup/storage_not_found';
-            msg?: 'The specified backup storage was not found';
-        };
-    };
-    /**
-     * The selected backup storage is incompatible
-     */
-    '400‫': {
-        error?: {
-            id?: 'backup/storage_incompatible';
-            msg?: 'The selected backup storage is incompatible';
-        };
-    };
-    /**
-     * The server backup limit has been reached
-     */
-    '400‬': {
-        error?: {
-            id?: 'backup/limit_exceeded';
-            msg?: 'The server backup limit has been reached';
-        };
-    };
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Server not found
-     */
-    '404‍': {
-        error?: {
-            id?: 'server/not_found';
-            msg?: 'Server not found';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‌': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * Node operation failed
-     */
-    '502‎': {
-        error?: {
-            id?: 'node/failure';
-            msg?: 'Node operation failed';
-        };
-    };
-    /**
-     * Backup storage is currently in use
-     */
-    '503‏': {
-        error?: {
-            id?: 'backup/storage_unavailable';
-            msg?: 'Backup storage is currently in use';
-        };
-    };
-};
-
-export type CreateBackupWithStorageError = CreateBackupWithStorageErrors[keyof CreateBackupWithStorageErrors];
-
-export type CreateBackupWithStorageResponses = {
-    /**
-     * Success
-     */
-    200: number;
-};
-
-export type CreateBackupWithStorageResponse = CreateBackupWithStorageResponses[keyof CreateBackupWithStorageResponses];
-
 export type DeleteBackupData = {
     body?: never;
     headers?: {
@@ -5398,7 +5036,7 @@ export type DeleteBackupData = {
         backup_id: number;
     };
     query?: never;
-    url: '/backup/{server_id}/{backup_storage}/{backup_id}';
+    url: '/server/{server_id}/backups/{backup_storage}/{backup_id}';
 };
 
 export type DeleteBackupErrors = {
@@ -5519,7 +5157,7 @@ export type DownloadBackupData = {
         backup_id: number;
     };
     query?: never;
-    url: '/backup/{server_id}/{backup_storage}/{backup_id}';
+    url: '/server/{server_id}/backups/{backup_storage}/{backup_id}';
 };
 
 export type DownloadBackupErrors = {
@@ -5613,7 +5251,7 @@ export type UpdateBackupData = {
          */
         protected?: boolean | null;
     };
-    url: '/backup/{server_id}/{backup_storage}/{backup_id}';
+    url: '/server/{server_id}/backups/{backup_storage}/{backup_id}';
 };
 
 export type UpdateBackupErrors = {
@@ -5734,7 +5372,7 @@ export type RestoreBackupData = {
         backup_id: number;
     };
     query?: never;
-    url: '/backup/{server_id}/{backup_storage}/{backup_id}/restore';
+    url: '/server/{server_id}/backups/{backup_storage}/{backup_id}/restore';
 };
 
 export type RestoreBackupErrors = {
@@ -5861,7 +5499,7 @@ export type RealtimeDownloadBackupData = {
          */
         compression: string;
     };
-    url: '/backup/{server_id}/rt';
+    url: '/server/{server_id}/backups/stream';
 };
 
 export type RealtimeDownloadBackupErrors = {
@@ -7091,7 +6729,7 @@ export type CreateNodeResponses = {
 
 export type CreateNodeResponse = CreateNodeResponses[keyof CreateNodeResponses];
 
-export type DeleteNodeData = {
+export type SyncNodeData = {
     body?: never;
     headers?: {
         /**
@@ -7106,96 +6744,10 @@ export type DeleteNodeData = {
         node_id: string;
     };
     query?: never;
-    url: '/admin/node/{node_id}';
+    url: '/admin/node/{node_id}/sync';
 };
 
-export type DeleteNodeErrors = {
-    /**
-     * The specified node was not found
-     */
-    '400᠎': {
-        error?: {
-            id?: 'node/not_found';
-            msg?: 'The specified node was not found';
-        };
-    };
-    /**
-     * Node still has servers assigned
-     */
-    '400​': {
-        error?: {
-            id?: 'node/not_empty';
-            msg?: 'Node still has servers assigned';
-        };
-    };
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403‌': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500‍': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‎': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-};
-
-export type DeleteNodeError = DeleteNodeErrors[keyof DeleteNodeErrors];
-
-export type DeleteNodeResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type DeleteNodeResponse = DeleteNodeResponses[keyof DeleteNodeResponses];
-
-export type UpdateNodeData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The node identifier
-         */
-        node_id: string;
-    };
-    query?: never;
-    url: '/admin/node/{node_id}';
-};
-
-export type UpdateNodeErrors = {
+export type SyncNodeErrors = {
     /**
      * The specified node was not found
      */
@@ -7252,16 +6804,16 @@ export type UpdateNodeErrors = {
     };
 };
 
-export type UpdateNodeError = UpdateNodeErrors[keyof UpdateNodeErrors];
+export type SyncNodeError = SyncNodeErrors[keyof SyncNodeErrors];
 
-export type UpdateNodeResponses = {
+export type SyncNodeResponses = {
     /**
      * Success
      */
     204: void;
 };
 
-export type UpdateNodeResponse = UpdateNodeResponses[keyof UpdateNodeResponses];
+export type SyncNodeResponse = SyncNodeResponses[keyof SyncNodeResponses];
 
 export type ListNodeRegistrationsData = {
     body?: never;
@@ -7538,8 +7090,8 @@ export type ExtendNodeRegistrationResponses = {
 
 export type ExtendNodeRegistrationResponse = ExtendNodeRegistrationResponses[keyof ExtendNodeRegistrationResponses];
 
-export type UpdateMaintenanceData = {
-    body: Bool;
+export type DeleteNodeData = {
+    body?: never;
     headers?: {
         /**
          * The api key
@@ -7553,10 +7105,10 @@ export type UpdateMaintenanceData = {
         node_id: string;
     };
     query?: never;
-    url: '/admin/node/{node_id}/maintenance';
+    url: '/admin/node/{node_id}';
 };
 
-export type UpdateMaintenanceErrors = {
+export type DeleteNodeErrors = {
     /**
      * The specified node was not found
      */
@@ -7564,6 +7116,15 @@ export type UpdateMaintenanceErrors = {
         error?: {
             id?: 'node/not_found';
             msg?: 'The specified node was not found';
+        };
+    };
+    /**
+     * Node still has servers assigned
+     */
+    '400​': {
+        error?: {
+            id?: 'node/not_empty';
+            msg?: 'Node still has servers assigned';
         };
     };
     /**
@@ -7578,7 +7139,7 @@ export type UpdateMaintenanceErrors = {
     /**
      * You don't have the necessary permissions to perform this operation
      */
-    '403​': {
+    '403‌': {
         error?: {
             id?: 'auth/permission_denied';
             msg?: 'You don\'t have the necessary permissions to perform this operation';
@@ -7587,7 +7148,7 @@ export type UpdateMaintenanceErrors = {
     /**
      * Authentication storage is unreachable
      */
-    '500‌': {
+    '500‍': {
         error?: {
             id?: 'auth/unreachable';
             msg?: 'Authentication storage is unreachable';
@@ -7596,7 +7157,7 @@ export type UpdateMaintenanceErrors = {
     /**
      * Database operation failed
      */
-    '500‍': {
+    '500‎': {
         error?: {
             id?: 'db/failure';
             msg?: 'Database operation failed';
@@ -7604,16 +7165,102 @@ export type UpdateMaintenanceErrors = {
     };
 };
 
-export type UpdateMaintenanceError = UpdateMaintenanceErrors[keyof UpdateMaintenanceErrors];
+export type DeleteNodeError = DeleteNodeErrors[keyof DeleteNodeErrors];
 
-export type UpdateMaintenanceResponses = {
+export type DeleteNodeResponses = {
     /**
      * Success
      */
     204: void;
 };
 
-export type UpdateMaintenanceResponse = UpdateMaintenanceResponses[keyof UpdateMaintenanceResponses];
+export type DeleteNodeResponse = DeleteNodeResponses[keyof DeleteNodeResponses];
+
+export type UpdateNodeData = {
+    body: NodeChanges;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The node identifier
+         */
+        node_id: string;
+    };
+    query?: never;
+    url: '/admin/node/{node_id}';
+};
+
+export type UpdateNodeErrors = {
+    /**
+     * The specified node was not found
+     */
+    '400᠎': {
+        error?: {
+            id?: 'node/not_found';
+            msg?: 'The specified node was not found';
+        };
+    };
+    /**
+     * The overallocation must be between 1 and 1000 percent
+     */
+    '400​': {
+        error?: {
+            id?: 'node/overallocation_invalid';
+            msg?: 'The overallocation must be between 1 and 1000 percent';
+        };
+    };
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403‌': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500‍': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‎': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type UpdateNodeError = UpdateNodeErrors[keyof UpdateNodeErrors];
+
+export type UpdateNodeResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type UpdateNodeResponse = UpdateNodeResponses[keyof UpdateNodeResponses];
 
 export type MetricsNodeData = {
     body?: never;
@@ -8054,92 +7701,6 @@ export type ListNodeGroupsResponses = {
 };
 
 export type ListNodeGroupsResponse = ListNodeGroupsResponses[keyof ListNodeGroupsResponses];
-
-export type UpdateNodeOverallocationData = {
-    body: U16;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The node identifier
-         */
-        node_id: string;
-    };
-    query?: never;
-    url: '/admin/node/{node_id}/overallocation';
-};
-
-export type UpdateNodeOverallocationErrors = {
-    /**
-     * The specified node was not found
-     */
-    '400᠎': {
-        error?: {
-            id?: 'node/not_found';
-            msg?: 'The specified node was not found';
-        };
-    };
-    /**
-     * The overallocation must be between 1 and 1000 percent
-     */
-    '400​': {
-        error?: {
-            id?: 'node/overallocation_invalid';
-            msg?: 'The overallocation must be between 1 and 1000 percent';
-        };
-    };
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403‌': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500‍': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‎': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-};
-
-export type UpdateNodeOverallocationError = UpdateNodeOverallocationErrors[keyof UpdateNodeOverallocationErrors];
-
-export type UpdateNodeOverallocationResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type UpdateNodeOverallocationResponse = UpdateNodeOverallocationResponses[keyof UpdateNodeOverallocationResponses];
 
 export type ListUsersData = {
     body?: never;
@@ -8662,7 +8223,7 @@ export type ListUserProjectsResponses = {
         id: NanoId;
         name: string;
         owner: boolean;
-        permissions: number;
+        permissions: Grant;
         server_count: number;
         slug: string;
     }>;
@@ -8933,7 +8494,7 @@ export type MeResponses = {
         first_name?: string | null;
         id: number;
         last_name?: string | null;
-        permissions: number;
+        permissions: Grant;
         role: Role;
         username: string;
     };
@@ -9391,7 +8952,7 @@ export type ListProjectsResponses = {
         name: string;
         owner: number;
         owner_username: string;
-        permissions: number;
+        permissions: Grant;
         server_count: number;
         slug: string;
     }>;
@@ -9712,7 +9273,7 @@ export type GetProjectResponses = {
         name: string;
         owner: number;
         owner_username: string;
-        permissions: number;
+        permissions: Grant;
         server_count: number;
         slug: string;
     };
@@ -10177,7 +9738,7 @@ export type ListProjectUsersResponses = {
         email: string;
         expires_at?: string | null;
         id: number;
-        permissions: number;
+        permissions: Grant;
         username: string;
     }>;
 };
@@ -11036,115 +10597,6 @@ export type AuthPublickeyResponses = {
 
 export type AuthPublickeyResponse = AuthPublickeyResponses[keyof AuthPublickeyResponses];
 
-export type BanUserData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The server ID
-         */
-        server_id: NanoId;
-    };
-    query: {
-        /**
-         * The user on which to perform the action
-         */
-        user: string;
-    };
-    url: '/minecraft/{server_id}/ban';
-};
-
-export type BanUserErrors = {
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Server not found
-     */
-    '404‎': {
-        error?: {
-            id?: 'server/not_found';
-            msg?: 'Server not found';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‌': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * Cache operation failed
-     */
-    '500‍': {
-        error?: {
-            id?: 'cache/failure';
-            msg?: 'Cache operation failed';
-        };
-    };
-    /**
-     * Node operation failed
-     */
-    '502‪': {
-        error?: {
-            id?: 'node/failure';
-            msg?: 'Node operation failed';
-        };
-    };
-    /**
-     * Server is currently in use
-     */
-    '503‏': {
-        error?: {
-            id?: 'server/unavailable';
-            msg?: 'Server is currently in use';
-        };
-    };
-};
-
-export type BanUserError = BanUserErrors[keyof BanUserErrors];
-
-export type BanUserResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type BanUserResponse = BanUserResponses[keyof BanUserResponses];
-
 export type PardonUserData = {
     body?: never;
     headers?: {
@@ -11158,14 +10610,13 @@ export type PardonUserData = {
          * The server ID
          */
         server_id: NanoId;
-    };
-    query: {
         /**
-         * The user on which to perform the action
+         * The player to perform the action on
          */
-        user: string;
+        player: string;
     };
-    url: '/minecraft/{server_id}/pardon';
+    query?: never;
+    url: '/server/{server_id}/minecraft/bans/{player}';
 };
 
 export type PardonUserErrors = {
@@ -11254,7 +10705,7 @@ export type PardonUserResponses = {
 
 export type PardonUserResponse = PardonUserResponses[keyof PardonUserResponses];
 
-export type OpUserData = {
+export type BanUserData = {
     body?: never;
     headers?: {
         /**
@@ -11267,17 +10718,16 @@ export type OpUserData = {
          * The server ID
          */
         server_id: NanoId;
-    };
-    query: {
         /**
-         * The user on which to perform the action
+         * The player to perform the action on
          */
-        user: string;
+        player: string;
     };
-    url: '/minecraft/{server_id}/op';
+    query?: never;
+    url: '/server/{server_id}/minecraft/bans/{player}';
 };
 
-export type OpUserErrors = {
+export type BanUserErrors = {
     /**
      * Invalid authentication credentials
      */
@@ -11352,16 +10802,16 @@ export type OpUserErrors = {
     };
 };
 
-export type OpUserError = OpUserErrors[keyof OpUserErrors];
+export type BanUserError = BanUserErrors[keyof BanUserErrors];
 
-export type OpUserResponses = {
+export type BanUserResponses = {
     /**
      * Success
      */
     204: void;
 };
 
-export type OpUserResponse = OpUserResponses[keyof OpUserResponses];
+export type BanUserResponse = BanUserResponses[keyof BanUserResponses];
 
 export type DeopUserData = {
     body?: never;
@@ -11376,14 +10826,13 @@ export type DeopUserData = {
          * The server ID
          */
         server_id: NanoId;
-    };
-    query: {
         /**
-         * The user on which to perform the action
+         * The player to perform the action on
          */
-        user: string;
+        player: string;
     };
-    url: '/minecraft/{server_id}/deop';
+    query?: never;
+    url: '/server/{server_id}/minecraft/ops/{player}';
 };
 
 export type DeopUserErrors = {
@@ -11472,6 +10921,114 @@ export type DeopUserResponses = {
 
 export type DeopUserResponse = DeopUserResponses[keyof DeopUserResponses];
 
+export type OpUserData = {
+    body?: never;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The server ID
+         */
+        server_id: NanoId;
+        /**
+         * The player to perform the action on
+         */
+        player: string;
+    };
+    query?: never;
+    url: '/server/{server_id}/minecraft/ops/{player}';
+};
+
+export type OpUserErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Server not found
+     */
+    '404‎': {
+        error?: {
+            id?: 'server/not_found';
+            msg?: 'Server not found';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‌': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+    /**
+     * Cache operation failed
+     */
+    '500‍': {
+        error?: {
+            id?: 'cache/failure';
+            msg?: 'Cache operation failed';
+        };
+    };
+    /**
+     * Node operation failed
+     */
+    '502‪': {
+        error?: {
+            id?: 'node/failure';
+            msg?: 'Node operation failed';
+        };
+    };
+    /**
+     * Server is currently in use
+     */
+    '503‏': {
+        error?: {
+            id?: 'server/unavailable';
+            msg?: 'Server is currently in use';
+        };
+    };
+};
+
+export type OpUserError = OpUserErrors[keyof OpUserErrors];
+
+export type OpUserResponses = {
+    /**
+     * Success
+     */
+    204: void;
+};
+
+export type OpUserResponse = OpUserResponses[keyof OpUserResponses];
+
 export type ResourceContextData = {
     body?: never;
     headers?: {
@@ -11487,7 +11044,7 @@ export type ResourceContextData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/resource/{server_id}';
+    url: '/server/{server_id}/resources';
 };
 
 export type ResourceContextErrors = {
@@ -11635,7 +11192,7 @@ export type SearchResourcesData = {
          */
         offset?: number | null;
     };
-    url: '/resource/{server_id}/search';
+    url: '/server/{server_id}/resources/search';
 };
 
 export type SearchResourcesErrors = {
@@ -11809,7 +11366,7 @@ export type ListResourceVersionsData = {
          */
         game_version?: string | null;
     };
-    url: '/resource/{server_id}/versions';
+    url: '/server/{server_id}/resources/versions';
 };
 
 export type ListResourceVersionsErrors = {
@@ -11972,7 +11529,7 @@ export type UninstallResourceData = {
          */
         project: string;
     };
-    url: '/resource/{server_id}/installed';
+    url: '/server/{server_id}/resources/installed';
 };
 
 export type UninstallResourceErrors = {
@@ -12121,7 +11678,7 @@ export type ListInstalledResourcesData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/resource/{server_id}/installed';
+    url: '/server/{server_id}/resources/installed';
 };
 
 export type ListInstalledResourcesErrors = {
@@ -12230,7 +11787,7 @@ export type InstallResourceData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/resource/{server_id}/install';
+    url: '/server/{server_id}/resources/installed';
 };
 
 export type InstallResourceErrors = {
@@ -12460,7 +12017,7 @@ export type ListResourceUpdatesData = {
          */
         allow_prerelease?: boolean | null;
     };
-    url: '/resource/{server_id}/updates';
+    url: '/server/{server_id}/resources/updates';
 };
 
 export type ListResourceUpdatesErrors = {
@@ -12559,7 +12116,7 @@ export type ListResourceUpdatesResponses = {
 
 export type ListResourceUpdatesResponse = ListResourceUpdatesResponses[keyof ListResourceUpdatesResponses];
 
-export type UpdateResourceData = {
+export type UpdateResourcesData = {
     body?: never;
     headers?: {
         /**
@@ -12573,94 +12130,40 @@ export type UpdateResourceData = {
          */
         server_id: NanoId;
     };
-    query: {
+    query?: {
         /**
          * The resource provider
          */
-        provider: ResourceProvider;
+        provider?: ResourceProvider | null;
         /**
          * The provider-scoped project id
          */
-        project: string;
+        project?: string | null;
         /**
          * Whether beta/alpha versions count as updates (default false)
          */
         allow_prerelease?: boolean | null;
     };
-    url: '/resource/{server_id}/update';
+    url: '/server/{server_id}/resources/updates';
 };
 
-export type UpdateResourceErrors = {
-    /**
-     * The resource payload is invalid
-     */
-    '400‬': {
-        error?: {
-            id?: 'resource/invalid_payload';
-            msg?: 'The resource payload is invalid';
-        };
-    };
-    /**
-     * The resource provider is not configured on this instance
-     */
-    '400‮': {
-        error?: {
-            id?: 'resource/provider_disabled';
-            msg?: 'The resource provider is not configured on this instance';
-        };
-    };
-    /**
-     * The resource cannot be downloaded automatically
-     */
-    '400⁡': {
-        error?: {
-            id?: 'resource/download_unavailable';
-            msg?: 'The resource cannot be downloaded automatically';
-        };
-    };
+export type UpdateResourcesErrors = {
     /**
      * The resource is not compatible with the server template
      */
-    '400⁤': {
+    '400‏': {
         error?: {
             id?: 'resource/wrong_template';
             msg?: 'The resource is not compatible with the server template';
         };
     };
     /**
-     * The specified file violates the sandbox
+     * The resource payload is invalid
      */
-    '400⁨': {
+    '400‪': {
         error?: {
-            id?: 'file/sandbox_violated';
-            msg?: 'The specified file violates the sandbox';
-        };
-    };
-    /**
-     * The specified file is a directory
-     */
-    '400⁩': {
-        error?: {
-            id?: 'file/is_directory';
-            msg?: 'The specified file is a directory';
-        };
-    };
-    /**
-     * The file exceeds the server's storage quota
-     */
-    '400⁪': {
-        error?: {
-            id?: 'file/quota_exceeded';
-            msg?: 'The file exceeds the server\'s storage quota';
-        };
-    };
-    /**
-     * A file with the specified name already exists
-     */
-    '400⁫': {
-        error?: {
-            id?: 'file/already_exists';
-            msg?: 'A file with the specified name already exists';
+            id?: 'resource/invalid_payload';
+            msg?: 'The resource payload is invalid';
         };
     };
     /**
@@ -12693,7 +12196,7 @@ export type UpdateResourceErrors = {
     /**
      * The specified resource is missing
      */
-    '404⁢': {
+    '404‫': {
         error?: {
             id?: 'resource/missing';
             msg?: 'The specified resource is missing';
@@ -12702,25 +12205,16 @@ export type UpdateResourceErrors = {
     /**
      * The resource is not installed on this server
      */
-    '404⁣': {
+    '404‬': {
         error?: {
             id?: 'resource/not_installed';
             msg?: 'The resource is not installed on this server';
         };
     };
     /**
-     * The specified file was not found
-     */
-    '404⁦': {
-        error?: {
-            id?: 'file/not_found';
-            msg?: 'The specified file was not found';
-        };
-    };
-    /**
      * A modpack installation is already running for this server
      */
-    '409⁬': {
+    '409⁠': {
         error?: {
             id?: 'modpack/already_running';
             msg?: 'A modpack installation is already running for this server';
@@ -12756,180 +12250,7 @@ export type UpdateResourceErrors = {
     /**
      * The template was unable to read the server data
      */
-    '500‪': {
-        error?: {
-            id?: 'template/corrupted';
-            msg?: 'The template was unable to read the server data';
-        };
-    };
-    /**
-     * Node operation failed
-     */
-    '502‏': {
-        error?: {
-            id?: 'node/failure';
-            msg?: 'Node operation failed';
-        };
-    };
-    /**
-     * The resource provider returned an error
-     */
-    '502⁠': {
-        error?: {
-            id?: 'resource/provider_error';
-            msg?: 'The resource provider returned an error';
-        };
-    };
-    /**
-     * The template is unavailable at the moment
-     */
-    '503‫': {
-        error?: {
-            id?: 'template/unavailable';
-            msg?: 'The template is unavailable at the moment';
-        };
-    };
-    /**
-     * The resource provider is currently unavailable
-     */
-    '503‭': {
-        error?: {
-            id?: 'resource/provider_unavailable';
-            msg?: 'The resource provider is currently unavailable';
-        };
-    };
-    /**
-     * Storage is currently in use
-     */
-    '503⁧': {
-        error?: {
-            id?: 'file/storage_unavailable';
-            msg?: 'Storage is currently in use';
-        };
-    };
-};
-
-export type UpdateResourceError = UpdateResourceErrors[keyof UpdateResourceErrors];
-
-export type UpdateResourceResponses = {
-    /**
-     * Success
-     */
-    200: {
-        enabled: boolean;
-        file_name: string;
-        installed_at: number;
-        page_url?: string | null;
-        project: string;
-        provider: ResourceProvider;
-        resource_type: ResourceType;
-        title: string;
-        version: string;
-    };
-};
-
-export type UpdateResourceResponse = UpdateResourceResponses[keyof UpdateResourceResponses];
-
-export type UpdateAllResourcesData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The server ID
-         */
-        server_id: NanoId;
-    };
-    query?: {
-        /**
-         * Whether beta/alpha versions count as updates (default false)
-         */
-        allow_prerelease?: boolean | null;
-    };
-    url: '/resource/{server_id}/update-all';
-};
-
-export type UpdateAllResourcesErrors = {
-    /**
-     * The resource is not compatible with the server template
-     */
-    '400‏': {
-        error?: {
-            id?: 'resource/wrong_template';
-            msg?: 'The resource is not compatible with the server template';
-        };
-    };
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Server not found
-     */
-    '404‎': {
-        error?: {
-            id?: 'server/not_found';
-            msg?: 'Server not found';
-        };
-    };
-    /**
-     * A modpack installation is already running for this server
-     */
-    '409‬': {
-        error?: {
-            id?: 'modpack/already_running';
-            msg?: 'A modpack installation is already running for this server';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‌': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * Cache operation failed
-     */
-    '500‍': {
-        error?: {
-            id?: 'cache/failure';
-            msg?: 'Cache operation failed';
-        };
-    };
-    /**
-     * The template was unable to read the server data
-     */
-    '500‪': {
+    '500‭': {
         error?: {
             id?: 'template/corrupted';
             msg?: 'The template was unable to read the server data';
@@ -12938,7 +12259,7 @@ export type UpdateAllResourcesErrors = {
     /**
      * The template is unavailable at the moment
      */
-    '503‫': {
+    '503‮': {
         error?: {
             id?: 'template/unavailable';
             msg?: 'The template is unavailable at the moment';
@@ -12946,9 +12267,9 @@ export type UpdateAllResourcesErrors = {
     };
 };
 
-export type UpdateAllResourcesError = UpdateAllResourcesErrors[keyof UpdateAllResourcesErrors];
+export type UpdateResourcesError = UpdateResourcesErrors[keyof UpdateResourcesErrors];
 
-export type UpdateAllResourcesResponses = {
+export type UpdateResourcesResponses = {
     /**
      * Success
      */
@@ -12961,7 +12282,7 @@ export type UpdateAllResourcesResponses = {
     }>;
 };
 
-export type UpdateAllResourcesResponse = UpdateAllResourcesResponses[keyof UpdateAllResourcesResponses];
+export type UpdateResourcesResponse = UpdateResourcesResponses[keyof UpdateResourcesResponses];
 
 export type SetResourceStateData = {
     body?: never;
@@ -12991,7 +12312,7 @@ export type SetResourceStateData = {
          */
         enabled: boolean;
     };
-    url: '/resource/{server_id}/state';
+    url: '/server/{server_id}/resources/state';
 };
 
 export type SetResourceStateErrors = {
@@ -13144,7 +12465,7 @@ export type UnlinkModpackData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/modpack/{server_id}';
+    url: '/server/{server_id}/modpack';
 };
 
 export type UnlinkModpackErrors = {
@@ -13230,7 +12551,7 @@ export type ModpackStatusData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/modpack/{server_id}';
+    url: '/server/{server_id}/modpack';
 };
 
 export type ModpackStatusErrors = {
@@ -13329,7 +12650,7 @@ export type InstallModpackData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/modpack/{server_id}/install';
+    url: '/server/{server_id}/modpack/install';
 };
 
 export type InstallModpackErrors = {
@@ -13385,6 +12706,15 @@ export type InstallModpackErrors = {
         error?: {
             id?: 'modpack/server_running';
             msg?: 'The server must be stopped before a modpack can be installed';
+        };
+    };
+    /**
+     * The server backup limit has been reached
+     */
+    '400⁦': {
+        error?: {
+            id?: 'backup/limit_exceeded';
+            msg?: 'The server backup limit has been reached';
         };
     };
     /**
@@ -13469,12 +12799,30 @@ export type InstallModpackErrors = {
         };
     };
     /**
+     * Node operation failed
+     */
+    '502⁤': {
+        error?: {
+            id?: 'node/failure';
+            msg?: 'Node operation failed';
+        };
+    };
+    /**
      * The resource provider is currently unavailable
      */
     '503‪': {
         error?: {
             id?: 'resource/provider_unavailable';
             msg?: 'The resource provider is currently unavailable';
+        };
+    };
+    /**
+     * Backup storage is currently in use
+     */
+    '503⁧': {
+        error?: {
+            id?: 'backup/storage_unavailable';
+            msg?: 'Backup storage is currently in use';
         };
     };
 };
@@ -13523,7 +12871,7 @@ export type ModpackVersionsData = {
          */
         allow_prerelease?: boolean | null;
     };
-    url: '/modpack/{server_id}/versions';
+    url: '/server/{server_id}/modpack/versions';
 };
 
 export type ModpackVersionsErrors = {
@@ -13660,7 +13008,12 @@ export type ModpackVersionsResponse = ModpackVersionsResponses[keyof ModpackVers
 export type ListApiKeysData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Only list the keys scoped to this project
+         */
+        project?: NanoId | null;
+    };
     url: '/api-key';
 };
 
@@ -13675,6 +13028,24 @@ export type ListApiKeysErrors = {
         };
     };
     /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403​': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Project not found
+     */
+    '404‍': {
+        error?: {
+            id?: 'project/not_found';
+            msg?: 'Project not found';
+        };
+    };
+    /**
      * Database operation failed
      */
     '500᠎': {
@@ -13686,7 +13057,7 @@ export type ListApiKeysErrors = {
     /**
      * Authentication storage is unreachable
      */
-    '500​': {
+    '500‌': {
         error?: {
             id?: 'auth/unreachable';
             msg?: 'Authentication storage is unreachable';
@@ -13705,7 +13076,7 @@ export type ListApiKeysResponses = {
         id: number;
         last_used?: number | null;
         name: string;
-        permissions: number;
+        permissions: Grant;
         prefix: string;
         project?: NanoId | null;
         project_slug?: string | null;
@@ -13802,88 +13173,6 @@ export type CreateApiKeyResponses = {
 };
 
 export type CreateApiKeyResponse = CreateApiKeyResponses[keyof CreateApiKeyResponses];
-
-export type ListProjectApiKeysData = {
-    body?: never;
-    path: {
-        /**
-         * The project ID
-         */
-        project_id: NanoId;
-    };
-    query?: never;
-    url: '/api-key/project/{project_id}';
-};
-
-export type ListProjectApiKeysErrors = {
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403​': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Project not found
-     */
-    '404‍': {
-        error?: {
-            id?: 'project/not_found';
-            msg?: 'Project not found';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500᠎': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500‌': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-};
-
-export type ListProjectApiKeysError = ListProjectApiKeysErrors[keyof ListProjectApiKeysErrors];
-
-export type ListProjectApiKeysResponses = {
-    /**
-     * Success
-     */
-    200: Array<{
-        created_at: number;
-        id: number;
-        last_used?: number | null;
-        name: string;
-        permissions: number;
-        prefix: string;
-        project?: NanoId | null;
-        project_slug?: string | null;
-        user: number;
-        username: string;
-    }>;
-};
-
-export type ListProjectApiKeysResponse = ListProjectApiKeysResponses[keyof ListProjectApiKeysResponses];
 
 export type DeleteApiKeyData = {
     body?: never;
@@ -14135,7 +13424,7 @@ export type ListAllApiKeysResponses = {
         id: number;
         last_used?: number | null;
         name: string;
-        permissions: number;
+        permissions: Grant;
         prefix: string;
         project?: NanoId | null;
         project_slug?: string | null;
@@ -14399,7 +13688,7 @@ export type PreviewTemplateResyncData = {
          */
         template?: string | null;
     };
-    url: '/admin/template/resync';
+    url: '/admin/template/resync/preview';
 };
 
 export type PreviewTemplateResyncErrors = {
@@ -14622,91 +13911,6 @@ export type RefreshTemplateCacheResponses = {
 
 export type RefreshTemplateCacheResponse = RefreshTemplateCacheResponses[keyof RefreshTemplateCacheResponses];
 
-export type ListRouteDomainsData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path?: never;
-    query?: {
-        /**
-         * The project the domains are listed for
-         */
-        project?: NanoId | null;
-    };
-    url: '/route/domains';
-};
-
-export type ListRouteDomainsErrors = {
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Project not found
-     */
-    '404‌': {
-        error?: {
-            id?: 'project/not_found';
-            msg?: 'Project not found';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‍': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-};
-
-export type ListRouteDomainsError = ListRouteDomainsErrors[keyof ListRouteDomainsErrors];
-
-export type ListRouteDomainsResponses = {
-    /**
-     * Success
-     */
-    200: Array<{
-        custom: boolean;
-        domain: string;
-        http_available: boolean;
-        https: boolean;
-        id: number;
-        private: boolean;
-        tcp_available: boolean;
-    }>;
-};
-
-export type ListRouteDomainsResponse = ListRouteDomainsResponses[keyof ListRouteDomainsResponses];
-
 export type ListRoutesData = {
     body?: never;
     headers?: {
@@ -14722,7 +13926,7 @@ export type ListRoutesData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/route/{server_id}';
+    url: '/server/{server_id}/routes';
 };
 
 export type ListRoutesErrors = {
@@ -14813,7 +14017,7 @@ export type CreateRouteData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/route/{server_id}';
+    url: '/server/{server_id}/routes';
 };
 
 export type CreateRouteErrors = {
@@ -15043,7 +14247,7 @@ export type DeleteRouteData = {
         route_id: number;
     };
     query?: never;
-    url: '/route/{server_id}/{route_id}';
+    url: '/server/{server_id}/routes/{route_id}';
 };
 
 export type DeleteRouteErrors = {
@@ -15899,7 +15103,7 @@ export type ListProjectDomainsData = {
         project_id: NanoId;
     };
     query?: never;
-    url: '/project/{project_id}/domain';
+    url: '/project/{project_id}/domains';
 };
 
 export type ListProjectDomainsErrors = {
@@ -15985,7 +15189,7 @@ export type CreateProjectDomainData = {
         project_id: NanoId;
     };
     query?: never;
-    url: '/project/{project_id}/domain';
+    url: '/project/{project_id}/domains';
 };
 
 export type CreateProjectDomainErrors = {
@@ -16101,6 +15305,91 @@ export type CreateProjectDomainResponses = {
 
 export type CreateProjectDomainResponse = CreateProjectDomainResponses[keyof CreateProjectDomainResponses];
 
+export type ListRouteDomainsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The project ID
+         */
+        project_id: NanoId;
+    };
+    query?: never;
+    url: '/project/{project_id}/domains/available';
+};
+
+export type ListRouteDomainsErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Project not found
+     */
+    '404‌': {
+        error?: {
+            id?: 'project/not_found';
+            msg?: 'Project not found';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‍': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+};
+
+export type ListRouteDomainsError = ListRouteDomainsErrors[keyof ListRouteDomainsErrors];
+
+export type ListRouteDomainsResponses = {
+    /**
+     * Success
+     */
+    200: Array<{
+        custom: boolean;
+        domain: string;
+        http_available: boolean;
+        https: boolean;
+        id: number;
+        private: boolean;
+        tcp_available: boolean;
+    }>;
+};
+
+export type ListRouteDomainsResponse = ListRouteDomainsResponses[keyof ListRouteDomainsResponses];
+
 export type VerifyProjectDomainData = {
     body?: never;
     headers?: {
@@ -16120,7 +15409,7 @@ export type VerifyProjectDomainData = {
         domain_id: number;
     };
     query?: never;
-    url: '/project/{project_id}/domain/{domain_id}/verify';
+    url: '/project/{project_id}/domains/{domain_id}/verify';
 };
 
 export type VerifyProjectDomainErrors = {
@@ -16246,7 +15535,7 @@ export type DeleteProjectDomainData = {
         domain_id: number;
     };
     query?: never;
-    url: '/project/{project_id}/domain/{domain_id}';
+    url: '/project/{project_id}/domains/{domain_id}';
 };
 
 export type DeleteProjectDomainErrors = {
@@ -16341,7 +15630,7 @@ export type ListSchedulesData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/schedule/{server_id}';
+    url: '/server/{server_id}/schedules';
 };
 
 export type ListSchedulesErrors = {
@@ -16428,7 +15717,7 @@ export type CreateScheduleData = {
         server_id: NanoId;
     };
     query?: never;
-    url: '/schedule/{server_id}';
+    url: '/server/{server_id}/schedules';
 };
 
 export type CreateScheduleErrors = {
@@ -16581,7 +15870,7 @@ export type DeleteScheduleData = {
         schedule_id: number;
     };
     query?: never;
-    url: '/schedule/{server_id}/{schedule_id}';
+    url: '/server/{server_id}/schedules/{schedule_id}';
 };
 
 export type DeleteScheduleErrors = {
@@ -16680,7 +15969,7 @@ export type UpdateScheduleData = {
         schedule_id: number;
     };
     query?: never;
-    url: '/schedule/{server_id}/{schedule_id}';
+    url: '/server/{server_id}/schedules/{schedule_id}';
 };
 
 export type UpdateScheduleErrors = {
@@ -16833,7 +16122,7 @@ export type RunScheduleData = {
         schedule_id: number;
     };
     query?: never;
-    url: '/schedule/{server_id}/{schedule_id}/run';
+    url: '/server/{server_id}/schedules/{schedule_id}/run';
 };
 
 export type RunScheduleErrors = {
@@ -16937,7 +16226,7 @@ export type ListProjectInstancesData = {
         project_id: NanoId;
     };
     query?: never;
-    url: '/project/{project_id}/instance';
+    url: '/project/{project_id}/instances';
 };
 
 export type ListProjectInstancesErrors = {
@@ -17026,7 +16315,7 @@ export type CreateProjectInstanceData = {
         project_id: NanoId;
     };
     query?: never;
-    url: '/project/{project_id}/instance';
+    url: '/project/{project_id}/instances';
 };
 
 export type CreateProjectInstanceErrors = {
@@ -17155,7 +16444,7 @@ export type DeleteProjectInstanceData = {
         instance_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}';
+    url: '/project/{project_id}/instances/{instance_id}';
 };
 
 export type DeleteProjectInstanceErrors = {
@@ -17254,7 +16543,7 @@ export type PowerProjectInstanceData = {
         instance_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/power';
+    url: '/project/{project_id}/instances/{instance_id}/power';
 };
 
 export type PowerProjectInstanceErrors = {
@@ -17353,7 +16642,7 @@ export type ListInstanceDatabasesData = {
         instance_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database';
+    url: '/project/{project_id}/instances/{instance_id}/databases';
 };
 
 export type ListInstanceDatabasesErrors = {
@@ -17452,7 +16741,7 @@ export type CreateInstanceDatabaseData = {
         instance_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database';
+    url: '/project/{project_id}/instances/{instance_id}/databases';
 };
 
 export type CreateInstanceDatabaseErrors = {
@@ -17564,7 +16853,7 @@ export type DeleteInstanceDatabaseData = {
         database_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}';
 };
 
 export type DeleteInstanceDatabaseErrors = {
@@ -17667,7 +16956,7 @@ export type ExportInstanceDatabaseData = {
         database_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/export';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/export';
 };
 
 export type ExportInstanceDatabaseErrors = {
@@ -17793,7 +17082,7 @@ export type ListInstanceUsersData = {
         instance_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/user';
+    url: '/project/{project_id}/instances/{instance_id}/users';
 };
 
 export type ListInstanceUsersErrors = {
@@ -17900,7 +17189,7 @@ export type CreateInstanceUserData = {
         instance_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/user';
+    url: '/project/{project_id}/instances/{instance_id}/users';
 };
 
 export type CreateInstanceUserErrors = {
@@ -18020,7 +17309,7 @@ export type SetInstanceUserGrantsData = {
         user_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/user/{user_id}/grants';
+    url: '/project/{project_id}/instances/{instance_id}/users/{user_id}/grants';
 };
 
 export type SetInstanceUserGrantsErrors = {
@@ -18140,7 +17429,7 @@ export type DeleteInstanceUserData = {
         user_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/user/{user_id}';
+    url: '/project/{project_id}/instances/{instance_id}/users/{user_id}';
 };
 
 export type DeleteInstanceUserErrors = {
@@ -18243,7 +17532,7 @@ export type RotateInstanceUserPasswordData = {
         user_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/user/{user_id}/rotate';
+    url: '/project/{project_id}/instances/{instance_id}/users/{user_id}/rotate';
 };
 
 export type RotateInstanceUserPasswordErrors = {
@@ -18354,7 +17643,7 @@ export type ListDatabaseBackupsData = {
         database_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups';
 };
 
 export type ListDatabaseBackupsErrors = {
@@ -18491,7 +17780,7 @@ export type CreateDatabaseBackupData = {
          */
         name?: string | null;
     };
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups';
 };
 
 export type CreateDatabaseBackupErrors = {
@@ -18643,7 +17932,7 @@ export type DeleteDatabaseBackupData = {
         backup_id: number;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}';
 };
 
 export type DeleteDatabaseBackupErrors = {
@@ -18777,7 +18066,7 @@ export type DownloadDatabaseBackupData = {
         backup_id: number;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}';
 };
 
 export type DownloadDatabaseBackupErrors = {
@@ -18920,7 +18209,7 @@ export type UpdateDatabaseBackupData = {
          */
         protected?: boolean | null;
     };
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}';
 };
 
 export type UpdateDatabaseBackupErrors = {
@@ -19068,7 +18357,7 @@ export type RestoreDatabaseBackupData = {
         backup_id: number;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}/restore';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}/restore';
 };
 
 export type RestoreDatabaseBackupErrors = {
@@ -19216,7 +18505,7 @@ export type DeleteDatabaseBackupJobData = {
         database_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/job';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/job';
 };
 
 export type DeleteDatabaseBackupJobErrors = {
@@ -19310,7 +18599,7 @@ export type SetDatabaseBackupJobData = {
         database_id: string;
     };
     query?: never;
-    url: '/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/job';
+    url: '/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/job';
 };
 
 export type SetDatabaseBackupJobErrors = {
@@ -19458,7 +18747,7 @@ export type ListProjectDatabasesData = {
         project_id: NanoId;
     };
     query?: never;
-    url: '/project/{project_id}/database';
+    url: '/project/{project_id}/databases';
 };
 
 export type ListProjectDatabasesErrors = {
@@ -19562,7 +18851,7 @@ export type CreateProjectDatabaseData = {
         project_id: NanoId;
     };
     query?: never;
-    url: '/project/{project_id}/database';
+    url: '/project/{project_id}/databases';
 };
 
 export type CreateProjectDatabaseErrors = {
@@ -19696,109 +18985,6 @@ export type CreateProjectDatabaseResponses = {
 
 export type CreateProjectDatabaseResponse = CreateProjectDatabaseResponses[keyof CreateProjectDatabaseResponses];
 
-export type DeleteProjectDatabaseData = {
-    body?: never;
-    headers?: {
-        /**
-         * The api key
-         */
-        Authorization?: string;
-    };
-    path: {
-        /**
-         * The project ID
-         */
-        project_id: NanoId;
-        /**
-         * The database instance ID
-         */
-        instance_id: string;
-        /**
-         * The database ID
-         */
-        database_id: string;
-    };
-    query?: never;
-    url: '/project/{project_id}/database/{instance_id}/{database_id}';
-};
-
-export type DeleteProjectDatabaseErrors = {
-    /**
-     * Invalid authentication credentials
-     */
-    '401؜': {
-        error?: {
-            id?: 'auth/invalid';
-            msg?: 'Invalid authentication credentials';
-        };
-    };
-    /**
-     * You don't have the necessary permissions to perform this operation
-     */
-    '403᠎': {
-        error?: {
-            id?: 'auth/permission_denied';
-            msg?: 'You don\'t have the necessary permissions to perform this operation';
-        };
-    };
-    /**
-     * Project not found
-     */
-    '404‌': {
-        error?: {
-            id?: 'project/not_found';
-            msg?: 'Project not found';
-        };
-    };
-    /**
-     * The specified database instance was not found
-     */
-    '404‍': {
-        error?: {
-            id?: 'database/instance_not_found';
-            msg?: 'The specified database instance was not found';
-        };
-    };
-    /**
-     * Authentication storage is unreachable
-     */
-    '500​': {
-        error?: {
-            id?: 'auth/unreachable';
-            msg?: 'Authentication storage is unreachable';
-        };
-    };
-    /**
-     * Database operation failed
-     */
-    '500‏': {
-        error?: {
-            id?: 'db/failure';
-            msg?: 'Database operation failed';
-        };
-    };
-    /**
-     * The database agent rejected the request
-     */
-    '502‎': {
-        error?: {
-            id?: 'database/agent_error';
-            msg?: 'The database agent rejected the request';
-        };
-    };
-};
-
-export type DeleteProjectDatabaseError = DeleteProjectDatabaseErrors[keyof DeleteProjectDatabaseErrors];
-
-export type DeleteProjectDatabaseResponses = {
-    /**
-     * Success
-     */
-    204: void;
-};
-
-export type DeleteProjectDatabaseResponse = DeleteProjectDatabaseResponses[keyof DeleteProjectDatabaseResponses];
-
 export type ListDatabaseHostsData = {
     body?: never;
     headers?: {
@@ -19809,7 +18995,7 @@ export type ListDatabaseHostsData = {
     };
     path?: never;
     query?: never;
-    url: '/admin/database/host';
+    url: '/admin/database/hosts';
 };
 
 export type ListDatabaseHostsErrors = {
@@ -19883,7 +19069,7 @@ export type CreateDatabaseHostData = {
     };
     path?: never;
     query?: never;
-    url: '/admin/database/host';
+    url: '/admin/database/hosts';
 };
 
 export type CreateDatabaseHostErrors = {
@@ -19982,7 +19168,7 @@ export type ListDatabaseHostRegistrationsData = {
     };
     path?: never;
     query?: never;
-    url: '/admin/database/host/registrations';
+    url: '/admin/database/hosts/registrations';
 };
 
 export type ListDatabaseHostRegistrationsErrors = {
@@ -20069,7 +19255,7 @@ export type UpdateDatabaseHostRegistrationData = {
         code: string;
     };
     query?: never;
-    url: '/admin/database/host/registrations/{code}';
+    url: '/admin/database/hosts/registrations/{code}';
 };
 
 export type UpdateDatabaseHostRegistrationErrors = {
@@ -20173,7 +19359,7 @@ export type ExtendDatabaseHostRegistrationData = {
         code: string;
     };
     query?: never;
-    url: '/admin/database/host/registrations/{code}/extend';
+    url: '/admin/database/hosts/registrations/{code}/extend';
 };
 
 export type ExtendDatabaseHostRegistrationErrors = {
@@ -20259,7 +19445,7 @@ export type DeleteDatabaseHostData = {
         host_id: string;
     };
     query?: never;
-    url: '/admin/database/host/{host_id}';
+    url: '/admin/database/hosts/{host_id}';
 };
 
 export type DeleteDatabaseHostErrors = {
@@ -20345,7 +19531,7 @@ export type UpdateDatabaseHostData = {
         host_id: string;
     };
     query?: never;
-    url: '/admin/database/host/{host_id}';
+    url: '/admin/database/hosts/{host_id}';
 };
 
 export type UpdateDatabaseHostErrors = {
@@ -20440,7 +19626,7 @@ export type ListDatabaseInstancesData = {
         host_id: string;
     };
     query?: never;
-    url: '/admin/database/host/{host_id}/instance';
+    url: '/admin/database/hosts/{host_id}/instances';
 };
 
 export type ListDatabaseInstancesErrors = {
@@ -20538,7 +19724,7 @@ export type DeleteDatabaseInstanceData = {
         instance_id: string;
     };
     query?: never;
-    url: '/admin/database/host/{host_id}/instance/{instance_id}';
+    url: '/admin/database/hosts/{host_id}/instances/{instance_id}';
 };
 
 export type DeleteDatabaseInstanceErrors = {
@@ -20637,7 +19823,7 @@ export type UpdateDatabaseInstanceData = {
         instance_id: string;
     };
     query?: never;
-    url: '/admin/database/host/{host_id}/instance/{instance_id}';
+    url: '/admin/database/hosts/{host_id}/instances/{instance_id}';
 };
 
 export type UpdateDatabaseInstanceErrors = {

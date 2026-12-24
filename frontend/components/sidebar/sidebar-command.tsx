@@ -35,7 +35,7 @@ import { appConfig } from "@/constants/config";
 import { useProject } from "@/hooks/use-project";
 import { authClient } from "@/lib/auth-client";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
-import { ServerPermission, hasServerPermission } from "@/lib/permissions";
+import { DatabasePermission, hasDatabasePermission } from "@/lib/permissions";
 
 type CommandMenuItem = {
   icon: LucideIcon;
@@ -64,7 +64,6 @@ export function SidebarCommand() {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation();
 
-  // Handle keyboard shortcut
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
@@ -105,10 +104,7 @@ export function SidebarCommand() {
             ]
           : []),
         ...(slug &&
-        hasServerPermission(
-          project?.permissions ?? 0,
-          ServerPermission.DATABASE_VIEW,
-        )
+        hasDatabasePermission(project?.permissions, DatabasePermission.VIEW)
           ? [
               {
                 icon: DatabaseIcon,

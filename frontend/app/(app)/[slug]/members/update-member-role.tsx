@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/field";
 import { PermissionsField } from "@/components/permissions-field";
 import { MembershipExpiryField } from "./membership-expiry-field";
-import { ServerPermission } from "@/lib/permissions";
+import { EMPTY_GRANT, ProjectPermission, type Grant } from "@/lib/permissions";
 import { setProjectUserSchema } from "@/types/project-user.schema";
 import { Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -31,7 +31,7 @@ import type { ProjectMember } from "@/types/api";
 type UpdateMemberRoleDialogProps = {
   member: ProjectMember | null;
   projectId: string;
-  grantable: number;
+  grantable: Grant;
   open: boolean;
   setOpen: (open: boolean) => void;
 };
@@ -51,7 +51,10 @@ export function UpdateMemberRoleDialog({
         defaultValues: {
           projectId,
           email: member?.email ?? "",
-          permissions: member?.permissions ?? ServerPermission.VIEW,
+          permissions: member?.permissions ?? {
+            ...EMPTY_GRANT,
+            project: ProjectPermission.VIEW,
+          },
           expiresAt: member?.expires_at ?? null,
         },
       },
@@ -83,7 +86,7 @@ export function UpdateMemberRoleDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("project:members.updateDialog.title")}</DialogTitle>
           <DialogDescription>

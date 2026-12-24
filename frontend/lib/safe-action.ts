@@ -1,9 +1,7 @@
 import { z } from "zod";
 
-// Minimal client-side replacement for next-safe-action. Actions are plain async
-// functions that run in the browser and hit the backend API (cookie auth). The
-// builder keeps the `authActionClient.inputSchema(schema).action(handler)`
-// surface so existing action definitions need almost no changes.
+// Actions are plain async functions that run in the browser and hit the
+// backend API (cookie auth).
 
 export type SafeActionResult<O> = {
   data?: O;
@@ -54,5 +52,5 @@ class ActionBuilder<I> {
 
 export const actionClient = new ActionBuilder<undefined>();
 // Auth is enforced by the backend via the session cookie, so there is no
-// separate client-side auth middleware anymore.
+// client-side auth middleware.
 export const authActionClient = actionClient;

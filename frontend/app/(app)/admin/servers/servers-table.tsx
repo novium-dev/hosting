@@ -20,10 +20,7 @@ import { TablePagination } from "@/components/table-pagination";
 import { toPage, usePagedTable } from "@/hooks/use-paged-table";
 import { listServers, type ServerSort } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 
 export function ServersTable() {
   const { t } = useTranslation(["admin-infra", "common"]);
@@ -39,10 +36,7 @@ export function ServersTable() {
   const rows = data?.items ?? [];
 
   const canViewNodes = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.NODES_VIEW,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.NODES_VIEW)
     : false;
 
   return (

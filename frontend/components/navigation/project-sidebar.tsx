@@ -30,12 +30,12 @@ import { useProjectInstances, useServerInfo } from "@/hooks/use-shared-queries";
 import { authClient } from "@/lib/auth-client";
 import { useProjectRoute } from "@/lib/project-route";
 import {
-  hasAnyManagementPermission,
-  hasManagementPermission,
-  hasServerPermission,
-  ManagementPermission,
-  mergePermissions,
-  ServerPermission,
+  AdminPermission,
+  DatabasePermission,
+  hasAdminPermission,
+  hasAnyAdminPermission,
+  hasDatabasePermission,
+  mergeGrants,
 } from "@/lib/permissions";
 import {
   getActiveInstanceSection,
@@ -66,9 +66,9 @@ export function ProjectSidebar() {
   const instanceData = instances?.find(
     (candidate) => candidate.id === instance,
   );
-  const effectivePermissions = mergePermissions(
-    session?.user.permissions ?? 0,
-    project?.permissions ?? 0,
+  const effectivePermissions = mergeGrants(
+    session?.user.permissions,
+    project?.permissions,
   );
 
   const projectItems = [
@@ -87,7 +87,10 @@ export function ProjectSidebar() {
       title: t("common:nav.databases"),
       href: `/${slug}/databases`,
       icon: Database,
-      permission: ServerPermission.DATABASE_VIEW,
+      visible: hasDatabasePermission(
+        project?.permissions,
+        DatabasePermission.VIEW,
+      ),
     },
     {
       title: t("common:nav.domains"),
@@ -107,11 +110,7 @@ export function ProjectSidebar() {
   ];
 
   const visibleProjectItems = projectItems
-    .filter(
-      (item) =>
-        item.permission === undefined ||
-        hasServerPermission(project?.permissions ?? 0, item.permission),
-    )
+    .filter((item) => !("visible" in item) || item.visible)
     .map((item) => ({
       title: item.title,
       href: item.href,
@@ -127,9 +126,9 @@ export function ProjectSidebar() {
         serverData?.features ?? [],
         hasBackupSlots(
           serverData?.limits.backup,
-          hasManagementPermission(
+          hasAdminPermission(
             effectivePermissions,
-            ManagementPermission.LIMITS_BYPASS,
+            AdminPermission.LIMITS_BYPASS,
           ),
         ),
       )
@@ -174,9 +173,7 @@ export function ProjectSidebar() {
       ? instanceItems
       : visibleProjectItems;
 
-  const canAccessAdmin = hasAnyManagementPermission(
-    session?.user.permissions ?? 0,
-  );
+  const canAccessAdmin = hasAnyAdminPermission(session?.user.permissions);
 
   return (
     <Sidebar collapsible="icon" variant="inset">

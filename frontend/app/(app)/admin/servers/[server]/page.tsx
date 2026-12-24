@@ -11,10 +11,7 @@ import { auth } from "@/lib/auth";
 import { authClient } from "@/lib/auth-client";
 import { serverInfo } from "@/lib/api";
 import { formatCpuPercent, formatMib } from "@/lib/server-status";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,17 +86,17 @@ export default function AdminServerManagementPage() {
 
   const panelPath = getPanelPath(data.project, data.id, projects);
   const initialPorts = extractAdminPorts(data);
-  const canManageServers = hasManagementPermission(
+  const canManageServers = hasAdminPermission(
     session.user.permissions,
-    ManagementPermission.SERVER_MANAGE,
+    AdminPermission.SERVER_MANAGE,
   );
-  const canSuspendServers = hasManagementPermission(
+  const canSuspendServers = hasAdminPermission(
     session.user.permissions,
-    ManagementPermission.SERVER_SUSPEND,
+    AdminPermission.SERVER_SUSPEND,
   );
-  const canDeleteServers = hasManagementPermission(
+  const canDeleteServers = hasAdminPermission(
     session.user.permissions,
-    ManagementPermission.SERVER_DELETE,
+    AdminPermission.SERVER_DELETE,
   );
 
   const initialAdminSettings = {

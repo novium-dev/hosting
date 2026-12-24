@@ -9,7 +9,6 @@ import {
 import { cn } from "@/lib/utils";
 import React from "react";
 import { TextEllipsis } from "@/components/ui/text-ellipsis";
-// Types
 type BreadcrumbItem = {
   label: string;
   href?: string;
@@ -56,11 +55,9 @@ function MainArea({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Main Component
 export function MainLayout({ children, className, breadcrumbs }: TopNavProps) {
   return (
     <div className={cn("flex flex-col", className)}>
-      {/* <BreadcrumbHeader breadcrumbs={breadcrumbs} /> */}
       <MainArea>{children}</MainArea>
     </div>
   );

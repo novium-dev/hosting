@@ -4,12 +4,14 @@ use core::ops::Deref;
 use daemon_common::sdk::DaemonSDK;
 use daemon_common::service::DaemonServicesURLWithUserKey;
 use serde::Serialize;
-use sqlx::{Executor, PgConnection, Postgres, Transaction, query, query_as};
+use sqlx::{PgConnection, PgExecutor, query, query_as, query_scalar};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tracing::error;
 use url::Url;
 use uuid::Uuid;
+
+pub mod ports;
 
 #[derive(Clone)]
 pub struct BackendNode {
@@ -121,10 +123,18 @@ impl Backend {
 
         Ok(())
     }
+
+    pub(crate) async fn node(&self, id: Uuid) -> Option<Arc<BackendNode>> {
+        self.nodes.read().await.get(&id).cloned()
+    }
+
+    pub(crate) async fn node_exists(&self, id: Uuid) -> bool {
+        self.nodes.read().await.contains_key(&id)
+    }
 }
 
 pub(crate) async fn used_ports(
-    conn: impl Executor<'_, Database = Postgres>,
+    conn: impl PgExecutor<'_>,
     node: Uuid,
 ) -> Result<HashMap<NetworkProtocol, HashSet<u16>>, sqlx::Error> {
     let mut used: HashMap<NetworkProtocol, HashSet<u16>> = HashMap::new();
@@ -150,7 +160,7 @@ pub(crate) async fn used_ports(
 }
 
 pub(crate) async fn insert_storages(
-    tx: &mut Transaction<'_, Postgres>,
+    conn: &mut PgConnection,
     id: &Uuid,
     storages: Vec<String>,
     backups: Vec<String>,
@@ -161,7 +171,7 @@ pub(crate) async fn insert_storages(
             id,
             storage_id
         )
-        .execute(&mut **tx)
+        .execute(&mut *conn)
         .await
         .inspect_err(|err| {
             error!("Failed to insert node (server_storage, insertion): {err:?}");
@@ -173,7 +183,7 @@ pub(crate) async fn insert_storages(
             id,
             storage_id
         )
-        .execute(&mut **tx)
+        .execute(&mut *conn)
         .await
         .inspect_err(|err| error!("Failed to insert node (backup_storage, insertion): {err:?}"))?;
     }
@@ -181,19 +191,171 @@ pub(crate) async fn insert_storages(
 }
 
 pub(crate) async fn replace_storages(
-    tx: &mut Transaction<'_, Postgres>,
+    conn: &mut PgConnection,
     id: &Uuid,
     storages: Vec<String>,
     backups: Vec<String>,
 ) -> Result<(), sqlx::Error> {
     query!("DELETE FROM node_server_storages WHERE node = $1", id)
-        .execute(&mut **tx)
+        .execute(&mut *conn)
         .await
         .inspect_err(|err| error!("Unable to delete prior server storages: {err:?}"))?;
     query!("DELETE FROM node_backup_storages WHERE node = $1", id)
-        .execute(&mut **tx)
+        .execute(&mut *conn)
         .await
         .inspect_err(|err| error!("Unable to delete prior backup storages: {err:?}"))?;
 
-    insert_storages(tx, id, storages, backups).await
+    insert_storages(conn, id, storages, backups).await
+}
+
+pub async fn server_counts(
+    executor: impl PgExecutor<'_>,
+) -> Result<HashMap<Uuid, i64>, sqlx::Error> {
+    Ok(
+        query!(r#"SELECT node, COUNT(*) AS "count!" FROM servers GROUP BY node"#)
+            .fetch_all(executor)
+            .await?
+            .into_iter()
+            .map(|row| (row.node, row.count))
+            .collect(),
+    )
+}
+
+pub async fn has_servers(executor: impl PgExecutor<'_>, id: Uuid) -> Result<bool, sqlx::Error> {
+    query_scalar!(
+        r#"SELECT (COUNT(*) > 0) AS "exists!" FROM servers WHERE node = $1"#,
+        id
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub async fn group_ids(
+    executor: impl PgExecutor<'_>,
+) -> Result<HashMap<Uuid, Vec<i32>>, sqlx::Error> {
+    let mut groups: HashMap<Uuid, Vec<i32>> = HashMap::new();
+    for row in query!("SELECT node, group_id FROM node_groups")
+        .fetch_all(executor)
+        .await?
+    {
+        groups.entry(row.node).or_default().push(row.group_id);
+    }
+    Ok(groups)
+}
+
+pub struct NodeGroup {
+    pub group_id: i32,
+    pub parent: Option<i32>,
+    pub name: String,
+    pub label: String,
+    pub daemon_name: String,
+    pub cpu: Option<f32>,
+    pub ram: Option<i32>,
+    pub swap: Option<i32>,
+    pub server_count: i64,
+}
+
+pub async fn groups(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Vec<NodeGroup>, sqlx::Error> {
+    query_as!(
+        NodeGroup,
+        r#"SELECT node_groups.group_id, group_paths.parent, group_paths.name AS "name!", group_paths.label AS "label!",
+                  group_paths.daemon_name AS "daemon_name!", node_groups.cpu, node_groups.ram, node_groups.swap,
+                  COUNT(servers.id) AS "server_count!"
+           FROM node_groups
+           JOIN group_paths ON group_paths.id = node_groups.group_id
+           LEFT JOIN servers ON servers.node = node_groups.node AND servers.group_id = node_groups.group_id
+           WHERE node_groups.node = $1
+           GROUP BY node_groups.node, node_groups.group_id, group_paths.parent, group_paths.name, group_paths.label,
+                    group_paths.daemon_name, group_paths.path
+           ORDER BY group_paths.path"#,
+        id
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub async fn set_connection(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    url: &str,
+    ssh_port: Option<i32>,
+) -> Result<(), sqlx::Error> {
+    query!(
+        "UPDATE nodes SET url = $1, ssh_port = $2 WHERE id = $3",
+        url,
+        ssh_port,
+        id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_maintenance(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    maintenance: bool,
+) -> Result<(), sqlx::Error> {
+    query!(
+        "UPDATE nodes SET maintenance = $1 WHERE id = $2",
+        maintenance,
+        id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_overallocation(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    overallocation: u16,
+) -> Result<(), sqlx::Error> {
+    query!(
+        "UPDATE nodes SET overallocation = $1 WHERE id = $2",
+        i32::from(overallocation),
+        id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    query!("DELETE FROM nodes WHERE id = $1", id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+pub struct NewNode<'a> {
+    pub id: Uuid,
+    pub display: &'a str,
+    pub url: &'a str,
+    pub default_bind: &'a str,
+    pub default_host: &'a str,
+    pub ssh_host: Option<&'a str>,
+    pub ssh_port: Option<i32>,
+}
+
+impl NewNode<'_> {
+    pub async fn insert(&self, executor: impl PgExecutor<'_>) -> Result<(), sqlx::Error> {
+        query!(
+            "INSERT INTO nodes (id, display, url, default_bind, default_host, ssh_host, ssh_port)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            self.id,
+            self.display,
+            self.url,
+            self.default_bind,
+            self.default_host,
+            self.ssh_host,
+            self.ssh_port
+        )
+        .execute(executor)
+        .await?;
+        Ok(())
+    }
 }

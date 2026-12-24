@@ -1,5 +1,6 @@
 "use client";
 
+import type { Grant } from "@/lib/permissions";
 import { useTranslation } from "react-i18next";
 
 import { InviteMemberDialog } from "./invite-member-dialog";
@@ -11,7 +12,7 @@ interface MembersViewProps {
   ownerId: number;
   members: ProjectMember[];
   /** The permissions the viewer may grant in this project. */
-  grantable: number;
+  grantable: Grant;
 }
 
 export function MembersView({

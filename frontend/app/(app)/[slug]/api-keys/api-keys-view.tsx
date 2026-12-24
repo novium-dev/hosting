@@ -6,14 +6,18 @@ import { useTranslation } from "react-i18next";
 
 import { ApiKeysTable } from "@/components/api-keys/api-keys-table";
 import { CreateApiKeyDialog } from "@/components/api-keys/create-api-key-dialog";
-import { listProjectApiKeys } from "@/lib/api";
+import { listApiKeys } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { ServerPermission, hasServerPermission } from "@/lib/permissions";
+import {
+  ProjectPermission,
+  hasProjectPermission,
+  type Grant,
+} from "@/lib/permissions";
 
 interface ApiKeysViewProps {
   projectId: string;
   /** The viewer's permissions in this project. */
-  permissions: number;
+  permissions: Grant;
 }
 
 export function ApiKeysView({ projectId, permissions }: ApiKeysViewProps) {
@@ -25,8 +29,8 @@ export function ApiKeysView({ projectId, permissions }: ApiKeysViewProps) {
     isLoading,
     mutate,
   } = useSWR(["project-api-keys", projectId], async () => {
-    const response = await listProjectApiKeys({
-      path: { project_id: projectId },
+    const response = await listApiKeys({
+      query: { project: projectId },
     });
     if (response.error) {
       throw new Error(
@@ -38,9 +42,9 @@ export function ApiKeysView({ projectId, permissions }: ApiKeysViewProps) {
 
   // Project admins see (and can revoke) everyone's keys here; everyone else
   // only ever gets their own back from the API.
-  const isProjectAdmin = hasServerPermission(
+  const isProjectAdmin = hasProjectPermission(
     permissions,
-    ServerPermission.ADMIN_MANAGEMENT,
+    ProjectPermission.SETTINGS_MANAGE,
   );
   const owns = (userId: number) => String(userId) === session?.user.id;
 

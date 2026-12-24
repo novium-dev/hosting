@@ -1,4 +1,5 @@
 import { checkProjectSlug, logout } from "@/lib/api";
+import type { Grant } from "@/lib/api";
 import { useSession } from "@/contexts/session-provider";
 import { useProjectStore } from "@/stores/projects";
 import { useSessionStore } from "@/stores/session";
@@ -8,7 +9,7 @@ const apiBaseUrl = import.meta.env.VITE_API_URL || "/api";
 
 export type AuthClientMember = {
   id: string;
-  permissions: number;
+  permissions: Grant;
   user: {
     id: string;
     name: string;
@@ -85,7 +86,6 @@ export const authClient = {
       });
       return response;
     }
-    // Clear the cached session and project data for the signed-out user.
     useSessionStore.getState().clear();
     useProjectStore.getState().clear();
     fetchOptions?.onSuccess?.();

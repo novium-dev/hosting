@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/sidebar";
 import { authClient } from "@/lib/auth-client";
 import { usePathname } from "@/lib/navigation";
-import { hasAnyManagementPermission } from "@/lib/permissions";
+import { hasAnyAdminPermission } from "@/lib/permissions";
 
 const sectionTitleKeys: Record<string, string> = {
   "": "common:nav.overview",
@@ -32,7 +32,7 @@ export default function AdminLayout() {
 
   if (isLoading) return null;
 
-  if (!session || !hasAnyManagementPermission(session.user.permissions)) {
+  if (!session || !hasAnyAdminPermission(session.user.permissions)) {
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-2 text-center">
         <h1 className="text-2xl font-semibold">{t("common:state.notFound")}</h1>

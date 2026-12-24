@@ -1,35 +1,39 @@
-use crate::utils::name::display_name;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ProjectPermissions, ServerPermissions};
+use crate::db::Change;
 use crate::db::group::{GroupRef, group_path, node_in_group};
 use crate::db::license::ServerLicenseInfo;
 use crate::db::project::ProjectId;
-use crate::db::server::ports::{NetworkPort, NetworkProtocol, ServerPort};
-use crate::db::server::resync::is_running_label;
-use crate::db::server::{ServerCustomization, ServerId, store_template_rel};
-use crate::service::server::server_service_error::{
-    AcceptServerLicenseError, KillServerError, RestartServerError, ServerInfoError,
-    ServerLicensesError, ServerStartupError, ServerStatsError, ServerTerminalError,
-    ServerVariablesError, StartServerError, StopServerError, UpdateServerError, UpdateStartupError,
-    UpdateVariablesError, WipeServerError,
+use crate::db::server::ports::{self, NetworkPort, ServerPort};
+use crate::db::server::{
+    self as server, Server, ServerChanges, ServerCustomization, ServerId, ServerQuery,
+    ServerResources, store_template_rel,
 };
+use crate::service::error_license_not_accepted::FromLicenseNotAccepted;
+use crate::service::server::server_service_error::{
+    AcceptServerLicenseError, PowerServerError, ServerInfoError, ServerLicensesError,
+    ServerStartupError, ServerStatsError, ServerTerminalError, ServerVariablesError,
+    UpdateServerError, UpdateStartupError, UpdateVariablesError, WipeServerError,
+};
+use crate::service::template::error_template_corrupted::FromTemplateCorrupted;
+use crate::service::template::error_template_unavailable::FromTemplateUnavailable;
 use crate::service::template::*;
 use crate::templates::variable::VariablePayload;
 use crate::templates::{ENV_FILE_ENVIRONMENT, TemplateError};
-use crate::utils::task::detached;
+use crate::utils::name::display_name;
+use crate::utils::server::node_failure;
+use crate::utils::task::{detached, detached_transaction};
 use crate::utils::{PageSplit, Paged, SortOrder, search_pattern};
-use daemon_common::service::backup::backup_service_error::{
-    ServerCreateBackupOrderError, ServerListBackupsError,
+use daemon_common::service::server::{
+    ServerBuildPayload, ServerNetworkPayload, ServerResourcePayload, ServerStats,
 };
-use daemon_common::service::files::files_service_error::WipeServerError as DaemonWipeServerError;
-use daemon_common::service::server::{ServerNetworkPayload, ServerResourcePayload, ServerStats};
+use database_agent_common::types::PowerAction;
+use redis::RedisError;
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, query};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use tracing::{error, warn};
 use uuid::Uuid;
 use zelus::{define_query_variable, service};
@@ -67,20 +71,6 @@ pub(crate) struct ServerListStatus {
     state: String,
     started_at: Option<i64>,
     stats: ServerStats,
-}
-
-struct ServerListRecord {
-    id: ServerId,
-    name: String,
-    project: ProjectId,
-    project_name: String,
-    project_slug: String,
-    template: String,
-    node: Uuid,
-    node_server_id: i32,
-    group_id: Option<i32>,
-    group_label: Option<String>,
-    suspended: bool,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -197,96 +187,19 @@ pub(crate) impl ServerService for Backend {
         order: Option<SortOrder>,
     ) -> Result<Paged<ServerListInfo>, _> {
         let visibility = auth.visible_servers();
-        let project = project.map(|project| project.to_string());
-        let search = search_pattern(search);
-        let sort = sort.map(ServerSort::as_str);
-        let desc = order.unwrap_or_default().is_desc();
-
-        let servers = sqlx::query_as!(
-            ServerListRecord,
-            r#"SELECT servers.id AS "id: ServerId", servers.name, servers.project AS "project: ProjectId",
-                      projects.name AS project_name, projects.slug AS project_slug,
-                      servers.node, servers.node_server_id, servers.group_id,
-                      group_paths.label AS "group_label?",
-                      servers.template, servers.suspended
-               FROM servers
-               JOIN projects ON projects.id = servers.project
-               JOIN nodes ON nodes.id = servers.node
-               LEFT JOIN group_paths ON group_paths.id = servers.group_id
-               WHERE (($1 AND NOT servers.id = ANY($2::text[])) OR (NOT $1 AND servers.id = ANY($2::text[])))
-                 AND ($3::text IS NULL OR servers.project = $3)
-                 AND ($4::uuid IS NULL OR servers.node = $4)
-                 AND ($5::text IS NULL OR servers.template = $5)
-                 AND ($6::text IS NULL
-                      OR servers.name ILIKE $6
-                      OR servers.id ILIKE $6
-                      OR servers.template ILIKE $6
-                      OR nodes.display ILIKE $6
-                      OR group_paths.label ILIKE $6
-                      OR projects.id ILIKE $6
-                      OR projects.name ILIKE $6
-                      OR projects.slug ILIKE $6)
-               ORDER BY
-                  CASE WHEN NOT $8 THEN CASE $7::text
-                      WHEN 'name' THEN lower(servers.name)
-                      WHEN 'template' THEN lower(servers.template)
-                      WHEN 'node' THEN lower(nodes.display)
-                      WHEN 'group' THEN lower(COALESCE(group_paths.label, ''))
-                      WHEN 'project' THEN lower(projects.name)
-                  END END ASC,
-                  CASE WHEN $8 THEN CASE $7::text
-                      WHEN 'name' THEN lower(servers.name)
-                      WHEN 'template' THEN lower(servers.template)
-                      WHEN 'node' THEN lower(nodes.display)
-                      WHEN 'group' THEN lower(COALESCE(group_paths.label, ''))
-                      WHEN 'project' THEN lower(projects.name)
-                  END END DESC,
-                  lower(servers.name),
-                  servers.id
-               LIMIT $9 OFFSET $10"#,
-            visibility.all_except,
-            &visibility.ids,
+        let filter = ServerQuery {
+            visibility: &visibility,
             project,
             node,
             template,
-            search,
-            sort,
-            desc,
-            page.map(PageSplit::sql_limit),
-            PageSplit::sql_offset(page),
-        )
-        .fetch_all(&*self.database)
-        .await?;
+            search: search_pattern(search),
+            sort: sort.map(ServerSort::as_str),
+            desc: order.unwrap_or_default().is_desc(),
+        };
 
+        let servers = server::list(&*self.database, &filter, page).await?;
         let total = if page.is_some() {
-            sqlx::query_scalar!(
-                r#"SELECT COUNT(*) AS "count!"
-                   FROM servers
-                   JOIN projects ON projects.id = servers.project
-                   JOIN nodes ON nodes.id = servers.node
-                   LEFT JOIN group_paths ON group_paths.id = servers.group_id
-                   WHERE (($1 AND NOT servers.id = ANY($2::text[])) OR (NOT $1 AND servers.id = ANY($2::text[])))
-                     AND ($3::text IS NULL OR servers.project = $3)
-                     AND ($4::uuid IS NULL OR servers.node = $4)
-                     AND ($5::text IS NULL OR servers.template = $5)
-                     AND ($6::text IS NULL
-                          OR servers.name ILIKE $6
-                          OR servers.id ILIKE $6
-                          OR servers.template ILIKE $6
-                          OR nodes.display ILIKE $6
-                          OR group_paths.label ILIKE $6
-                          OR projects.id ILIKE $6
-                          OR projects.name ILIKE $6
-                          OR projects.slug ILIKE $6)"#,
-                visibility.all_except,
-                &visibility.ids,
-                project,
-                node,
-                template,
-                search,
-            )
-            .fetch_one(&*self.database)
-            .await?
+            server::count(&*self.database, &filter).await?
         } else {
             i64::try_from(servers.len()).unwrap_or(i64::MAX)
         };
@@ -338,14 +251,16 @@ pub(crate) impl ServerService for Backend {
                     .map(|(id, label)| GroupRef { id, label }),
                 suspended: server.suspended,
                 status: statuses.remove(&server.id),
-                template: templates
-                  .get(&server.template).map_or_else(|| {
+                template: templates.get(&server.template).map_or_else(
+                    || {
                         warn!(
-                        "Found server whose template is not in the templates cache: {}, template: {}",
+                            "Found server whose template is not in the templates cache: {}, template: {}",
                             server.id, server.template
-                         );
+                        );
                         "Unknown Template".to_owned()
-                   }, |template| template.id().to_owned()),
+                    },
+                    |template| template.id().to_owned(),
+                ),
                 node: nodes.get(&server.node).map_or_else(
                     || {
                         warn!(
@@ -374,49 +289,17 @@ pub(crate) impl ServerService for Backend {
         server_id: ServerId,
     ) -> Result<ServerInfo, _> {
         auth.require::<_, _, ServerInfoError>(server_id, ProjectPermissions::VIEW)?;
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ServerInfoError::ServerNotFound)?;
+        let server = self.find_server::<ServerInfoError>(server_id).await?;
 
-        let ports = query!(
-            r#"SELECT
-                id,
-                name,
-                host,
-                protocol AS "protocol: NetworkProtocol",
-                bind,
-                internal_port,
-                http,
-                lower(external_port) AS "external_port_start!",
-                upper(external_port) - 1 AS "external_port_end!"
-            FROM server_ports WHERE server = $1"#,
-            &server_id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|record| {
-            (
-                record.id.cast_unsigned(),
-                ServerPort {
-                    host: record.host,
-                    http: record.http,
-                    bind: auth
-                        .has((), ManagementPermissions::SERVER_MANAGE)
-                        .then_some(record.bind),
-                    name: record.name,
-                    protocol: record.protocol,
-                    internal_port: u16::try_from(record.internal_port)
-                        .expect("database port constraints ensure a u16 value"),
-                    external_port: u16::try_from(record.external_port_start)
-                        .expect("database port constraints ensure a u16 value")
-                        ..=u16::try_from(record.external_port_end)
-                            .expect("database port constraints ensure a u16 value"),
-                },
-            )
-        })
-        .collect();
+        let manages_servers = auth.has((), AdminPermissions::SERVER_MANAGE);
+        let ports: HashMap<_, _> = ports::list(&*self.database, server_id)
+            .await?
+            .into_iter()
+            .map(|(id, port)| {
+                let bind = port.bind.filter(|_| manages_servers);
+                (id, ServerPort { bind, ..port })
+            })
+            .collect();
 
         let primary_port = server
             .template
@@ -424,39 +307,17 @@ pub(crate) impl ServerService for Backend {
             .await
             .map_err(TemplateError::into::<ServerInfoError>)?
             .map(|(id, port, external_port)| PrimaryPortInfo {
-                port: NetworkPort {
-                    id,
-                    name: port.name,
-                    http: port.http,
-                    protocol: port.protocol,
-                    internal_port: port.internal_port,
-                    external_port_start: *port.external_port.start(),
-                    external_port_end: *port.external_port.end(),
-                    host: port.host,
-                    bind: port.bind,
-                },
+                port: NetworkPort::from_server_port(id, &port),
                 external_port,
             });
 
         let network = auth
             .has(server_id, ServerPermissions::NETWORK_VIEW)
-            .then(|| {
-                let ports = ports
+            .then(|| ServerNetworkInfo {
+                ports: ports
                     .iter()
-                    .map(|(id, port)| NetworkPort {
-                        id: *id,
-                        name: port.name.clone(),
-                        http: port.http,
-                        protocol: port.protocol,
-                        internal_port: port.internal_port,
-                        external_port_start: *port.external_port.start(),
-                        external_port_end: *port.external_port.end(),
-                        host: port.host.clone(),
-                        bind: port.bind.clone(),
-                    })
-                    .collect();
-
-                ServerNetworkInfo { ports }
+                    .map(|(id, port)| NetworkPort::from_server_port(*id, port))
+                    .collect(),
             });
 
         let (state, started_at, stats) =
@@ -492,11 +353,9 @@ pub(crate) impl ServerService for Backend {
             },
             internet_access: server.internet_access,
             primary_port,
-            node_server_id: auth
-                .has((), ManagementPermissions::SERVER_MANAGE)
-                .then_some(server.node_server_id),
+            node_server_id: manages_servers.then_some(server.node_server_id),
             group: match server.group_id {
-                Some(group) if auth.has((), ManagementPermissions::SERVER_MANAGE) => {
+                Some(group) if manages_servers => {
                     group_path(&*self.database, group)
                         .await?
                         .map(|path| GroupRef {
@@ -516,10 +375,7 @@ pub(crate) impl ServerService for Backend {
             },
             suspended: server.suspended,
             suspension_reason: server.suspension_reason.clone(),
-            custom_dockerfile: server
-                .custom_dockerfile
-                .clone()
-                .filter(|_| auth.has((), ManagementPermissions::SERVER_MANAGE)),
+            custom_dockerfile: server.custom_dockerfile.clone().filter(|_| manages_servers),
         })
     }
 
@@ -527,11 +383,11 @@ pub(crate) impl ServerService for Backend {
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::VIEW`].
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`] to rename a server.
-    /// Requires [`ManagementPermissions::SERVER_MANAGE`] to update resources, internet access,
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`] to rename a server.
+    /// Requires [`AdminPermissions::SERVER_MANAGE`] to update resources, internet access,
     /// backup limits, custom dockerfile or the resource group. `group` with an `id` of `null`
     /// removes the server from its group; the change applies on the server's next start.
-    /// Requires [`ManagementPermissions::SERVER_SUSPEND`] to (un)suspend a server or to change
+    /// Requires [`AdminPermissions::SERVER_SUSPEND`] to (un)suspend a server or to change
     /// the reason a server is suspended for.
     #[route("/{server_id}", method = PATCH)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::{not_found, suspension_reason_required, not_suspended}, node::failure, group::not_on_node, template::{corrupted, unavailable}, input::name_invalid)]
@@ -553,7 +409,7 @@ pub(crate) impl ServerService for Backend {
         if name.is_some() {
             auth.require::<_, _, UpdateServerError>(
                 server_id,
-                ProjectPermissions::ADMIN_MANAGEMENT,
+                ProjectPermissions::SETTINGS_MANAGE,
             )?;
         }
 
@@ -567,11 +423,11 @@ pub(crate) impl ServerService for Backend {
             || limits.is_some()
             || group.is_some()
         {
-            auth.require::<_, _, UpdateServerError>((), ManagementPermissions::SERVER_MANAGE)?;
+            auth.require::<_, _, UpdateServerError>((), AdminPermissions::SERVER_MANAGE)?;
         }
 
         if suspended.is_some() || suspension_reason.is_some() {
-            auth.require::<_, _, UpdateServerError>((), ManagementPermissions::SERVER_SUSPEND)?;
+            auth.require::<_, _, UpdateServerError>((), AdminPermissions::SERVER_SUSPEND)?;
         }
 
         let suspension_reason = suspension_reason.map(|reason| reason.trim().to_owned());
@@ -581,18 +437,10 @@ pub(crate) impl ServerService for Backend {
         }
 
         let backup_limit = limits.map(|limits| limits.backup);
-        let custom_dockerfile = custom_dockerfile.map(|dockerfile| {
-            if dockerfile.is_empty() {
-                None
-            } else {
-                Some(dockerfile)
-            }
-        });
+        let custom_dockerfile =
+            custom_dockerfile.map(|dockerfile| Some(dockerfile).filter(|file| !file.is_empty()));
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateServerError::ServerNotFound)?;
+        let server = self.find_server::<UpdateServerError>(server_id).await?;
 
         let group = group.map(|change| change.id);
         if let Some(Some(group)) = group
@@ -623,26 +471,20 @@ pub(crate) impl ServerService for Backend {
             }
         }
 
-        let new_build = if let Some(dockerfile) = &custom_dockerfile {
-            let mut build = server
-                .template
-                .extra_to_build_payload(self.cache.clone(), server.template_extra.clone())
-                .await
-                .map_err(TemplateError::into::<UpdateServerError>)?;
-
-            build
-                .environment
-                .extend(self.port_environment(&*self.database, server_id).await?);
-
-            Some(
-                ServerCustomization {
-                    dockerfile: dockerfile.as_deref(),
-                    ..server.customization()
-                }
-                .apply(build),
-            )
-        } else {
-            None
+        let new_build = match &custom_dockerfile {
+            Some(dockerfile) => {
+                let build = self
+                    .server_build::<UpdateServerError>(&server, server.template_extra.clone())
+                    .await?;
+                Some(
+                    ServerCustomization {
+                        dockerfile: dockerfile.as_deref(),
+                        ..server.customization()
+                    }
+                    .apply(build),
+                )
+            }
+            None => None,
         };
 
         let updates_daemon = resource.is_some()
@@ -653,111 +495,65 @@ pub(crate) impl ServerService for Backend {
         let node_server_id = server.node_server_id;
         let rebuilt_rel = new_build.is_some().then(|| server.template.rel());
 
-        let suspension_reason_changed = suspended.is_some() || suspension_reason.is_some();
         let suspension_reason = match suspended {
-            Some(suspended) => suspended.then_some(suspension_reason).flatten(),
-            None => suspension_reason,
+            Some(suspended) => Some(suspended.then_some(suspension_reason).flatten()),
+            None => suspension_reason.map(Some),
         };
-        let backup_limit_changed = backup_limit.is_some();
-        let backup_limit = backup_limit.flatten().map(u32::cast_signed);
-        let group_changed = group.is_some();
-        let group_id = group.flatten();
-        let custom_dockerfile_changed = custom_dockerfile.is_some();
-        let resource_changed = resource.is_some();
-        let cpu = resource.as_ref().and_then(|resource| resource.cpu);
-        let ram = resource
-            .as_ref()
-            .and_then(|resource| resource.ram)
-            .map(u32::cast_signed);
-        let swap = resource
-            .as_ref()
-            .and_then(|resource| resource.swap)
-            .map(u32::cast_signed);
-        let disk = resource
-            .as_ref()
-            .and_then(|resource| resource.disk)
-            .map(u64::cast_signed);
+        let changes = ServerChanges {
+            name,
+            custom_dockerfile: custom_dockerfile.map_or(Change::Keep, Change::Set),
+            suspended,
+            suspension_reason: suspension_reason.map_or(Change::Keep, Change::Set),
+            internet_access,
+            backup_limit: backup_limit.map_or(Change::Keep, Change::Set),
+            group: group.map_or(Change::Keep, Change::Set),
+            resources: resource.as_ref().map(|resource| ServerResources {
+                cpu: resource.cpu,
+                ram: resource.ram,
+                swap: resource.swap,
+                disk: resource.disk,
+            }),
+        };
 
         let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    query!(
-                        r#"UPDATE servers SET
-                               name = COALESCE($2, name),
-                               custom_dockerfile = CASE WHEN $3 THEN $4 ELSE custom_dockerfile END,
-                               suspended = COALESCE($5, suspended),
-                               suspension_reason = CASE WHEN $6 THEN $7 ELSE suspension_reason END,
-                               internet_access = COALESCE($8, internet_access),
-                               backup_limit = CASE WHEN $9 THEN $10 ELSE backup_limit END,
-                               group_id = CASE WHEN $11 THEN $12 ELSE group_id END,
-                               cpu = CASE WHEN $13 THEN $14 ELSE cpu END,
-                               ram = CASE WHEN $13 THEN $15 ELSE ram END,
-                               swap = CASE WHEN $13 THEN $16 ELSE swap END,
-                               disk = CASE WHEN $13 THEN $17 ELSE disk END
-                           WHERE id = $1"#,
-                        &server_id,
-                        name,
-                        custom_dockerfile_changed,
-                        custom_dockerfile.flatten(),
-                        suspended,
-                        suspension_reason_changed,
-                        suspension_reason,
-                        internet_access,
-                        backup_limit_changed,
-                        backup_limit,
-                        group_changed,
-                        group_id,
-                        resource_changed,
-                        cpu,
-                        ram,
-                        swap,
-                        disk
-                    )
-                    .execute(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                server::update(&mut **tx, server_id, changes)
                     .await
-                    .inspect_err(|err| error!("Failed to update server {server_id}: {err:?}"))?;
+                    .inspect_err(|err| {
+                        error!("Failed to update server {server_id}: {err:?}");
+                    })?;
 
-                    if let Some(rel) = rebuilt_rel {
-                        store_template_rel(&mut **tx, server_id, rel).await?;
-                    }
+                if let Some(rel) = rebuilt_rel {
+                    store_template_rel(&mut **tx, server_id, rel).await?;
+                }
 
-                    if backup_limit_changed {
-                        backend
-                            .push_schedule_backup_limit::<UpdateServerError>(
-                                tx,
-                                &server,
-                                backup_limit.map(i32::cast_unsigned),
-                            )
-                            .await?;
-                    }
+                if let Some(backup_limit) = backup_limit {
+                    backend
+                        .push_schedule_backup_limit::<UpdateServerError>(tx, &server, backup_limit)
+                        .await?;
+                }
 
-                    if updates_daemon {
-                        server
-                            .node
-                            .update_server(
-                                server.node_server_id,
-                                resource,
-                                new_build,
-                                None,
-                                internet_access.map(|internet_access| ServerNetworkPayload {
-                                    internet_access,
-                                    networks: Vec::new(),
-                                }),
-                                daemon_group,
-                            )
-                            .await
-                            .map_err(|err| {
-                                error!("Failed to update server: {err:?}");
-                                UpdateServerError::NodeFailure
-                            })?;
-                    }
+                if updates_daemon {
+                    server
+                        .node
+                        .update_server(
+                            server.node_server_id,
+                            resource,
+                            new_build,
+                            None,
+                            internet_access.map(|internet_access| ServerNetworkPayload {
+                                internet_access,
+                                networks: Vec::new(),
+                            }),
+                            daemon_group,
+                        )
+                        .await
+                        .map_err(node_failure::<_, UpdateServerError>("update server"))?;
+                }
 
-                    Ok::<_, UpdateServerError>(())
-                })
+                Ok::<_, UpdateServerError>(())
             })
-            .await
         })
         .await?;
 
@@ -783,10 +579,7 @@ pub(crate) impl ServerService for Backend {
         rows: Option<u16>,
     ) -> Result<String, _> {
         auth.require::<_, _, ServerTerminalError>(server_id, ServerPermissions::TERMINAL_READ)?;
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ServerTerminalError::ServerNotFound)?;
+        let server = self.find_server::<ServerTerminalError>(server_id).await?;
 
         let url = server
             .node
@@ -814,10 +607,7 @@ pub(crate) impl ServerService for Backend {
         server_id: ServerId,
     ) -> Result<String, _> {
         auth.require::<_, _, ServerStatsError>(server_id, ProjectPermissions::VIEW)?;
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ServerStatsError::ServerNotFound)?;
+        let server = self.find_server::<ServerStatsError>(server_id).await?;
 
         let url = server
             .node
@@ -828,156 +618,55 @@ pub(crate) impl ServerService for Backend {
         Ok(url)
     }
 
-    /// Tries to start the server
+    /// Starts, stops, restarts or kills the server.
+    ///
+    /// Starting and restarting are refused until every license the template
+    /// requires is accepted.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/start", method = POST)]
+    #[route("/{server_id}/power", method = POST)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, license::not_accepted, node::failure)]
-    async fn start_server(
+    async fn power_server(
         &self,
         #[special] auth: Authentication,
         server_id: ServerId,
+        action: PowerAction,
     ) -> Result<(), _> {
-        use daemon_common::service::server::server_service_error::StartServerError as DaemonStartServerError;
+        auth.require::<_, _, PowerServerError>(server_id, ServerPermissions::POWER)?;
+        let server = self.find_server::<PowerServerError>(server_id).await?;
+        let node_server_id = server.node_server_id;
 
-        auth.require::<_, _, StartServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(StartServerError::ServerNotFound)?;
-
-        if !self
-            .license_pending(server_id, server.template.licenses())
-            .await?
-            .is_empty()
-        {
-            return Err(StartServerError::LicenseNotAccepted);
+        match action {
+            PowerAction::Start => {
+                self.ensure_licenses_accepted::<PowerServerError>(&server)
+                    .await?;
+                server
+                    .node
+                    .start_server(node_server_id)
+                    .await
+                    .map_err(node_failure("start server"))
+            }
+            PowerAction::Restart => {
+                self.ensure_licenses_accepted::<PowerServerError>(&server)
+                    .await?;
+                server
+                    .node
+                    .restart_server(node_server_id)
+                    .await
+                    .map_err(node_failure("restart server"))
+            }
+            PowerAction::Stop => server
+                .node
+                .stop_server(node_server_id)
+                .await
+                .map_err(node_failure("stop server")),
+            PowerAction::Kill => server
+                .node
+                .kill_server(node_server_id)
+                .await
+                .map_err(node_failure("kill server")),
         }
-
-        server
-            .node
-            .start_server(server.node_server_id)
-            .await
-            .map_err(|err| match err {
-                err @ (DaemonStartServerError::Communication(_)
-                | DaemonStartServerError::AuthInvalid
-                | DaemonStartServerError::SqlFailure
-                | DaemonStartServerError::ServerNotFound) => {
-                    error!("Failed to start server: {err:?}");
-                    StartServerError::NodeFailure
-                }
-            })
-    }
-
-    /// Tries to stop the server
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/stop", method = POST)]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure)]
-    async fn stop_server(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-    ) -> Result<(), _> {
-        use daemon_common::service::server::server_service_error::StopServerError as DaemonStopServerError;
-
-        auth.require::<_, _, StopServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(StopServerError::ServerNotFound)?;
-
-        server
-            .node
-            .stop_server(server.node_server_id)
-            .await
-            .map_err(|err| match err {
-                err @ (DaemonStopServerError::Communication(_)
-                | DaemonStopServerError::AuthInvalid
-                | DaemonStopServerError::SqlFailure
-                | DaemonStopServerError::ServerNotFound) => {
-                    error!("Failed to stop server: {err:?}");
-                    StopServerError::NodeFailure
-                }
-            })
-    }
-
-    /// Tries to restart the server
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/restart", method = POST)]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, license::not_accepted, node::failure)]
-    async fn restart_server(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-    ) -> Result<(), _> {
-        use daemon_common::service::server::server_service_error::RestartServerError as DaemonRestartServerError;
-
-        auth.require::<_, _, RestartServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(RestartServerError::ServerNotFound)?;
-
-        if !self
-            .license_pending(server_id, server.template.licenses())
-            .await?
-            .is_empty()
-        {
-            return Err(RestartServerError::LicenseNotAccepted);
-        }
-
-        server
-            .node
-            .restart_server(server.node_server_id)
-            .await
-            .map_err(|err| match err {
-                err @ (DaemonRestartServerError::Communication(_)
-                | DaemonRestartServerError::AuthInvalid
-                | DaemonRestartServerError::SqlFailure
-                | DaemonRestartServerError::ServerNotFound) => {
-                    error!("Failed to restart server: {err:?}");
-                    RestartServerError::NodeFailure
-                }
-            })
-    }
-
-    /// Tries to kill the server
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/kill", method = POST)]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure)]
-    async fn kill_server(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-    ) -> Result<(), _> {
-        use daemon_common::service::server::server_service_error::KillServerError as DaemonKillServerError;
-
-        auth.require::<_, _, KillServerError>(server_id, ServerPermissions::POWER)?;
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(KillServerError::ServerNotFound)?;
-
-        server
-            .node
-            .kill_server(server.node_server_id)
-            .await
-            .map_err(|err| match err {
-                err @ (DaemonKillServerError::Communication(_)
-                | DaemonKillServerError::AuthInvalid
-                | DaemonKillServerError::SqlFailure
-                | DaemonKillServerError::ServerNotFound) => {
-                    error!("Failed to restart server: {err:?}");
-                    KillServerError::NodeFailure
-                }
-            })
     }
 
     /// Deletes every file of the server.
@@ -1008,87 +697,21 @@ pub(crate) impl ServerService for Backend {
             auth.require::<_, _, WipeServerError>(server_id, ServerPermissions::BACKUP_CREATE)?;
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(WipeServerError::ServerNotFound)?;
-
-        if server
-            .node
-            .server_status(server.node_server_id)
-            .await
-            .is_ok_and(|status| is_running_label(&status.state.label))
-        {
+        let server = self.find_server::<WipeServerError>(server_id).await?;
+        if server.is_running().await {
             return Err(WipeServerError::ServerUnavailable);
         }
 
         if backup {
-            if !auth.has((), ManagementPermissions::LIMITS_BYPASS)
-                && let Some(limit) = server.backup_limit
-            {
-                let used = server
-                    .node
-                    .server_list_backups(server.node_server_id)
-                    .await
-                    .map_err(|err| match err {
-                        ServerListBackupsError::StorageMutexLocked => {
-                            WipeServerError::BackupStorageUnavailable
-                        }
-                        err @ (ServerListBackupsError::Communication(_)
-                        | ServerListBackupsError::AuthInvalid
-                        | ServerListBackupsError::StorageNotFound
-                        | ServerListBackupsError::SqlFailure
-                        | ServerListBackupsError::StorageFailure) => {
-                            error!("Failed to list backups of server {server_id}: {err:?}");
-                            WipeServerError::NodeFailure
-                        }
-                    })?
-                    .len();
-
-                if used as u64 >= u64::from(limit) {
-                    return Err(WipeServerError::BackupLimitExceeded);
-                }
-            }
-
             server
-                .node
-                .server_create_backup_order(server.node_server_id, None)
-                .await
-                .map_err(|err| match err {
-                    ServerCreateBackupOrderError::StorageMutexLocked => {
-                        WipeServerError::BackupStorageUnavailable
-                    }
-                    ServerCreateBackupOrderError::BackupStorageNoSuitableFound => {
-                        WipeServerError::BackupNoSuitableStorageFound
-                    }
-                    err @ (ServerCreateBackupOrderError::Communication(_)
-                    | ServerCreateBackupOrderError::AuthInvalid
-                    | ServerCreateBackupOrderError::StorageNotFound
-                    | ServerCreateBackupOrderError::SqlFailure
-                    | ServerCreateBackupOrderError::StorageFailure) => {
-                        error!("Failed to back up server {server_id} before wipe: {err:?}");
-                        WipeServerError::NodeFailure
-                    }
-                })?;
+                .ensure_backup_slot::<WipeServerError>(
+                    auth.has((), AdminPermissions::LIMITS_BYPASS),
+                )
+                .await?;
+            server.create_backup::<WipeServerError>(None).await?;
         }
 
-        server
-            .node
-            .wipe_server(server.node_server_id)
-            .await
-            .map_err(|err| match err {
-                DaemonWipeServerError::StorageMutexLocked => {
-                    WipeServerError::FileStorageUnavailable
-                }
-                err @ (DaemonWipeServerError::Communication(_)
-                | DaemonWipeServerError::AuthInvalid
-                | DaemonWipeServerError::StorageNotFound
-                | DaemonWipeServerError::StorageFailure
-                | DaemonWipeServerError::SqlFailure) => {
-                    error!("Failed to wipe server {server_id}: {err:?}");
-                    WipeServerError::NodeFailure
-                }
-            })
+        server.wipe_files().await
     }
 
     /// Gets the server's template-defined build variables.
@@ -1104,10 +727,7 @@ pub(crate) impl ServerService for Backend {
     ) -> Result<VariablePayload, _> {
         auth.require::<_, _, ServerVariablesError>(server_id, ServerPermissions::BUILD_VIEW)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ServerVariablesError::ServerNotFound)?;
+        let server = self.find_server::<ServerVariablesError>(server_id).await?;
 
         server
             .template
@@ -1130,10 +750,7 @@ pub(crate) impl ServerService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateVariablesError>(server_id, ServerPermissions::BUILD_EDIT)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateVariablesError::ServerNotFound)?;
+        let server = self.find_server::<UpdateVariablesError>(server_id).await?;
 
         let new_extra = server
             .template
@@ -1151,7 +768,7 @@ pub(crate) impl ServerService for Backend {
             .await
             .map_err(|err| match err {
                 BuildPushError::Template(err) => err.into::<UpdateVariablesError>(),
-                BuildPushError::Database(err) => UpdateVariablesError::from(err),
+                BuildPushError::Database(err) => <UpdateVariablesError as From<_>>::from(err),
                 BuildPushError::Node => UpdateVariablesError::NodeFailure,
             })
     }
@@ -1174,20 +791,11 @@ pub(crate) impl ServerService for Backend {
     ) -> Result<ServerStartupInfo, _> {
         auth.require::<_, _, ServerStartupError>(server_id, ServerPermissions::BUILD_VIEW)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ServerStartupError::ServerNotFound)?;
+        let server = self.find_server::<ServerStartupError>(server_id).await?;
 
-        let mut build = server
-            .template
-            .extra_to_build_payload(self.cache.clone(), server.template_extra.clone())
-            .await
-            .map_err(TemplateError::into::<ServerStartupError>)?;
-
-        build
-            .environment
-            .extend(self.port_environment(&*self.database, server_id).await?);
+        let build = self
+            .server_build::<ServerStartupError>(&server, server.template_extra.clone())
+            .await?;
 
         Ok(ServerStartupInfo {
             environment: ServerStartupEnvironmentInfo {
@@ -1227,10 +835,7 @@ pub(crate) impl ServerService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateStartupError>(server_id, ServerPermissions::BUILD_EDIT)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateStartupError::ServerNotFound)?;
+        let server = self.find_server::<UpdateStartupError>(server_id).await?;
 
         if (environment.is_some() || env_file_enabled.is_some() || env_file_path.is_some())
             && !server.template.supports_custom_environment()
@@ -1249,15 +854,9 @@ pub(crate) impl ServerService for Backend {
             })
             .transpose()?;
 
-        let mut build = server
-            .template
-            .extra_to_build_payload(self.cache.clone(), server.template_extra.clone())
-            .await
-            .map_err(TemplateError::into::<UpdateStartupError>)?;
-
-        build
-            .environment
-            .extend(self.port_environment(&*self.database, server_id).await?);
+        let build = self
+            .server_build::<UpdateStartupError>(&server, server.template_extra.clone())
+            .await?;
 
         if let Some(environment) = environment.as_ref() {
             if environment.len() > MAX_ENVIRONMENT_VARIABLES {
@@ -1285,41 +884,33 @@ pub(crate) impl ServerService for Backend {
             ..server.customization()
         }
         .apply(build);
-        let custom_environment =
-            serde_json::to_value(variables).expect("environment variables are serializable");
+        let variables = variables.clone();
         let env_file_path = env_file_path.clone();
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    query!(
-                        "UPDATE servers SET custom_environment = $1, env_file_enabled = $2, env_file_path = $3
-                         WHERE id = $4",
-                        custom_environment,
-                        env_file_enabled,
-                        env_file_path,
-                        &server_id
-                    )
-                    .execute(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                server::set_startup(
+                    &mut **tx,
+                    server_id,
+                    &variables,
+                    env_file_enabled,
+                    &env_file_path,
+                )
+                .await
+                .inspect_err(|err| error!("Failed to update server startup: {err:?}"))?;
+
+                store_template_rel(&mut **tx, server_id, server.template.rel()).await?;
+
+                server
+                    .node
+                    .update_server(server.node_server_id, None, Some(build), None, None, None)
                     .await
-                    .inspect_err(|err| error!("Failed to update server startup: {err:?}"))?;
+                    .map_err(node_failure::<_, UpdateStartupError>(
+                        "update server startup",
+                    ))?;
 
-                    store_template_rel(&mut **tx, server_id, server.template.rel()).await?;
-
-                    server
-                        .node
-                        .update_server(server.node_server_id, None, Some(build), None, None, None)
-                        .await
-                        .map_err(|err| {
-                            error!("Failed to update the startup of server {server_id}: {err:?}");
-                            UpdateStartupError::NodeFailure
-                        })?;
-
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -1337,10 +928,7 @@ pub(crate) impl ServerService for Backend {
     ) -> Result<Vec<ServerLicenseInfo>, _> {
         auth.require::<_, _, ServerLicensesError>(server_id, ProjectPermissions::VIEW)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ServerLicensesError::ServerNotFound)?;
+        let server = self.find_server::<ServerLicensesError>(server_id).await?;
 
         Ok(self
             .license_states(server_id, server.template.licenses())
@@ -1353,7 +941,7 @@ pub(crate) impl ServerService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::POWER`].
-    #[route("/{server_id}/licenses/{license_id}", method = POST)]
+    #[route("/{server_id}/licenses/{license_id}", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, license::not_found)]
     async fn accept_server_license(
         &self,
@@ -1364,9 +952,8 @@ pub(crate) impl ServerService for Backend {
         auth.require::<_, _, AcceptServerLicenseError>(server_id, ServerPermissions::POWER)?;
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(AcceptServerLicenseError::ServerNotFound)?;
+            .find_server::<AcceptServerLicenseError>(server_id)
+            .await?;
 
         let license = server
             .template
@@ -1380,6 +967,42 @@ pub(crate) impl ServerService for Backend {
             .await?;
 
         Ok(())
+    }
+}
+
+impl Backend {
+    async fn server_build<E>(
+        &self,
+        server: &Server,
+        extra: serde_json::Value,
+    ) -> Result<ServerBuildPayload, E>
+    where
+        E: From<sqlx::Error> + From<RedisError> + FromTemplateCorrupted + FromTemplateUnavailable,
+    {
+        let mut build = server
+            .template
+            .extra_to_build_payload(self.cache.clone(), extra)
+            .await
+            .map_err(TemplateError::into::<E>)?;
+        build
+            .environment
+            .extend(self.port_environment(&*self.database, server.id).await?);
+        Ok(build)
+    }
+
+    async fn ensure_licenses_accepted<E: From<sqlx::Error> + FromLicenseNotAccepted>(
+        &self,
+        server: &Server,
+    ) -> Result<(), E> {
+        if self
+            .license_pending(server.id, server.template.licenses())
+            .await?
+            .is_empty()
+        {
+            Ok(())
+        } else {
+            Err(<E as FromLicenseNotAccepted>::from())
+        }
     }
 }
 
@@ -1447,34 +1070,25 @@ impl Backend {
         let rel = server.template.rel();
         let node = Arc::clone(&server.node);
         let node_server_id = server.node_server_id;
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    query!(
-                        "UPDATE servers SET template_extra = $1 WHERE id = $2",
-                        new_extra,
-                        &server_id
-                    )
-                    .execute(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                server::set_template_extra(&mut **tx, server_id, &new_extra)
                     .await
                     .inspect_err(|err| {
                         error!("Failed to update server variables (template_extra): {err:?}");
                     })?;
 
-                    store_template_rel(&mut **tx, server_id, rel).await?;
+                store_template_rel(&mut **tx, server_id, rel).await?;
 
-                    node.update_server(node_server_id, None, Some(new_build), None, None, None)
-                        .await
-                        .map_err(|err| {
-                            error!("Failed to update server variables: {err:?}");
-                            BuildPushError::Node
-                        })?;
+                node.update_server(node_server_id, None, Some(new_build), None, None, None)
+                    .await
+                    .map_err(|err| {
+                        error!("Failed to update server variables: {err:?}");
+                        BuildPushError::Node
+                    })?;
 
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }

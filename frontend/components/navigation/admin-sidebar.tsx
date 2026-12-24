@@ -33,12 +33,13 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import {
-  hasManagementPermission,
-  ManagementPermission,
+  AdminPermission,
+  type Grant,
+  hasAdminPermission,
 } from "@/lib/permissions";
 import { usePathname } from "@/lib/navigation";
 
-export function AdminSidebar({ permissions }: { permissions: number }) {
+export function AdminSidebar({ permissions }: { permissions: Grant }) {
   const pathname = usePathname();
   const { t } = useTranslation();
 
@@ -50,13 +51,13 @@ export function AdminSidebar({ permissions }: { permissions: number }) {
           title: t("common:nav.users"),
           href: "/admin/users",
           icon: Users,
-          permission: ManagementPermission.USER_VIEW,
+          permission: AdminPermission.USER_VIEW,
         },
         {
           title: t("common:nav.apiKeys"),
           href: "/admin/api-keys",
           icon: KeyRound,
-          permission: ManagementPermission.API_KEYS_VIEW,
+          permission: AdminPermission.API_KEYS_VIEW,
         },
       ],
     },
@@ -79,13 +80,13 @@ export function AdminSidebar({ permissions }: { permissions: number }) {
           title: t("common:nav.templates"),
           href: "/admin/templates",
           icon: Boxes,
-          permission: ManagementPermission.SERVER_MANAGE,
+          permission: AdminPermission.SERVER_MANAGE,
         },
         {
           title: t("navigation:adminSidebar.items.deployConfigs"),
           href: "/admin/deploy-configs",
           icon: Rocket,
-          permission: ManagementPermission.SERVER_MANAGE,
+          permission: AdminPermission.SERVER_MANAGE,
         },
       ],
     },
@@ -96,25 +97,25 @@ export function AdminSidebar({ permissions }: { permissions: number }) {
           title: t("common:nav.nodes"),
           href: "/admin/nodes",
           icon: Network,
-          permission: ManagementPermission.NODES_VIEW,
+          permission: AdminPermission.NODES_VIEW,
         },
         {
           title: t("navigation:adminSidebar.items.groups"),
           href: "/admin/groups",
           icon: Layers,
-          permission: ManagementPermission.NODES_VIEW,
+          permission: AdminPermission.NODES_VIEW,
         },
         {
           title: t("navigation:adminSidebar.items.domains"),
           href: "/admin/domains",
           icon: Globe,
-          permission: ManagementPermission.DOMAINS_VIEW,
+          permission: AdminPermission.DOMAINS_VIEW,
         },
         {
           title: t("common:nav.databases"),
           href: "/admin/databases",
           icon: Database,
-          permission: ManagementPermission.DATABASE_HOSTS_VIEW,
+          permission: AdminPermission.DATABASE_HOSTS_VIEW,
         },
       ],
     },
@@ -125,7 +126,7 @@ export function AdminSidebar({ permissions }: { permissions: number }) {
           title: t("admin-integrity:title"),
           href: "/admin/integrity",
           icon: ShieldCheck,
-          permission: ManagementPermission.INTEGRITY_VIEW,
+          permission: AdminPermission.INTEGRITY_VIEW,
         },
       ],
     },
@@ -135,7 +136,7 @@ export function AdminSidebar({ permissions }: { permissions: number }) {
     .map((group) => ({
       label: group.label,
       items: group.items.filter((item) =>
-        hasManagementPermission(permissions, item.permission),
+        hasAdminPermission(permissions, item.permission),
       ),
     }))
     .filter((group) => group.items.length > 0);

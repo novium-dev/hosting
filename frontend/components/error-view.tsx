@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-// Shared full-page layout for error / not-found screens, matching the app style.
 export function ErrorView({
   icon: Icon,
   eyebrow,
