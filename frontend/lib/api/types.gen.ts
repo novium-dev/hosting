@@ -60,10 +60,6 @@ export const AnalysisTrigger = {
 
 export type AnalysisTrigger = typeof AnalysisTrigger[keyof typeof AnalysisTrigger];
 
-export type AnalyzeServerPayload = {
-    console?: string | null;
-};
-
 export type ApiInstance = StoredInstance & {
     backend_auth_error?: string | null;
     database_count: number;
@@ -1216,6 +1212,7 @@ export type UpdateProjectPayload = {
 };
 
 export type UpdateServerPayload = {
+    auto_start?: boolean | null;
     custom_dockerfile?: string | null;
     group?: ServerGroupChange | null;
     internet_access?: boolean | null;
@@ -1500,6 +1497,7 @@ export type ServerInfoResponses = {
      * Success
      */
     200: {
+        auto_start?: boolean | null;
         cpu?: number | null;
         custom_dockerfile?: string | null;
         disk?: number | null;
@@ -21616,7 +21614,7 @@ export type ServerAnalysisResponses = {
 export type ServerAnalysisResponse = ServerAnalysisResponses[keyof ServerAnalysisResponses];
 
 export type AnalyzeServerData = {
-    body: AnalyzeServerPayload;
+    body?: never;
     headers?: {
         /**
          * The api key

@@ -46,8 +46,10 @@ export const serverInfo = <ThrowOnError extends boolean = false>(options: Option
  * Requires `ProjectPermissions::VIEW`.<br/>
  * Requires `ProjectPermissions::SETTINGS_MANAGE` to rename a server.<br/>
  * Requires `AdminPermissions::SERVER_MANAGE` to update resources, internet access,<br/>
- * backup limits, custom dockerfile or the resource group. `group` with an `id` of `null`<br/>
- * removes the server from its group; the change applies on the server's next start.<br/>
+ * backup limits, custom dockerfile, the resource group or `auto_start`. `group` with an<br/>
+ * `id` of `null` removes the server from its group; the change applies on the server's<br/>
+ * next start. `auto_start` decides whether the node starts the server again after the<br/>
+ * node restarts, if it was running before.<br/>
  * Requires `AdminPermissions::SERVER_SUSPEND` to (un)suspend a server or to change<br/>
  * the reason a server is suspended for.
  */
@@ -2680,10 +2682,11 @@ export const deployServer = <ThrowOnError extends boolean = false>(options: Opti
  * <br/>
  * Besides manual runs, the backend analyses a server on its own when it<br/>
  * stops and two minutes after each start, including restarts after a<br/>
- * crash. Those runs cannot read the console and only check files.<br/>
+ * crash.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ServerPermissions::FILES_READ`.
+ * Requires `ServerPermissions::FILES_READ`. Findings from the console<br/>
+ * are only included with `ServerPermissions::TERMINAL_READ`.
  */
 export const serverAnalysis = <ThrowOnError extends boolean = false>(options: Options<ServerAnalysisData, ThrowOnError>): RequestResult<ServerAnalysisResponses, ServerAnalysisErrors, ThrowOnError> => (options.client ?? client).get<ServerAnalysisResponses, ServerAnalysisErrors, ThrowOnError>({ url: '/server/{server_id}/analysis', ...options });
 
@@ -2692,8 +2695,8 @@ export const serverAnalysis = <ThrowOnError extends boolean = false>(options: Op
  *
  *  Looks for the reasons a server crashes or misbehaves.<br/>
  * <br/>
- * Scans the template's log files and the console output passed in<br/>
- * `console` for known problems such as running out of memory, ports that<br/>
+ * Scans the server's buffered console output and the template's log<br/>
+ * files for known problems such as running out of memory, ports that<br/>
  * are already taken or a full disk. On Minecraft servers the latest log<br/>
  * and a crash report from the last week are also sent to mclo.gs for<br/>
  * analysis, and installed mods are checked for client-only and duplicate<br/>
@@ -2705,16 +2708,10 @@ export const serverAnalysis = <ThrowOnError extends boolean = false>(options: Op
  * server is running.<br/>
  * <br/>
  * # Permissions<br/>
- * Requires `ServerPermissions::FILES_READ`.
+ * Requires `ServerPermissions::FILES_READ`. Findings from the console<br/>
+ * are only included with `ServerPermissions::TERMINAL_READ`.
  */
-export const analyzeServer = <ThrowOnError extends boolean = false>(options: Options<AnalyzeServerData, ThrowOnError>): RequestResult<AnalyzeServerResponses, AnalyzeServerErrors, ThrowOnError> => (options.client ?? client).post<AnalyzeServerResponses, AnalyzeServerErrors, ThrowOnError>({
-    url: '/server/{server_id}/analysis',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const analyzeServer = <ThrowOnError extends boolean = false>(options: Options<AnalyzeServerData, ThrowOnError>): RequestResult<AnalyzeServerResponses, AnalyzeServerErrors, ThrowOnError> => (options.client ?? client).post<AnalyzeServerResponses, AnalyzeServerErrors, ThrowOnError>({ url: '/server/{server_id}/analysis', ...options });
 
 /**
  *  Logs in as a seeded admin dev user, attaches the session cookie and
