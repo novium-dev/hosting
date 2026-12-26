@@ -37,6 +37,7 @@ type ServerAdminSettingsProps = {
   canSuspend: boolean;
   initial: {
     internetAccess: boolean;
+    autoStart: boolean;
     suspended: boolean;
     suspensionReason: string | null;
     backupLimit: number | null;
@@ -51,6 +52,7 @@ type ServerAdminSettingsProps = {
 
 type FormState = {
   internetAccess: boolean;
+  autoStart: boolean;
   suspended: boolean;
   suspensionReason: string;
   backupLimit: string;
@@ -81,6 +83,7 @@ function buildInitialForm(
 ): FormState {
   return {
     internetAccess: initial.internetAccess,
+    autoStart: initial.autoStart,
     suspended: initial.suspended,
     suspensionReason: initial.suspensionReason ?? "",
     backupLimit: toInputValue(initial.backupLimit),
@@ -180,6 +183,7 @@ export function ServerAdminSettings({
         body: {
           ...(canManage && {
             internet_access: form.internetAccess,
+            ...(isFieldDirty("autoStart") && { auto_start: form.autoStart }),
             ...(isFieldDirty("customDockerfile") && {
               custom_dockerfile: form.customDockerfile.trim(),
             }),
@@ -256,6 +260,31 @@ export function ServerAdminSettings({
               checked={form.internetAccess}
               onCheckedChange={(checked) =>
                 setForm((prev) => ({ ...prev, internetAccess: checked }))
+              }
+              disabled={!canManage}
+            />
+          </div>
+          <div className="flex items-center justify-between rounded-md border p-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="auto-start">
+                  {t("admin-infra:servers.adminSettings.autoStartLabel")}
+                </Label>
+                {isFieldDirty("autoStart") ? (
+                  <span className="text-xs font-medium text-amber-600">
+                    {t("admin-infra:servers.adminSettings.editedBadge")}
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t("admin-infra:servers.adminSettings.autoStartHint")}
+              </p>
+            </div>
+            <Switch
+              id="auto-start"
+              checked={form.autoStart}
+              onCheckedChange={(checked) =>
+                setForm((prev) => ({ ...prev, autoStart: checked }))
               }
               disabled={!canManage}
             />
