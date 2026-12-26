@@ -1,17 +1,12 @@
 use super::*;
 use crate::Backend;
-use crate::analysis::{ServerAnalysis, analysis_cache_key, analysis_lock_key};
+use crate::analysis::{AnalysisTrigger, ServerAnalysis, analysis_cache_key};
 use crate::auth::Authentication;
 use crate::auth::permissions::ServerPermissions;
 use crate::db::server::ServerId;
 use crate::service::analysis::analysis_service_error::{AnalyzeServerError, ServerAnalysisError};
-use core::time::Duration;
 use serde::Deserialize;
 use zelus::service;
-
-const RESULT_TTL: Duration = Duration::from_hours(24 * 7);
-
-const LOCK_TTL: Duration = Duration::from_mins(5);
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub(crate) struct AnalyzeServerPayload {
@@ -22,6 +17,10 @@ pub(crate) struct AnalyzeServerPayload {
 #[service(path = "/server/{server_id}/analysis", tag = "analysis", no_sdk)]
 pub(crate) impl AnalysisService for Backend {
     /// The most recent analysis of this server, if one ran in the last week.
+    ///
+    /// Besides manual runs, the backend analyses a server on its own when it
+    /// stops and two minutes after each start, including restarts after a
+    /// crash. Those runs cannot read the console and only check files.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::FILES_READ`].
@@ -50,7 +49,8 @@ pub(crate) impl AnalysisService for Backend {
     ///
     /// A source that could not be read is listed with its status instead of
     /// failing the analysis. The result is kept for a week and returned by
-    /// `GET /server/{id}/analysis`.
+    /// `GET /server/{id}/analysis`. Refused while another analysis of the
+    /// server is running.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::FILES_READ`].
@@ -66,16 +66,8 @@ pub(crate) impl AnalysisService for Backend {
 
         let server = self.find_server::<AnalyzeServerError>(server_id).await?;
 
-        let lock = analysis_lock_key(server_id);
-        if !self.try_lock(&lock, LOCK_TTL).await {
-            return Err(AnalyzeServerError::ServerUnavailable);
-        }
-
-        let analysis = self.analyse_server(&server, payload.console).await;
-        self.store_shared(&analysis_cache_key(server_id), &analysis, RESULT_TTL)
-            .await;
-        self.release_lock(&lock).await;
-
-        Ok(analysis)
+        self.run_server_analysis(&server, payload.console, AnalysisTrigger::Manual)
+            .await
+            .ok_or(AnalyzeServerError::ServerUnavailable)
     }
 }

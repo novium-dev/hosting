@@ -1,9 +1,10 @@
 mod jar;
 mod mclogs;
 mod rules;
+mod watch;
 
 use crate::Backend;
-use crate::db::server::Server;
+use crate::db::server::{Server, ServerId};
 use crate::utils::FileResponseExtension as _;
 use crate::utils::files::is_regular_file;
 use chrono::{DateTime, NaiveDateTime, Utc};
@@ -33,6 +34,10 @@ const JAR_CONCURRENCY: usize = 4;
 const MAX_JARS: usize = 512;
 
 const JAR_CACHE_TTL: Duration = Duration::from_hours(24 * 7);
+
+const RESULT_TTL: Duration = Duration::from_hours(24 * 7);
+
+const LOCK_TTL: Duration = Duration::from_mins(5);
 
 const CRASH_REPORT_MAX_AGE: chrono::TimeDelta = chrono::TimeDelta::days(7);
 
@@ -125,9 +130,20 @@ pub(crate) struct AnalysisDetail {
     pub(crate) value: String,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AnalysisTrigger {
+    #[default]
+    Manual,
+    Stopped,
+    Started,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub(crate) struct ServerAnalysis {
     pub(crate) analyzed_at: DateTime<Utc>,
+    #[serde(default)]
+    pub(crate) trigger: AnalysisTrigger,
     pub(crate) findings: Vec<AnalysisFinding>,
     pub(crate) details: Vec<AnalysisDetail>,
     pub(crate) sources: Vec<AnalysisSource>,
@@ -207,11 +223,11 @@ fn jar_cache_key(server: &Server, name: &str, size: u64) -> String {
     format!("analysis:jar:{}:{size}:{name}", server.id)
 }
 
-pub(crate) fn analysis_cache_key(server: crate::db::server::ServerId) -> String {
+pub(crate) fn analysis_cache_key(server: ServerId) -> String {
     format!("analysis:result:{server}")
 }
 
-pub(crate) fn analysis_lock_key(server: crate::db::server::ServerId) -> String {
+fn analysis_lock_key(server: ServerId) -> String {
     format!("analysis:lock:{server}")
 }
 
@@ -519,10 +535,30 @@ impl Backend {
         }
     }
 
-    pub(crate) async fn analyse_server(
+    pub(crate) async fn run_server_analysis(
         &self,
         server: &Server,
         console: Option<String>,
+        trigger: AnalysisTrigger,
+    ) -> Option<ServerAnalysis> {
+        let lock = analysis_lock_key(server.id);
+        if !self.try_lock(&lock, LOCK_TTL).await {
+            return None;
+        }
+
+        let analysis = self.analyse_server(server, console, trigger).await;
+        self.store_shared(&analysis_cache_key(server.id), &analysis, RESULT_TTL)
+            .await;
+        self.release_lock(&lock).await;
+
+        Some(analysis)
+    }
+
+    async fn analyse_server(
+        &self,
+        server: &Server,
+        console: Option<String>,
+        trigger: AnalysisTrigger,
     ) -> ServerAnalysis {
         let mut collector = Collector {
             findings: Vec::new(),
@@ -582,6 +618,7 @@ impl Backend {
 
         ServerAnalysis {
             analyzed_at: Utc::now(),
+            trigger,
             findings: collector.findings,
             details: collector.details,
             sources: collector.sources,

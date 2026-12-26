@@ -202,6 +202,14 @@ pub async fn list(
     .await
 }
 
+pub async fn list_unsuspended_ids(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<ServerId>, sqlx::Error> {
+    query_scalar!(r#"SELECT id AS "id: ServerId" FROM servers WHERE NOT suspended"#)
+        .fetch_all(executor)
+        .await
+}
+
 pub async fn count(
     executor: impl PgExecutor<'_>,
     filter: &ServerQuery<'_>,
