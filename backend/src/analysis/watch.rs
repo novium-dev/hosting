@@ -71,10 +71,7 @@ impl Backend {
 
         if let Some(trigger) = trigger {
             debug!("Analysing server {server_id} after it {trigger:?}");
-            if self
-                .run_server_analysis(&server, None, trigger)
-                .await
-                .is_some()
+            if self.run_server_analysis(&server, trigger).await.is_some()
                 && trigger == AnalysisTrigger::Started
             {
                 analyzed_start = started;

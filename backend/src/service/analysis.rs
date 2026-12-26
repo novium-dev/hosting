@@ -5,14 +5,7 @@ use crate::auth::Authentication;
 use crate::auth::permissions::ServerPermissions;
 use crate::db::server::ServerId;
 use crate::service::analysis::analysis_service_error::{AnalyzeServerError, ServerAnalysisError};
-use serde::Deserialize;
 use zelus::service;
-
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-pub(crate) struct AnalyzeServerPayload {
-    #[serde(default)]
-    console: Option<String>,
-}
 
 #[service(path = "/server/{server_id}/analysis", tag = "analysis", no_sdk)]
 pub(crate) impl AnalysisService for Backend {
@@ -20,10 +13,11 @@ pub(crate) impl AnalysisService for Backend {
     ///
     /// Besides manual runs, the backend analyses a server on its own when it
     /// stops and two minutes after each start, including restarts after a
-    /// crash. Those runs cannot read the console and only check files.
+    /// crash.
     ///
     /// # Permissions
-    /// Requires [`ServerPermissions::FILES_READ`].
+    /// Requires [`ServerPermissions::FILES_READ`]. Findings from the console
+    /// are only included with [`ServerPermissions::TERMINAL_READ`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::not_found)]
     async fn server_analysis(
@@ -33,15 +27,22 @@ pub(crate) impl AnalysisService for Backend {
     ) -> Result<Option<ServerAnalysis>, _> {
         auth.require::<_, _, ServerAnalysisError>(server_id, ServerPermissions::FILES_READ)?;
 
-        Ok(self
+        let analysis = self
             .load_shared::<ServerAnalysis>(&analysis_cache_key(server_id))
-            .await?)
+            .await?;
+        Ok(analysis.map(|analysis| {
+            if auth.has(server_id, ServerPermissions::TERMINAL_READ) {
+                analysis
+            } else {
+                analysis.without_console()
+            }
+        }))
     }
 
     /// Looks for the reasons a server crashes or misbehaves.
     ///
-    /// Scans the template's log files and the console output passed in
-    /// `console` for known problems such as running out of memory, ports that
+    /// Scans the server's buffered console output and the template's log
+    /// files for known problems such as running out of memory, ports that
     /// are already taken or a full disk. On Minecraft servers the latest log
     /// and a crash report from the last week are also sent to mclo.gs for
     /// analysis, and installed mods are checked for client-only and duplicate
@@ -53,21 +54,27 @@ pub(crate) impl AnalysisService for Backend {
     /// server is running.
     ///
     /// # Permissions
-    /// Requires [`ServerPermissions::FILES_READ`].
+    /// Requires [`ServerPermissions::FILES_READ`]. Findings from the console
+    /// are only included with [`ServerPermissions::TERMINAL_READ`].
     #[route("", method = POST)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*], server::{not_found, unavailable})]
     async fn analyze_server(
         &self,
         #[special] auth: Authentication,
         server_id: ServerId,
-        payload: AnalyzeServerPayload,
     ) -> Result<ServerAnalysis, _> {
         auth.require::<_, _, AnalyzeServerError>(server_id, ServerPermissions::FILES_READ)?;
 
         let server = self.find_server::<AnalyzeServerError>(server_id).await?;
 
-        self.run_server_analysis(&server, payload.console, AnalysisTrigger::Manual)
+        let analysis = self
+            .run_server_analysis(&server, AnalysisTrigger::Manual)
             .await
-            .ok_or(AnalyzeServerError::ServerUnavailable)
+            .ok_or(AnalyzeServerError::ServerUnavailable)?;
+        Ok(if auth.has(server_id, ServerPermissions::TERMINAL_READ) {
+            analysis
+        } else {
+            analysis.without_console()
+        })
     }
 }

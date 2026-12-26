@@ -149,6 +149,20 @@ pub(crate) struct ServerAnalysis {
     pub(crate) sources: Vec<AnalysisSource>,
 }
 
+const CONSOLE_SOURCE: &str = "console";
+
+impl ServerAnalysis {
+    #[must_use]
+    pub(crate) fn without_console(mut self) -> Self {
+        self.findings
+            .retain(|finding| !matches!(finding.source.as_deref(), None | Some(CONSOLE_SOURCE)));
+        self.sources.retain(|source| {
+            source.kind != SourceKind::Console && source.path.as_deref() != Some(CONSOLE_SOURCE)
+        });
+        self
+    }
+}
+
 enum Fetched {
     Data(Vec<u8>),
     Missing,
@@ -296,6 +310,20 @@ impl Backend {
                     server.id
                 );
                 Err(SourceStatus::Failed)
+            }
+        }
+    }
+
+    async fn fetch_console(collector: &mut Collector, server: &Server) -> Option<String> {
+        match server.node.server_console(server.node_server_id).await {
+            Ok(console) => Some(console),
+            Err(err) => {
+                warn!(
+                    "Failed to read the console of server {}: {err:?}",
+                    server.id
+                );
+                collector.source(SourceKind::Console, None, SourceStatus::Failed);
+                None
             }
         }
     }
@@ -538,7 +566,6 @@ impl Backend {
     pub(crate) async fn run_server_analysis(
         &self,
         server: &Server,
-        console: Option<String>,
         trigger: AnalysisTrigger,
     ) -> Option<ServerAnalysis> {
         let lock = analysis_lock_key(server.id);
@@ -546,7 +573,7 @@ impl Backend {
             return None;
         }
 
-        let analysis = self.analyse_server(server, console, trigger).await;
+        let analysis = self.analyse_server(server, trigger).await;
         self.store_shared(&analysis_cache_key(server.id), &analysis, RESULT_TTL)
             .await;
         self.release_lock(&lock).await;
@@ -554,12 +581,7 @@ impl Backend {
         Some(analysis)
     }
 
-    async fn analyse_server(
-        &self,
-        server: &Server,
-        console: Option<String>,
-        trigger: AnalysisTrigger,
-    ) -> ServerAnalysis {
+    async fn analyse_server(&self, server: &Server, trigger: AnalysisTrigger) -> ServerAnalysis {
         let mut collector = Collector {
             findings: Vec::new(),
             details: Vec::new(),
@@ -587,7 +609,7 @@ impl Backend {
             self.analyse_crash_report(&mut collector, server).await;
         }
 
-        if let Some(console) = console {
+        if let Some(console) = Self::fetch_console(&mut collector, server).await {
             let text = rules::strip_ansi(&console);
             let text = rules::tail(&text, CONSOLE_LIMIT, LOG_TAIL_LINES);
             if text.trim().is_empty() {
@@ -598,7 +620,7 @@ impl Backend {
                     self.analyse_minecraft_log(
                         &mut collector,
                         text,
-                        "console",
+                        CONSOLE_SOURCE,
                         FindingSeverity::Warning,
                     )
                     .await;
@@ -629,6 +651,46 @@ impl Backend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn finding(source: Option<&str>) -> AnalysisFinding {
+        AnalysisFinding {
+            code: FindingCode::OutOfMemory,
+            severity: FindingSeverity::Error,
+            source: source.map(ToOwned::to_owned),
+            title: None,
+            solutions: Vec::new(),
+            params: BTreeMap::new(),
+            lines: Vec::new(),
+            count: 1,
+        }
+    }
+
+    #[test]
+    fn hides_console_findings() {
+        let analysis = ServerAnalysis {
+            analyzed_at: Utc::now(),
+            trigger: AnalysisTrigger::Manual,
+            findings: vec![
+                finding(None),
+                finding(Some(CONSOLE_SOURCE)),
+                finding(Some("logs/latest.log")),
+            ],
+            details: Vec::new(),
+            sources: vec![AnalysisSource {
+                kind: SourceKind::Console,
+                path: None,
+                status: SourceStatus::Analyzed,
+            }],
+        }
+        .without_console();
+        let sources: Vec<_> = analysis
+            .findings
+            .iter()
+            .map(|finding| finding.source.as_deref())
+            .collect();
+        assert_eq!(sources, vec![Some("logs/latest.log")]);
+        assert!(analysis.sources.is_empty());
+    }
 
     #[test]
     fn parses_crash_report_names() {
