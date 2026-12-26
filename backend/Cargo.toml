@@ -69,6 +69,9 @@ hickory-resolver = "0.26.4"
 rusty-s3 = { version = "0.12.0", default-features = false, features = ["rustcrypto"] }
 instant-acme = { version = "0.8.6", features = ["rcgen"] }
 x509-parser = "0.18.1"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+sha1 = "0.11.0"
+toml.workspace = true
 
 [dependencies.sqlx]
 workspace = true

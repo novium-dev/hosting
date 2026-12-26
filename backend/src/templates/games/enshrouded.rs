@@ -294,6 +294,10 @@ impl Template for EnshroudedTemplate {
         true
     }
 
+    fn log_files(&self) -> &'static [&'static str] {
+        &["logs/enshrouded_server.log"]
+    }
+
     async fn init(&self, _redis_client: ConnectionManager) -> Result<(), RedisError> {
         Ok(())
     }

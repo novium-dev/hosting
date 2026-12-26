@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use super::{
     ProjectDetails, ResolvedResource, ResourceDependency, ResourceError, ResourceKind,
     ResourceLoader, ResourceProject, ResourceProvider, ResourceQuery, ResourceVersion,
-    ResourceVersionType, encode_segment, fetch_json, safe_page_url, sanitize_file_name,
+    ResourceVersionType, ServerUnsupportedProject, encode_segment, fetch_json, safe_page_url,
+    sanitize_file_name,
 };
 
 const API: &str = "https://api.modrinth.com/v2";
@@ -101,6 +102,17 @@ struct Project {
     icon_url: Option<String>,
     #[serde(rename = "project_type")]
     kind: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProjectSides {
+    id: String,
+    slug: String,
+    title: String,
+    #[serde(rename = "project_type")]
+    kind: String,
+    #[serde(default)]
+    server_side: String,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -350,6 +362,30 @@ pub(super) async fn projects(
             id: project.id,
             title: project.title,
             icon_url: safe_page_url(project.icon_url.filter(|url| !url.is_empty())),
+        })
+        .collect())
+}
+
+pub(super) async fn server_unsupported(
+    client: &Client,
+    ids: &[String],
+) -> Result<Vec<ServerUnsupportedProject>, ResourceError> {
+    let ids = serde_json::to_string(ids).map_err(|_err| ResourceError::ProviderError)?;
+    let projects: Vec<ProjectSides> = fetch_json(
+        PROVIDER,
+        client
+            .get(format!("{API}/projects"))
+            .query(&[("ids", ids.as_str())]),
+    )
+    .await?;
+
+    Ok(projects
+        .into_iter()
+        .filter(|project| project.server_side == "unsupported")
+        .map(|project| ServerUnsupportedProject {
+            page_url: safe_page_url(Some(format!("{SITE}/{}/{}", project.kind, project.slug))),
+            id: project.id,
+            title: project.title,
         })
         .collect())
 }

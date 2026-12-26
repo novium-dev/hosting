@@ -86,6 +86,10 @@ pub trait Template {
         &[]
     }
 
+    fn log_files(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn primary_port(
         &self,
         _cache: &Self::Cache,
@@ -208,6 +212,8 @@ pub trait TemplateInner {
     fn supports_custom_environment(&self) -> bool;
 
     fn licenses(&self) -> &'static [&'static License];
+
+    fn log_files(&self) -> &'static [&'static str];
 }
 
 async fn load_cache<'a, T: Readable<'a, LittleEndian> + Send + Sync>(
@@ -542,5 +548,9 @@ impl<T: Template + Send + Sync> TemplateInner for T {
 
     fn licenses(&self) -> &'static [&'static License] {
         <Self as Template>::licenses(self)
+    }
+
+    fn log_files(&self) -> &'static [&'static str] {
+        <Self as Template>::log_files(self)
     }
 }

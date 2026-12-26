@@ -237,6 +237,13 @@ pub(crate) struct ProjectDetails {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct ServerUnsupportedProject {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) page_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct ResourceDependency {
     pub(crate) project: Option<String>,
     pub(crate) version: Option<String>,
@@ -591,6 +598,25 @@ impl ResourceClient<'_> {
         let mut found = HashMap::new();
         for chunk in sha1.chunks(LOOKUP_CHUNK) {
             found.extend(modrinth::identify(self.http, chunk).await?);
+        }
+        Ok(found)
+    }
+
+    pub(crate) async fn modrinth_server_unsupported(
+        &mut self,
+        ids: &[String],
+    ) -> Result<Vec<ServerUnsupportedProject>, ResourceError> {
+        let mut found = Vec::new();
+        for chunk in ids.chunks(LOOKUP_CHUNK) {
+            for id in chunk {
+                validate_id(id, 128)?;
+            }
+            let mut sorted = chunk.to_vec();
+            sorted.sort_unstable();
+            let key = format!("server_unsupported:modrinth:{}", sorted.join(","));
+            let http = self.http;
+            let fetch = async move { modrinth::server_unsupported(http, &sorted).await };
+            found.extend(cache::cached(&mut self.cache, &key, DETAILS_TTL, fetch).await?);
         }
         Ok(found)
     }

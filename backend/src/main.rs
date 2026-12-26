@@ -1,3 +1,4 @@
+pub(crate) mod analysis;
 mod config;
 mod crypto;
 pub(crate) mod db;

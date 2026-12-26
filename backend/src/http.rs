@@ -10,6 +10,7 @@ use crate::service::admin::route::RouteAdminService;
 use crate::service::admin::server::ServerAdminService;
 use crate::service::admin::template::TemplateAdminService;
 use crate::service::admin::user::UserAdminService;
+use crate::service::analysis::AnalysisService;
 use crate::service::api_key::ApiKeyService;
 use crate::service::auth::AuthService;
 use crate::service::backup::BackupService;
@@ -50,7 +51,7 @@ impl Backend {
         #[openapi()]
         struct ApiDoc;
 
-        let (default_router,) = framework_router!(Self self (default,) { ServerService, FileService, BackupService, ServerAdminService, NodeAdminService, UserAdminService, AuthService, ProfileService, ProjectService, TemplateService, InternalService, MinecraftService, ResourceService, ModpackService, ApiKeyService, ApiKeyAdminService, TemplateAdminService, RouteService, RouteAdminService, ProjectDomainService, ScheduleService, DatabaseService, DatabaseBackupService, ProjectDatabaseService, DatabaseAdminService, IntegrityAdminService, InstanceService, GroupAdminService, DeployAdminService });
+        let (default_router,) = framework_router!(Self self (default,) { ServerService, FileService, BackupService, ServerAdminService, NodeAdminService, UserAdminService, AuthService, ProfileService, ProjectService, TemplateService, InternalService, MinecraftService, ResourceService, ModpackService, ApiKeyService, ApiKeyAdminService, TemplateAdminService, RouteService, RouteAdminService, ProjectDomainService, ScheduleService, DatabaseService, DatabaseBackupService, ProjectDatabaseService, DatabaseAdminService, IntegrityAdminService, InstanceService, GroupAdminService, DeployAdminService, AnalysisService });
         let (dev_auth_router,) = framework_router!(Self self (dev_auth,) { AuthService });
 
         let router = if cfg!(feature = "auth_dev") {
