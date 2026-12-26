@@ -43,6 +43,7 @@ import { StartupConfiguration } from "../components/startup-configuration";
 import { StartupVariables } from "../components/startup-variables";
 import { ModPluginBrowser } from "../components/mods/mod-plugin-browser";
 import { MinecraftPlayerManager } from "../components/minecraft-player-manager";
+import { ServerAnalysis } from "../components/server-analysis";
 
 export default function ClientServerSectionPage() {
   const { t } = useTranslation();
@@ -221,6 +222,14 @@ export default function ClientServerSectionPage() {
           serverId={server}
           backupLimit={serverData?.limits.backup ?? null}
           canBypassLimits={canBypassLimits}
+        />
+      ) : activeSection.key === "analysis" ? (
+        <ServerAnalysis
+          serverId={server}
+          canReadConsole={hasServerPermission(
+            effectivePermissions,
+            ServerPermission.TERMINAL_READ,
+          )}
         />
       ) : activeSection.key === "network" ? (
         <div className="space-y-4">

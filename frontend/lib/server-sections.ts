@@ -6,6 +6,7 @@ import {
   Network,
   PackageSearch,
   Settings,
+  Stethoscope,
   TerminalSquare,
   Users,
   Wrench,
@@ -56,6 +57,11 @@ export const SERVER_SECTIONS: ServerSection[] = [
     icon: Users,
     permission: ProjectPermission.MEMBERS_VIEW,
     requiresMinecraftServer: true,
+  },
+  {
+    key: "analysis",
+    icon: Stethoscope,
+    permission: ServerPermission.FILES_READ,
   },
   {
     key: "network",

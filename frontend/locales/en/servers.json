@@ -25,6 +25,10 @@
         "label": "Players",
         "description": "View and manage online Minecraft players."
       },
+      "analysis": {
+        "label": "Analysis",
+        "description": "Find out why the server crashes or misbehaves."
+      },
       "network": {
         "label": "Network",
         "description": "Ports, routes and the records that point at them."
@@ -649,6 +653,95 @@
       "write": "write",
       "write_by_url": "download to file",
       "write_by_template": "template write"
+    }
+  },
+  "analysis": {
+    "title": "Analysis",
+    "description": "Looks through your server's console, log files, crash reports and mods for problems that can make it crash or misbehave. The results are recommendations, so you can ignore any that do not apply to your setup.",
+    "privacyNotice": "On Minecraft servers, logs and crash reports are sent to mclo.gs and mod hashes to Modrinth for analysis.",
+    "run": "Analyze server",
+    "rerun": "Analyze again",
+    "running": "Analyzing...",
+    "analyzedAt": "Last analyzed {{time}}",
+    "solutions": "Possible solutions",
+    "occurrences_one": "{{count}} time",
+    "occurrences_other": "{{count}} times",
+    "viewOnModrinth": "View on Modrinth",
+    "checked": "What was checked",
+    "empty": {
+      "title": "No analysis yet",
+      "description": "Run an analysis to check this server for known problems. Run it right after a crash to get the most useful results."
+    },
+    "healthy": {
+      "title": "No problems found",
+      "description": "Nothing in the checked sources points to a known problem."
+    },
+    "toasts": {
+      "failed": "The analysis failed"
+    },
+    "severity": {
+      "error": "Error",
+      "warning": "Warning",
+      "info": "Note"
+    },
+    "sourceKinds": {
+      "console": "Console",
+      "log": "Log file",
+      "crash_report": "Crash report",
+      "mods": "Mods",
+      "mclogs": "mclo.gs",
+      "modrinth": "Modrinth"
+    },
+    "sourceStatus": {
+      "analyzed": "Checked",
+      "missing": "Not found",
+      "too_large": "Too large",
+      "failed": "Failed"
+    },
+    "findings": {
+      "mclogs": {
+        "title": "Problem detected in the log"
+      },
+      "out_of_memory": {
+        "title": "The server ran out of memory",
+        "description": "The process could not allocate more memory. Increase the server's memory limit, lower the memory the server is told to use, or remove content that uses a lot of memory."
+      },
+      "port_in_use": {
+        "title": "A port is already in use",
+        "description": "The server tried to listen on a port that something else already uses. Check that the server listens on the ports assigned in the network settings and that it is not started twice."
+      },
+      "disk_full": {
+        "title": "The disk is full",
+        "description": "The server could not write to its disk. Free up space by deleting old files, logs or backups, or increase the server's disk limit."
+      },
+      "segfault": {
+        "title": "The server process crashed",
+        "description": "The process was terminated by a segmentation fault. This usually points to a bug in the server software, a broken native library or incompatible game files."
+      },
+      "java_version": {
+        "title": "Wrong Java version",
+        "description": "The server or one of its mods was built for a newer Java version than the one in use. Select a newer Java version in the startup settings."
+      },
+      "missing_library": {
+        "title": "A system library is missing",
+        "description": "The server needs a shared library that is not installed in its image. Check that the server software matches the selected template and version."
+      },
+      "permission_denied": {
+        "title": "Permission denied",
+        "description": "The server was not allowed to read or write a file. Check the file permissions in the file manager."
+      },
+      "client_mod_ignored": {
+        "title": "Client-side mod: {{mod}}",
+        "description": "\"{{file}}\" only runs on the client, so the server skips it. This is not an error and will not stop your server. You can leave it, or remove it to keep your mods folder tidy."
+      },
+      "client_mod_unsupported": {
+        "title": "Mod not supported on servers: {{mod}}",
+        "description": "\"{{file}}\" is listed on Modrinth as not supported on servers. It may crash the server during startup or do nothing. Remove it from this server's mods folder if the server does not start; it belongs in your Minecraft client."
+      },
+      "duplicate_mod": {
+        "title": "Mod installed more than once: {{mod}}",
+        "description": "The mod is installed in several files ({{files}}). Loading a mod twice usually stops the server from starting. Keep one version and remove the others."
+      }
     }
   }
 }
