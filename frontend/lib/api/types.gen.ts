@@ -28,6 +28,34 @@ export type AgentRegistrationRequest = {
     csr: Array<number>;
 };
 
+export type AnalysisDetail = {
+    label: string;
+    value: string;
+};
+
+export type AnalysisFinding = {
+    code: FindingCode;
+    count: number;
+    lines: Array<FindingLine>;
+    params: {
+        [key: string]: string;
+    };
+    severity: FindingSeverity;
+    solutions: Array<string>;
+    source?: string | null;
+    title?: string | null;
+};
+
+export type AnalysisSource = {
+    kind: SourceKind;
+    path?: string | null;
+    status: SourceStatus;
+};
+
+export type AnalyzeServerPayload = {
+    console?: string | null;
+};
+
 export type ApiInstance = StoredInstance & {
     backend_auth_error?: string | null;
     database_count: number;
@@ -244,6 +272,35 @@ export type DomainCertificateInfo = {
     expires_at?: string | null;
     issued_at?: string | null;
 };
+
+export const FindingCode = {
+    MCLOGS: 'mclogs',
+    OUT_OF_MEMORY: 'out_of_memory',
+    PORT_IN_USE: 'port_in_use',
+    DISK_FULL: 'disk_full',
+    SEGFAULT: 'segfault',
+    JAVA_VERSION: 'java_version',
+    MISSING_LIBRARY: 'missing_library',
+    PERMISSION_DENIED: 'permission_denied',
+    CLIENT_MOD_IGNORED: 'client_mod_ignored',
+    CLIENT_MOD_UNSUPPORTED: 'client_mod_unsupported',
+    DUPLICATE_MOD: 'duplicate_mod'
+} as const;
+
+export type FindingCode = typeof FindingCode[keyof typeof FindingCode];
+
+export type FindingLine = {
+    content: string;
+    number: number;
+};
+
+export const FindingSeverity = {
+    ERROR: 'error',
+    WARNING: 'warning',
+    INFO: 'info'
+} as const;
+
+export type FindingSeverity = typeof FindingSeverity[keyof typeof FindingSeverity];
 
 export type Grant = {
     admin: number;
@@ -920,6 +977,26 @@ export type SetupNodeConfigRequest = {
 export const SortOrder = { ASC: 'asc', DESC: 'desc' } as const;
 
 export type SortOrder = typeof SortOrder[keyof typeof SortOrder];
+
+export const SourceKind = {
+    CONSOLE: 'console',
+    LOG: 'log',
+    CRASH_REPORT: 'crash_report',
+    MODS: 'mods',
+    MCLOGS: 'mclogs',
+    MODRINTH: 'modrinth'
+} as const;
+
+export type SourceKind = typeof SourceKind[keyof typeof SourceKind];
+
+export const SourceStatus = {
+    ANALYZED: 'analyzed',
+    MISSING: 'missing',
+    TOO_LARGE: 'too_large',
+    FAILED: 'failed'
+} as const;
+
+export type SourceStatus = typeof SourceStatus[keyof typeof SourceStatus];
 
 export type SshEndpointRequest = {
     host: string;
@@ -21437,6 +21514,197 @@ export type DeployServerResponses = {
 };
 
 export type DeployServerResponse = DeployServerResponses[keyof DeployServerResponses];
+
+export type ServerAnalysisData = {
+    body?: never;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The server ID
+         */
+        server_id: NanoId;
+    };
+    query?: never;
+    url: '/server/{server_id}/analysis';
+};
+
+export type ServerAnalysisErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Server not found
+     */
+    '404‎': {
+        error?: {
+            id?: 'server/not_found';
+            msg?: 'Server not found';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‌': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+    /**
+     * Cache operation failed
+     */
+    '500‍': {
+        error?: {
+            id?: 'cache/failure';
+            msg?: 'Cache operation failed';
+        };
+    };
+};
+
+export type ServerAnalysisError = ServerAnalysisErrors[keyof ServerAnalysisErrors];
+
+export type ServerAnalysisResponses = {
+    /**
+     * Success
+     */
+    200: null | {
+        analyzed_at: string;
+        details: Array<AnalysisDetail>;
+        findings: Array<AnalysisFinding>;
+        sources: Array<AnalysisSource>;
+    };
+};
+
+export type ServerAnalysisResponse = ServerAnalysisResponses[keyof ServerAnalysisResponses];
+
+export type AnalyzeServerData = {
+    body: AnalyzeServerPayload;
+    headers?: {
+        /**
+         * The api key
+         */
+        Authorization?: string;
+    };
+    path: {
+        /**
+         * The server ID
+         */
+        server_id: NanoId;
+    };
+    query?: never;
+    url: '/server/{server_id}/analysis';
+};
+
+export type AnalyzeServerErrors = {
+    /**
+     * Invalid authentication credentials
+     */
+    '401؜': {
+        error?: {
+            id?: 'auth/invalid';
+            msg?: 'Invalid authentication credentials';
+        };
+    };
+    /**
+     * You don't have the necessary permissions to perform this operation
+     */
+    '403᠎': {
+        error?: {
+            id?: 'auth/permission_denied';
+            msg?: 'You don\'t have the necessary permissions to perform this operation';
+        };
+    };
+    /**
+     * Server not found
+     */
+    '404‎': {
+        error?: {
+            id?: 'server/not_found';
+            msg?: 'Server not found';
+        };
+    };
+    /**
+     * Authentication storage is unreachable
+     */
+    '500​': {
+        error?: {
+            id?: 'auth/unreachable';
+            msg?: 'Authentication storage is unreachable';
+        };
+    };
+    /**
+     * Database operation failed
+     */
+    '500‌': {
+        error?: {
+            id?: 'db/failure';
+            msg?: 'Database operation failed';
+        };
+    };
+    /**
+     * Cache operation failed
+     */
+    '500‍': {
+        error?: {
+            id?: 'cache/failure';
+            msg?: 'Cache operation failed';
+        };
+    };
+    /**
+     * Server is currently in use
+     */
+    '503‏': {
+        error?: {
+            id?: 'server/unavailable';
+            msg?: 'Server is currently in use';
+        };
+    };
+};
+
+export type AnalyzeServerError = AnalyzeServerErrors[keyof AnalyzeServerErrors];
+
+export type AnalyzeServerResponses = {
+    /**
+     * Success
+     */
+    200: {
+        analyzed_at: string;
+        details: Array<AnalysisDetail>;
+        findings: Array<AnalysisFinding>;
+        sources: Array<AnalysisSource>;
+    };
+};
+
+export type AnalyzeServerResponse = AnalyzeServerResponses[keyof AnalyzeServerResponses];
 
 export type LoginDevData = {
     body?: never;
