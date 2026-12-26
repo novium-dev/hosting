@@ -52,6 +52,14 @@ export type AnalysisSource = {
     status: SourceStatus;
 };
 
+export const AnalysisTrigger = {
+    MANUAL: 'manual',
+    STOPPED: 'stopped',
+    STARTED: 'started'
+} as const;
+
+export type AnalysisTrigger = typeof AnalysisTrigger[keyof typeof AnalysisTrigger];
+
 export type AnalyzeServerPayload = {
     console?: string | null;
 };
@@ -21601,6 +21609,7 @@ export type ServerAnalysisResponses = {
         details: Array<AnalysisDetail>;
         findings: Array<AnalysisFinding>;
         sources: Array<AnalysisSource>;
+        trigger?: AnalysisTrigger;
     };
 };
 
@@ -21701,6 +21710,7 @@ export type AnalyzeServerResponses = {
         details: Array<AnalysisDetail>;
         findings: Array<AnalysisFinding>;
         sources: Array<AnalysisSource>;
+        trigger?: AnalysisTrigger;
     };
 };
 

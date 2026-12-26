@@ -2678,6 +2678,10 @@ export const deployServer = <ThrowOnError extends boolean = false>(options: Opti
  *
  *  The most recent analysis of this server, if one ran in the last week.<br/>
  * <br/>
+ * Besides manual runs, the backend analyses a server on its own when it<br/>
+ * stops and two minutes after each start, including restarts after a<br/>
+ * crash. Those runs cannot read the console and only check files.<br/>
+ * <br/>
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
  */
@@ -2697,7 +2701,8 @@ export const serverAnalysis = <ThrowOnError extends boolean = false>(options: Op
  * <br/>
  * A source that could not be read is listed with its status instead of<br/>
  * failing the analysis. The result is kept for a week and returned by<br/>
- * `GET /server/{id}/analysis`.<br/>
+ * `GET /server/{id}/analysis`. Refused while another analysis of the<br/>
+ * server is running.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `ServerPermissions::FILES_READ`.
