@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseAccess } from "@/lib/permissions";
 import {
   CalendarClock,
   Download,
@@ -150,12 +151,12 @@ export function DatabaseBackups({
   projectId,
   instanceId,
   database,
-  canManage,
+  can,
 }: {
   projectId: string;
   instanceId: string;
   database: DatabaseRef;
-  canManage: boolean;
+  can: DatabaseAccess;
 }) {
   const { t } = useTranslation();
   const path = {
@@ -229,7 +230,7 @@ export function DatabaseBackups({
   const downloadUrl = (backup: StoredBackup) =>
     client.buildUrl({
       baseUrl: client.getConfig().baseUrl,
-      url: "/project/{project_id}/instance/{instance_id}/database/{database_id}/backup/{backup_id}",
+      url: "/project/{project_id}/instances/{instance_id}/databases/{database_id}/backups/{backup_id}",
       path: { ...path, backup_id: backup.time },
     });
 
@@ -280,7 +281,7 @@ export function DatabaseBackups({
             </p>
           ) : null}
         </div>
-        {canManage ? (
+        {can.BACKUP_SCHEDULE ? (
           <Button
             type="button"
             variant="outline"
@@ -311,7 +312,7 @@ export function DatabaseBackups({
             </Badge>
           ) : null}
         </div>
-        {canManage ? (
+        {can.BACKUP_CREATE ? (
           <Button
             type="button"
             size="sm"
@@ -362,8 +363,8 @@ export function DatabaseBackups({
               <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                 {formatBytes(backup.size)}
               </span>
-              {canManage ? (
-                <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1">
+                {can.BACKUP_RESTORE ? (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -373,6 +374,8 @@ export function DatabaseBackups({
                   >
                     <RotateCcw className="size-4" />
                   </Button>
+                ) : null}
+                {can.BACKUP_DOWNLOAD ? (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -381,6 +384,8 @@ export function DatabaseBackups({
                   >
                     <Download className="size-4" />
                   </Button>
+                ) : null}
+                {can.BACKUP_MANAGE ? (
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
@@ -420,8 +425,8 @@ export function DatabaseBackups({
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>

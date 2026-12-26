@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseAccess } from "@/lib/permissions";
 import {
   createDatabaseAction,
   deleteDatabaseAction,
@@ -56,12 +57,12 @@ export type ProjectDatabase = ListInstanceDatabasesResponses[200][number];
 export function InstanceDatabases({
   projectId,
   instanceId,
-  canManage,
+  can,
   onChanged,
 }: {
   projectId: string;
   instanceId: string;
-  canManage: boolean;
+  can: DatabaseAccess;
   onChanged?: () => void;
 }) {
   const { t } = useTranslation();
@@ -97,7 +98,7 @@ export function InstanceDatabases({
   const exportUrl = (databaseId: string) =>
     client.buildUrl({
       baseUrl: client.getConfig().baseUrl,
-      url: "/project/{project_id}/instance/{instance_id}/database/{database_id}/export",
+      url: "/project/{project_id}/instances/{instance_id}/databases/{database_id}/export",
       path: {
         project_id: projectId,
         instance_id: instanceId,
@@ -166,7 +167,7 @@ export function InstanceDatabases({
               <p className="text-sm font-medium">
                 {t("project:databases.databasesCard.emptyTitle")}
               </p>
-              {canManage ? (
+              {can.MANAGE ? (
                 <Button type="button" onClick={() => setCreating(true)}>
                   <Plus className="size-4" />
                   {t("project:databases.databasesCard.createTrigger")}
@@ -182,7 +183,7 @@ export function InstanceDatabases({
                       count: data.length,
                     })}
                   </span>
-                  {canManage ? (
+                  {can.MANAGE ? (
                     <Button
                       type="button"
                       variant="ghost"
@@ -234,7 +235,7 @@ export function InstanceDatabases({
                       ].join(" · ")}
                     </p>
                   </div>
-                  {canManage ? (
+                  {can.EXPORT ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -244,7 +245,7 @@ export function InstanceDatabases({
                       {t("project:databases.databasesCard.export")}
                     </Button>
                   ) : null}
-                  {canManage ? (
+                  {can.MANAGE ? (
                     <Button
                       variant="ghost"
                       size="icon"
@@ -258,13 +259,15 @@ export function InstanceDatabases({
                   ) : null}
                 </div>
 
-                <DatabaseBackups
-                  key={selected.uuid}
-                  projectId={projectId}
-                  instanceId={instanceId}
-                  database={selected}
-                  canManage={canManage}
-                />
+                {can.BACKUP_VIEW ? (
+                  <DatabaseBackups
+                    key={selected.uuid}
+                    projectId={projectId}
+                    instanceId={instanceId}
+                    database={selected}
+                    can={can}
+                  />
+                ) : null}
               </div>
             </div>
           )}

@@ -44,8 +44,6 @@
       "updated": "API key updated"
     },
     "permissionsField": {
-      "instanceLabel": "Instance permissions",
-      "serverLabel": "Server permissions",
       "serverDescription": "Applied to every server the key's owner can access."
     }
   },

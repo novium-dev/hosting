@@ -1,9 +1,6 @@
 import { NotFoundView } from "@/components/not-found-view";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { IntegrityView } from "./integrity-view";
 
 export default function AdminIntegrityPage() {
@@ -12,9 +9,9 @@ export default function AdminIntegrityPage() {
   if (isLoading) return null;
 
   const canView = session
-    ? hasManagementPermission(
+    ? hasAdminPermission(
         session.user.permissions,
-        ManagementPermission.INTEGRITY_VIEW,
+        AdminPermission.INTEGRITY_VIEW,
       )
     : false;
 

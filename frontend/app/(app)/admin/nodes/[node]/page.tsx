@@ -34,10 +34,7 @@ import {
   type StorageUsageEntry,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { NodeGroupsManager } from "./node-groups-manager";
 import { NodePortsManager } from "./node-ports-manager";
 import { NodeSettingsCard } from "./node-settings-card";
@@ -94,10 +91,7 @@ export default function AdminNodeManagementPage() {
 
   const { data: session, isLoading } = authClient.useSession();
   const canView = session
-    ? hasManagementPermission(
-        session.user.permissions,
-        ManagementPermission.NODES_VIEW,
-      )
+    ? hasAdminPermission(session.user.permissions, AdminPermission.NODES_VIEW)
     : false;
 
   const { data: bundle } = useSWR(
@@ -133,9 +127,9 @@ export default function AdminNodeManagementPage() {
   const available = availableResponse.error
     ? {}
     : (availableResponse.data ?? {});
-  const canManageNodes = hasManagementPermission(
+  const canManageNodes = hasAdminPermission(
     session.user.permissions,
-    ManagementPermission.NODES_MANAGE,
+    AdminPermission.NODES_MANAGE,
   );
   const storages = storageRows(metrics);
   const serverStorages = storages.filter((row) => row.kind === "server");

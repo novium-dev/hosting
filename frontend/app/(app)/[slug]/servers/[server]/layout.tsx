@@ -17,11 +17,11 @@ import type { listRoutes, serverInfo } from "@/lib/api";
 import { useProject } from "@/hooks/use-project";
 import { useServerInfo, useServerRoutes } from "@/hooks/use-shared-queries";
 import {
-  hasManagementPermission,
-  hasServerPermission,
-  ManagementPermission,
-  mergePermissions,
+  AdminPermission,
   ServerPermission,
+  hasAdminPermission,
+  hasServerPermission,
+  mergeGrants,
 } from "@/lib/permissions";
 import { ModpackInstallBanner } from "@/components/server/modpack-install-banner";
 import { hasResourceSupport } from "@/lib/mod-browser/types";
@@ -72,7 +72,7 @@ export default function ServerLayout() {
     session != null &&
     project != null &&
     hasServerPermission(
-      mergePermissions(session.user.permissions, project.permissions),
+      mergeGrants(session.user.permissions, project.permissions),
       ServerPermission.ROUTES_VIEW,
     );
   const { data: routes } = useServerRoutes(canViewRoutes ? server : null);
@@ -132,33 +132,21 @@ export default function ServerLayout() {
   }
 
   const serverAddress = getServerAddress(serverData, routes);
-  const effectivePermissions = mergePermissions(
+  const effectivePermissions = mergeGrants(
     session.user.permissions,
     project.permissions,
   );
 
   const hasSuspensionBypassPermission =
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.SERVER_SUSPEND,
-    ) ||
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.LIMITS_BYPASS,
-    );
+    hasAdminPermission(effectivePermissions, AdminPermission.SERVER_SUSPEND) ||
+    hasAdminPermission(effectivePermissions, AdminPermission.LIMITS_BYPASS);
   const hasNodeMaintenanceBypassPermission =
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.NODES_MANAGE,
-    ) ||
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.LIMITS_BYPASS,
-    );
+    hasAdminPermission(effectivePermissions, AdminPermission.NODES_MANAGE) ||
+    hasAdminPermission(effectivePermissions, AdminPermission.LIMITS_BYPASS);
 
-  const canManageServers = hasManagementPermission(
+  const canManageServers = hasAdminPermission(
     effectivePermissions,
-    ManagementPermission.SERVER_MANAGE,
+    AdminPermission.SERVER_MANAGE,
   );
 
   const shouldBlockForSuspension =
@@ -227,7 +215,6 @@ export default function ServerLayout() {
         )}
 
         <Outlet />
-        {/* section content rendered by the routed child page */}
       </div>
     </MainLayout>
   );

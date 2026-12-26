@@ -14,6 +14,7 @@ use zelus::responses::{DocumentedResultResponse, FileResponse};
 use zelus::special::OptionalFromRequestParts;
 use zelus::types::{DataStream, DocumentedType};
 
+pub mod files;
 pub mod id;
 pub mod name;
 pub mod serde;

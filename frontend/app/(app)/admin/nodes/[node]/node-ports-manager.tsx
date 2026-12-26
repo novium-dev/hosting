@@ -65,7 +65,6 @@ type AvailablePortRangeValue = {
   exclude?: number[];
 };
 
-// [ { start: 1000, end: 10000, exclude: [] } ]
 type AvailablePortValue = {
   start: number;
   end: number;

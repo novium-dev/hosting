@@ -54,14 +54,13 @@ export const router = createBrowserRouter([
     children: [
       { path: "/error", element: <ErrorPage /> },
 
-      // Auth group: signin (redirects to onboarding if already signed in).
       {
         element: <AuthLayout />,
         children: [{ path: "/signin", element: <SigninPage /> }],
       },
       { path: "/onboarding", element: <OnboardingPage /> },
 
-      // Authenticated app group (auth guard lives in AppLayout).
+      // The auth guard lives in AppLayout.
       {
         element: <AppLayout />,
         children: [
@@ -128,7 +127,6 @@ export const router = createBrowserRouter([
         ],
       },
 
-      // Catch-all: render the styled 404 page for any unmatched URL.
       { path: "*", element: <NotFound /> },
     ],
   },

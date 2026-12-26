@@ -17,8 +17,7 @@ import { toast } from "sonner";
 import {
   setResourceStateAction,
   uninstallResourceAction,
-  updateAllResourcesAction,
-  updateResourceAction,
+  updateResourcesAction,
 } from "@/actions/mod-browser";
 import {
   AlertDialog,
@@ -317,14 +316,17 @@ export function ContentPanel({
       let changed = 0;
       for (const row of targets) {
         if (!row.managed || !row.update) continue;
-        const result = await updateResourceAction({
+        const result = await updateResourcesAction({
           serverId: ctx.serverId,
-          provider: row.managed.provider,
-          project: row.managed.project,
+          target: {
+            provider: row.managed.provider,
+            project: row.managed.project,
+          },
           allowPrerelease,
         });
-        if (result.serverError) {
-          toast.error(`${row.title}: ${result.serverError}`);
+        const failure = result.serverError ?? result.data?.[0]?.error;
+        if (failure) {
+          toast.error(`${row.title}: ${failure}`);
         } else {
           changed += 1;
         }
@@ -339,7 +341,7 @@ export function ContentPanel({
 
   const updateAll = () =>
     run(async () => {
-      const result = await updateAllResourcesAction({
+      const result = await updateResourcesAction({
         serverId: ctx.serverId,
         allowPrerelease,
       });

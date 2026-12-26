@@ -20,7 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { PermissionsField } from "@/components/permissions-field";
 import { MembershipExpiryField } from "./membership-expiry-field";
-import { ServerPermission } from "@/lib/permissions";
+import { EMPTY_GRANT, ProjectPermission, type Grant } from "@/lib/permissions";
 import { setProjectUserSchema } from "@/types/project-user.schema";
 import { Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -36,7 +36,7 @@ export function InviteMemberDialog({
   grantable,
 }: {
   projectId: string;
-  grantable: number;
+  grantable: Grant;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -47,7 +47,7 @@ export function InviteMemberDialog({
         defaultValues: {
           projectId,
           email: "",
-          permissions: ServerPermission.VIEW,
+          permissions: { ...EMPTY_GRANT, project: ProjectPermission.VIEW },
           expiresAt: null,
         },
       },
@@ -72,7 +72,7 @@ export function InviteMemberDialog({
         <UserPlus className="h-4 w-4" />
         {t("project:members.inviteDialog.trigger")}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("project:members.inviteDialog.title")}</DialogTitle>
           <DialogDescription>

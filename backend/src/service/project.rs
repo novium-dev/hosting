@@ -1,15 +1,11 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, Grant, ProjectPermissions};
 use crate::auth::user::normalize_email;
-use crate::db::project::ProjectId;
+use crate::db::project::{self, Member, Project, ProjectChanges, ProjectId, ProjectQuery};
+use crate::db::user;
 use crate::logo::{LOGO_MAX_BYTES, LogoFormat};
-use crate::service::api_key::with_dependencies;
-use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
-use crate::service::error_project_name_invalid::FromProjectNameInvalid;
-use crate::service::error_project_not_found::FromProjectNotFound;
-use crate::service::error_project_slug_invalid::FromProjectSlugInvalid;
 use crate::service::project::project_service_error::{
     CreateProjectError, DeleteProjectError, DeleteProjectLogoError, GetProjectError,
     ListProjectUsersError, RemoveProjectUserError, SetProjectLogoError, SetProjectUserError,
@@ -19,7 +15,6 @@ use crate::utils::name::display_name;
 use crate::utils::{PageSplit, PageSplitExtension as _, Paged, SortOrder, search_pattern};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, query, query_scalar};
 use tokio::io::AsyncReadExt as _;
 use tracing::{error, warn};
 use url::Url;
@@ -51,23 +46,13 @@ const RESERVED_SLUGS: &[&str] = &[
     "static",
 ];
 
-fn validate_slug<E: FromProjectSlugInvalid>(slug: &str) -> Result<(), E> {
-    let valid = !slug.is_empty()
+fn is_valid_slug(slug: &str) -> bool {
+    !slug.is_empty()
         && slug.len() <= SLUG_MAX_LENGTH
         && slug
             .chars()
             .all(|char| char.is_ascii_lowercase() || char.is_ascii_digit() || char == '-')
-        && !RESERVED_SLUGS.contains(&slug);
-
-    if valid {
-        Ok(())
-    } else {
-        Err(<E as FromProjectSlugInvalid>::from())
-    }
-}
-
-fn validate_name<E: FromProjectNameInvalid>(name: &str) -> Result<String, E> {
-    display_name(name).ok_or_else(<E as FromProjectNameInvalid>::from)
+        && !RESERVED_SLUGS.contains(&slug)
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -79,7 +64,22 @@ pub(crate) struct ProjectInfo {
     pub(crate) owner: i32,
     pub(crate) owner_username: String,
     pub(crate) server_count: i64,
-    pub(crate) permissions: i64,
+    pub(crate) permissions: Grant,
+}
+
+impl ProjectInfo {
+    fn new(project: Project, auth: &Authentication) -> Self {
+        Self {
+            permissions: auth.project_grant(project.id),
+            id: project.id,
+            slug: project.slug,
+            name: project.name,
+            logo_url: project.logo_url,
+            owner: project.owner,
+            owner_username: project.owner_username,
+            server_count: project.server_count,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -88,8 +88,21 @@ pub(crate) struct ProjectUserInfo {
     pub(crate) username: String,
     pub(crate) email: String,
     pub(crate) avatar_url: String,
-    pub(crate) permissions: i64,
+    pub(crate) permissions: Grant,
     pub(crate) expires_at: Option<DateTime<Utc>>,
+}
+
+impl From<Member> for ProjectUserInfo {
+    fn from(member: Member) -> Self {
+        Self {
+            id: member.id,
+            username: member.username,
+            email: member.email,
+            avatar_url: member.avatar_url.unwrap_or_default(),
+            permissions: member.permissions,
+            expires_at: member.expires_at,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -132,89 +145,21 @@ pub(crate) impl ProjectService for Backend {
         order: Option<SortOrder>,
     ) -> Result<Paged<ProjectInfo>, _> {
         let visibility = auth.visible_projects(own.unwrap_or_default());
-        let search = search_pattern(search);
-        let sort = sort.map_or("slug", ProjectSort::as_str);
-        let desc = order.unwrap_or_default().is_desc();
+        let filter = ProjectQuery {
+            visibility: &visibility,
+            search: search_pattern(search),
+            sort: sort.map_or("slug", ProjectSort::as_str),
+            desc: order.unwrap_or_default().is_desc(),
+        };
 
-        let projects = query!(
-            r#"SELECT
-                projects.id AS "id: ProjectId",
-                projects.slug,
-                projects.name,
-                projects.logo_url,
-                projects.owner,
-                users.username AS owner_username,
-                (SELECT COUNT(*) FROM servers WHERE servers.project = projects.id) AS "server_count!"
-             FROM projects
-             JOIN users ON users.id = projects.owner
-             WHERE (($1 AND NOT projects.id = ANY($2::text[])) OR (NOT $1 AND projects.id = ANY($2::text[])))
-               AND ($3::text IS NULL
-                    OR projects.name ILIKE $3
-                    OR projects.slug ILIKE $3
-                    OR projects.id ILIKE $3
-                    OR users.username ILIKE $3)
-             ORDER BY
-                CASE WHEN NOT $5 THEN CASE $4::text
-                    WHEN 'name' THEN lower(projects.name)
-                    WHEN 'owner' THEN lower(users.username)
-                    WHEN 'slug' THEN lower(projects.slug)
-                END END ASC,
-                CASE WHEN $5 THEN CASE $4::text
-                    WHEN 'name' THEN lower(projects.name)
-                    WHEN 'owner' THEN lower(users.username)
-                    WHEN 'slug' THEN lower(projects.slug)
-                END END DESC,
-                CASE WHEN $4::text = 'servers' AND NOT $5
-                    THEN (SELECT COUNT(*) FROM servers WHERE servers.project = projects.id)
-                END ASC,
-                CASE WHEN $4::text = 'servers' AND $5
-                    THEN (SELECT COUNT(*) FROM servers WHERE servers.project = projects.id)
-                END DESC,
-                projects.slug
-             LIMIT $6 OFFSET $7"#,
-            visibility.all_except,
-            &visibility.ids,
-            search,
-            sort,
-            desc,
-            page.map(PageSplit::sql_limit),
-            PageSplit::sql_offset(page),
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|project| {
-            let id = project.id;
-            ProjectInfo {
-                id,
-                slug: project.slug,
-                name: project.name,
-                logo_url: project.logo_url,
-                owner: project.owner,
-                owner_username: project.owner_username,
-                server_count: project.server_count,
-                permissions: auth.permissions::<ProjectPermissions, _>(id).bits(),
-            }
-        })
-        .collect::<Vec<_>>();
+        let projects: Vec<_> = project::list(&*self.database, &filter, page)
+            .await?
+            .into_iter()
+            .map(|project| ProjectInfo::new(project, &auth))
+            .collect();
 
         let total = if page.is_some() {
-            query_scalar!(
-                r#"SELECT COUNT(*) AS "count!"
-                 FROM projects
-                 JOIN users ON users.id = projects.owner
-                 WHERE (($1 AND NOT projects.id = ANY($2::text[])) OR (NOT $1 AND projects.id = ANY($2::text[])))
-                   AND ($3::text IS NULL
-                        OR projects.name ILIKE $3
-                        OR projects.slug ILIKE $3
-                        OR projects.id ILIKE $3
-                        OR users.username ILIKE $3)"#,
-                visibility.all_except,
-                &visibility.ids,
-                search,
-            )
-            .fetch_one(&*self.database)
-            .await?
+            project::count(&*self.database, &filter).await?
         } else {
             i64::try_from(projects.len()).unwrap_or(i64::MAX)
         };
@@ -223,11 +168,11 @@ pub(crate) impl ProjectService for Backend {
     }
 
     /// Creates a new project owned by the current user, or, with
-    /// [`ManagementPermissions::USER_MANAGE`], another user.
+    /// [`AdminPermissions::USER_MANAGE`], another user.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::USER_MANAGE`] if `owner` is set.
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`AdminPermissions::USER_MANAGE`] if `owner` is set.
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users create projects themselves.
     #[route("", method = PUT)]
     #[error(db::failure <- [sql:*], auth::{unreachable, permission_denied}, project::{slug_invalid, name_invalid}, user::not_found <- [sql:not_found])]
@@ -241,39 +186,28 @@ pub(crate) impl ProjectService for Backend {
         if !self.config.projects.self_creation {
             auth.require::<_, _, CreateProjectError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
-        validate_slug::<CreateProjectError>(&slug)?;
-        let name = validate_name::<CreateProjectError>(&name)?;
+        if !is_valid_slug(&slug) {
+            return Err(CreateProjectError::ProjectSlugInvalid);
+        }
+        let name = display_name(&name).ok_or(CreateProjectError::ProjectNameInvalid)?;
 
-        let owner = if let Some(owner) = owner {
-            auth.require::<_, _, CreateProjectError>((), ManagementPermissions::USER_MANAGE)?;
-
-            query_scalar!("SELECT id FROM users WHERE id = $1", owner)
-                .fetch_one(&*self.database)
-                .await?
-        } else {
-            match auth {
-                Authentication::User(user_auth) => user_auth.id,
-                _ => {
+        let owner = match owner {
+            Some(owner) => {
+                auth.require::<_, _, CreateProjectError>((), AdminPermissions::USER_MANAGE)?;
+                if !user::exists(&*self.database, owner).await? {
                     return Err(CreateProjectError::UserNotFound);
                 }
+                owner
             }
+            None => auth.user_id().ok_or(CreateProjectError::UserNotFound)?,
         };
 
         let id = ProjectId::generate();
-
-        query!(
-            "INSERT INTO projects (id, slug, name, owner) VALUES ($1, $2, $3, $4)",
-            &id,
-            slug,
-            name,
-            owner
-        )
-        .execute(&*self.database)
-        .await?;
+        project::insert(&*self.database, id, &slug, &name, owner).await?;
 
         Ok(id.to_string())
     }
@@ -286,14 +220,7 @@ pub(crate) impl ProjectService for Backend {
         #[special] _auth: Authentication,
         slug: String,
     ) -> Result<bool, _> {
-        let taken = query_scalar!(
-            r#"SELECT (COUNT(*) > 0) AS "taken!" FROM projects WHERE slug = $1"#,
-            slug
-        )
-        .fetch_one(&*self.database)
-        .await?;
-
-        Ok(taken)
+        Ok(project::slug_taken(&*self.database, &slug).await?)
     }
 
     /// Shows a project.
@@ -306,42 +233,20 @@ pub(crate) impl ProjectService for Backend {
     ) -> Result<ProjectInfo, _> {
         auth.require::<_, _, GetProjectError>(project_id, ProjectPermissions::VIEW)?;
 
-        let project = query!(
-            r#"SELECT
-                projects.id AS "id: ProjectId",
-                projects.slug,
-                projects.name,
-                projects.logo_url,
-                projects.owner,
-                users.username AS owner_username,
-                (SELECT COUNT(*) FROM servers WHERE servers.project = projects.id) AS "server_count!"
-             FROM projects
-             JOIN users ON users.id = projects.owner
-             WHERE projects.id = $1"#,
-            &project_id
-        )
-        .fetch_one(&*self.database)
-        .await?;
+        let project = project::find(&*self.database, project_id)
+            .await?
+            .ok_or(GetProjectError::ProjectNotFound)?;
 
-        Ok(ProjectInfo {
-            id: project.id,
-            slug: project.slug,
-            name: project.name,
-            logo_url: project.logo_url,
-            owner: project.owner,
-            owner_username: project.owner_username,
-            server_count: project.server_count,
-            permissions: auth.permissions::<ProjectPermissions, _>(project_id).bits(),
-        })
+        Ok(ProjectInfo::new(project, &auth))
     }
 
     /// Updates project metadata.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] to change the
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] to change the
     /// name or the slug if this instance does not let users rename their own projects.
-    /// Only the current owner or a holder of [`ManagementPermissions::USER_MANAGE`]
+    /// Only the current owner or a holder of [`AdminPermissions::USER_MANAGE`]
     /// may transfer the ownership.
     #[route("/{project_id}", method = PATCH)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found <- [sql:not_found], slug_invalid, name_invalid}, user::not_found <- [sql:foreign_key])]
@@ -353,75 +258,38 @@ pub(crate) impl ProjectService for Backend {
         name: Option<String>,
         owner: Option<i32>,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateProjectError>(project_id, ProjectPermissions::ADMIN_MANAGEMENT)?;
+        auth.require::<_, _, UpdateProjectError>(project_id, ProjectPermissions::SETTINGS_MANAGE)?;
 
         if !self.config.projects.self_update && (slug.is_some() || name.is_some()) {
             auth.require::<_, _, UpdateProjectError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
-        if let Some(slug) = slug.as_deref() {
-            validate_slug::<UpdateProjectError>(slug)?;
+        if slug.as_deref().is_some_and(|slug| !is_valid_slug(slug)) {
+            return Err(UpdateProjectError::ProjectSlugInvalid);
         }
 
         let name = name
-            .as_deref()
-            .map(validate_name::<UpdateProjectError>)
+            .map(|name| display_name(&name).ok_or(UpdateProjectError::ProjectNameInvalid))
             .transpose()?;
 
-        if owner.is_some()
-            && !auth.has((), ManagementPermissions::USER_MANAGE)
-            && auth.user_id() != Some(project_owner::<UpdateProjectError>(self, project_id).await?)
-        {
-            return Err(<UpdateProjectError as FromAuthPermissionDenied>::from());
+        if owner.is_some() && !auth.has((), AdminPermissions::USER_MANAGE) {
+            let current = project::owner(&*self.database, project_id)
+                .await?
+                .ok_or(UpdateProjectError::ProjectNotFound)?;
+            if auth.user_id() != Some(current) {
+                return Err(UpdateProjectError::AuthPermissionDenied);
+            }
         }
 
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                if let Some(owner) = owner {
-                    query!(
-                        "UPDATE projects SET owner = $1 WHERE id = $2",
-                        owner,
-                        &project_id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-                }
-
-                if let Some(slug) = slug {
-                    query!(
-                        "UPDATE projects SET slug = $1 WHERE id = $2",
-                        slug,
-                        &project_id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-                }
-
-                if let Some(name) = name {
-                    query!(
-                        "UPDATE projects SET name = $1 WHERE id = $2",
-                        name,
-                        &project_id
-                    )
-                    .execute(&mut **tx)
-                    .await?;
-                }
-
-                query!(
-                    r#"SELECT id AS "id: ProjectId" FROM projects WHERE id = $1"#,
-                    &project_id
-                )
-                .fetch_one(&mut **tx)
-                .await?;
-
-                Ok(())
-            })
-        })
-        .await
+        let changes = ProjectChanges { slug, name, owner };
+        if project::update(&*self.database, project_id, changes).await? {
+            Ok(())
+        } else {
+            Err(UpdateProjectError::ProjectNotFound)
+        }
     }
 
     /// Deletes an empty project.
@@ -432,15 +300,11 @@ pub(crate) impl ProjectService for Backend {
         #[special] auth: Authentication,
         project_id: ProjectId,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteProjectError>(project_id, ProjectPermissions::ADMIN_MANAGEMENT)?;
+        auth.require::<_, _, DeleteProjectError>(project_id, ProjectPermissions::SETTINGS_MANAGE)?;
 
-        let logo_url = query_scalar!(
-            "DELETE FROM projects WHERE id = $1 RETURNING logo_url",
-            &project_id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .ok_or(DeleteProjectError::ProjectNotFound)?;
+        let logo_url = project::delete(&*self.database, project_id)
+            .await?
+            .ok_or(DeleteProjectError::ProjectNotFound)?;
 
         remove_stored_logo(self, project_id, logo_url).await;
 
@@ -451,8 +315,8 @@ pub(crate) impl ProjectService for Backend {
     /// trusted logo URLs.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users update their own projects.
     #[route("/{project_id}/logo", method = PUT)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, logo_url_untrusted})]
@@ -462,15 +326,12 @@ pub(crate) impl ProjectService for Backend {
         project_id: ProjectId,
         payload: SetProjectLogo,
     ) -> Result<(), _> {
-        auth.require::<_, _, SetProjectLogoError>(
-            project_id,
-            ProjectPermissions::ADMIN_MANAGEMENT,
-        )?;
+        auth.require::<_, _, SetProjectLogoError>(project_id, ProjectPermissions::SETTINGS_MANAGE)?;
 
         if !self.config.projects.self_update {
             auth.require::<_, _, SetProjectLogoError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
@@ -480,7 +341,10 @@ pub(crate) impl ProjectService for Backend {
             return Err(SetProjectLogoError::ProjectLogoUrlUntrusted);
         }
 
-        replace_project_logo::<SetProjectLogoError>(self, project_id, Some(&payload.url)).await
+        replace_logo(self, project_id, Some(&payload.url))
+            .await?
+            .then_some(())
+            .ok_or(SetProjectLogoError::ProjectNotFound)
     }
 
     /// Uploads an image as the project logo and returns its URL.
@@ -488,8 +352,8 @@ pub(crate) impl ProjectService for Backend {
     /// The request body is the raw image: PNG, JPEG, GIF or WebP, at most 2 MiB.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users update their own projects.
     #[route("/{project_id}/logo", method = POST)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, logo_invalid, logo_upload_disabled, logo_storage_failure})]
@@ -501,13 +365,13 @@ pub(crate) impl ProjectService for Backend {
     ) -> Result<String, _> {
         auth.require::<_, _, UploadProjectLogoError>(
             project_id,
-            ProjectPermissions::ADMIN_MANAGEMENT,
+            ProjectPermissions::SETTINGS_MANAGE,
         )?;
 
         if !self.config.projects.self_update {
             auth.require::<_, _, UploadProjectLogoError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
@@ -517,7 +381,9 @@ pub(crate) impl ProjectService for Backend {
             .upload
             .as_ref()
             .ok_or(UploadProjectLogoError::ProjectLogoUploadDisabled)?;
-        ensure_project_exists::<UploadProjectLogoError>(self, project_id).await?;
+        if !project::exists(&*self.database, project_id).await? {
+            return Err(UploadProjectLogoError::ProjectNotFound);
+        }
 
         let limit = u64::try_from(LOGO_MAX_BYTES).unwrap_or(u64::MAX);
         let mut content = Vec::new();
@@ -540,7 +406,9 @@ pub(crate) impl ProjectService for Backend {
                 UploadProjectLogoError::ProjectLogoStorageFailure
             })?;
 
-        replace_project_logo::<UploadProjectLogoError>(self, project_id, Some(&url)).await?;
+        if !replace_logo(self, project_id, Some(&url)).await? {
+            return Err(UploadProjectLogoError::ProjectNotFound);
+        }
 
         Ok(url)
     }
@@ -548,8 +416,8 @@ pub(crate) impl ProjectService for Backend {
     /// Removes the project logo.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::ADMIN_MANAGEMENT`].
-    /// Requires [`ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS`] if this
+    /// Requires [`ProjectPermissions::SETTINGS_MANAGE`].
+    /// Requires [`AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS`] if this
     /// instance does not let users update their own projects.
     #[route("/{project_id}/logo", method = DELETE)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::not_found)]
@@ -560,17 +428,20 @@ pub(crate) impl ProjectService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteProjectLogoError>(
             project_id,
-            ProjectPermissions::ADMIN_MANAGEMENT,
+            ProjectPermissions::SETTINGS_MANAGE,
         )?;
 
         if !self.config.projects.self_update {
             auth.require::<_, _, DeleteProjectLogoError>(
                 (),
-                ManagementPermissions::BYPASS_INSTANCE_RESTRICTIONS,
+                AdminPermissions::INSTANCE_RESTRICTIONS_BYPASS,
             )?;
         }
 
-        replace_project_logo::<DeleteProjectLogoError>(self, project_id, None).await
+        replace_logo(self, project_id, None)
+            .await?
+            .then_some(())
+            .ok_or(DeleteProjectLogoError::ProjectNotFound)
     }
 
     /// Lists project members.
@@ -582,60 +453,20 @@ pub(crate) impl ProjectService for Backend {
         #[special] mut page: Option<PageSplit>,
         project_id: ProjectId,
     ) -> Result<Paged<ProjectUserInfo>, _> {
-        auth.require::<_, _, ListProjectUsersError>(project_id, ProjectPermissions::USER_VIEW)?;
-        ensure_project_exists::<ListProjectUsersError>(self, project_id).await?;
+        auth.require::<_, _, ListProjectUsersError>(project_id, ProjectPermissions::MEMBERS_VIEW)?;
 
-        let owner = query!(
-            "SELECT
-                users.id,
-                users.username,
-                users.email,
-                users.avatar_url
-             FROM projects
-             JOIN users ON users.id = projects.owner
-             WHERE projects.id = $1",
-            &project_id
-        )
-        .fetch_one(&*self.database)
-        .await?;
+        if !project::exists(&*self.database, project_id).await? {
+            return Err(ListProjectUsersError::ProjectNotFound);
+        }
 
-        let project_users = query!(
-            r#"SELECT
-                users.id,
-                users.username,
-                users.email,
-                users.avatar_url,
-                project_users.permissions,
-                project_users.expires_at
-             FROM project_users
-             JOIN users ON users.id = project_users."user"
-             JOIN projects ON projects.id = project_users.project
-            WHERE project_users.project = $1
-              AND project_users."user" != projects.owner
-              AND (project_users.expires_at IS NULL OR project_users.expires_at > now())"#,
-            &project_id,
-        )
-        .fetch_all(&*self.database)
-        .await?;
+        let owner = project::owner_member(&*self.database, project_id).await?;
+        let members = project::members(&*self.database, project_id).await?;
 
-        Ok(core::iter::once(ProjectUserInfo {
-            id: owner.id,
-            username: owner.username,
-            email: owner.email,
-            avatar_url: owner.avatar_url.unwrap_or_default(),
-            permissions: ProjectPermissions::all().bits() | ServerPermissions::all().bits(),
-            expires_at: None,
-        })
-        .chain(project_users.into_iter().map(|user| ProjectUserInfo {
-            id: user.id,
-            username: user.username,
-            email: user.email,
-            avatar_url: user.avatar_url.unwrap_or_default(),
-            permissions: user.permissions,
-            expires_at: user.expires_at,
-        }))
-        .apply_pagesplit(&mut page)
-        .collect_paged(page))
+        Ok(core::iter::once(owner)
+            .chain(members)
+            .map(ProjectUserInfo::from)
+            .apply_pagesplit(&mut page)
+            .collect_paged(page))
     }
 
     /// Sets project permissions for a user, identified by email.
@@ -645,7 +476,7 @@ pub(crate) impl ProjectService for Backend {
     /// always holds every permission and cannot be changed.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::USER_EDIT`]. Both the granted permissions
+    /// Requires [`ProjectPermissions::MEMBERS_MANAGE`]. Both the granted permissions
     /// and the member's current ones may never exceed your own.
     #[route("/{project_id}/users", method = PUT)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, expiry_invalid, owner_immutable}, user::not_found <- [sql:not_found])]
@@ -654,44 +485,40 @@ pub(crate) impl ProjectService for Backend {
         #[special] auth: Authentication,
         project_id: ProjectId,
         email: String,
-        permissions: i64,
+        permissions: Grant,
         expires_at: Option<DateTime<Utc>>,
     ) -> Result<(), _> {
-        auth.require::<_, _, SetProjectUserError>(project_id, ProjectPermissions::USER_EDIT)?;
-        let owner = project_owner::<SetProjectUserError>(self, project_id).await?;
+        auth.require::<_, _, SetProjectUserError>(project_id, ProjectPermissions::MEMBERS_MANAGE)?;
+        let owner = project::owner(&*self.database, project_id)
+            .await?
+            .ok_or(SetProjectUserError::ProjectNotFound)?;
 
         if expires_at.is_some_and(|expires_at| expires_at <= Utc::now()) {
             return Err(SetProjectUserError::ProjectExpiryInvalid);
         }
 
-        let user_id = query_scalar!(
-            "SELECT id FROM users WHERE email = $1",
-            normalize_email(&email)
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .ok_or(SetProjectUserError::UserNotFound)?;
+        let user_id = user::id_by_email(&*self.database, &normalize_email(&email))
+            .await?
+            .ok_or(SetProjectUserError::UserNotFound)?;
 
         if user_id == owner {
             return Err(SetProjectUserError::ProjectOwnerImmutable);
         }
 
-        let permissions = with_dependencies(permissions) & MEMBER_SCOPE;
-        ensure_grantable::<SetProjectUserError>(&auth, project_id, permissions)?;
-        ensure_member_grantable::<SetProjectUserError>(self, &auth, project_id, user_id).await?;
+        let ceiling = auth.project_grant(project_id);
+        let permissions = permissions.with_dependencies().project_scoped();
+        let current = project::member_grant(&*self.database, project_id, user_id).await?;
+        if !ceiling.contains(permissions) || !ceiling.contains(current) {
+            return Err(SetProjectUserError::AuthPermissionDenied);
+        }
 
-        query!(
-            r#"INSERT INTO project_users ("user", project, permissions, expires_at)
-             VALUES ($1, $2, $3, $4)
-             ON CONFLICT ("user", project) DO UPDATE SET
-                permissions = EXCLUDED.permissions,
-                expires_at = EXCLUDED.expires_at"#,
+        project::set_member(
+            &*self.database,
+            project_id,
             user_id,
-            &project_id,
             permissions,
-            expires_at
+            expires_at,
         )
-        .execute(&*self.database)
         .await?;
 
         Ok(())
@@ -702,7 +529,7 @@ pub(crate) impl ProjectService for Backend {
     /// The project owner cannot be removed.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::USER_EDIT`]. The member's permissions may
+    /// Requires [`ProjectPermissions::MEMBERS_MANAGE`]. The member's permissions may
     /// never exceed your own.
     #[route("/{project_id}/users/{user_id}", method = DELETE)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, owner_immutable})]
@@ -712,108 +539,44 @@ pub(crate) impl ProjectService for Backend {
         project_id: ProjectId,
         user_id: i32,
     ) -> Result<(), _> {
-        auth.require::<_, _, RemoveProjectUserError>(project_id, ProjectPermissions::USER_EDIT)?;
+        auth.require::<_, _, RemoveProjectUserError>(
+            project_id,
+            ProjectPermissions::MEMBERS_MANAGE,
+        )?;
 
-        if project_owner::<RemoveProjectUserError>(self, project_id).await? == user_id {
+        let owner = project::owner(&*self.database, project_id)
+            .await?
+            .ok_or(RemoveProjectUserError::ProjectNotFound)?;
+        if owner == user_id {
             return Err(RemoveProjectUserError::ProjectOwnerImmutable);
         }
 
-        ensure_member_grantable::<RemoveProjectUserError>(self, &auth, project_id, user_id).await?;
+        let current = project::member_grant(&*self.database, project_id, user_id).await?;
+        if !auth.project_grant(project_id).contains(current) {
+            return Err(RemoveProjectUserError::AuthPermissionDenied);
+        }
 
-        query!(
-            r#"DELETE FROM project_users WHERE project = $1 AND "user" = $2"#,
-            &project_id,
-            user_id
-        )
-        .execute(&*self.database)
-        .await?;
+        project::remove_member(&*self.database, project_id, user_id).await?;
 
         Ok(())
     }
 }
 
-const MEMBER_SCOPE: i64 = ProjectPermissions::all().bits() | ServerPermissions::all().bits();
-
-fn ensure_grantable<E: FromAuthPermissionDenied>(
-    auth: &Authentication,
-    project_id: ProjectId,
-    permissions: i64,
-) -> Result<(), E> {
-    let allowed = auth.permissions::<ProjectPermissions, _>(project_id).bits() & MEMBER_SCOPE;
-
-    if permissions & MEMBER_SCOPE & !allowed == 0 {
-        Ok(())
-    } else {
-        Err(<E as FromAuthPermissionDenied>::from())
-    }
-}
-
-async fn ensure_member_grantable<E: From<sqlx::Error> + FromAuthPermissionDenied>(
-    backend: &Backend,
-    auth: &Authentication,
-    project_id: ProjectId,
-    user_id: i32,
-) -> Result<(), E> {
-    let current = query_scalar!(
-        r#"SELECT permissions FROM project_users WHERE project = $1 AND "user" = $2"#,
-        &project_id,
-        user_id
-    )
-    .fetch_optional(&*backend.database)
-    .await?
-    .unwrap_or_default();
-
-    ensure_grantable::<E>(auth, project_id, current)
-}
-
-async fn project_owner<E: From<sqlx::Error> + FromProjectNotFound>(
-    backend: &Backend,
-    project_id: ProjectId,
-) -> Result<i32, E> {
-    query_scalar!("SELECT owner FROM projects WHERE id = $1", &project_id)
-        .fetch_optional(&*backend.database)
-        .await?
-        .ok_or_else(<E as FromProjectNotFound>::from)
-}
-
-async fn ensure_project_exists<E: From<sqlx::Error> + FromProjectNotFound>(
-    backend: &Backend,
-    project_id: ProjectId,
-) -> Result<(), E> {
-    let exists = query_scalar!(
-        r#"SELECT (COUNT(*) > 0) AS "exists!" FROM projects WHERE id = $1"#,
-        &project_id
-    )
-    .fetch_one(&*backend.database)
-    .await?;
-
-    if exists {
-        Ok(())
-    } else {
-        Err(<E as FromProjectNotFound>::from())
-    }
-}
-
-async fn replace_project_logo<E: From<sqlx::Error> + FromProjectNotFound>(
+async fn replace_logo(
     backend: &Backend,
     project_id: ProjectId,
     logo_url: Option<&str>,
-) -> Result<(), E> {
-    let previous = query_scalar!(
-        r#"UPDATE projects SET logo_url = $1 WHERE id = $2
-         RETURNING (SELECT logo_url FROM projects WHERE id = $2) AS "previous""#,
-        logo_url,
-        &project_id
-    )
-    .fetch_optional(&*backend.database)
-    .await?
-    .ok_or_else(<E as FromProjectNotFound>::from)?;
+) -> Result<bool, sqlx::Error> {
+    let Some(previous) = project::replace_logo(&*backend.database, project_id, logo_url).await?
+    else {
+        return Ok(false);
+    };
 
     if previous.as_deref() != logo_url {
         remove_stored_logo(backend, project_id, previous).await;
     }
 
-    Ok(())
+    Ok(true)
 }
 
 async fn remove_stored_logo(backend: &Backend, project_id: ProjectId, logo_url: Option<String>) {

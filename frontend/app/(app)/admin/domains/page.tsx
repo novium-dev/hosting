@@ -1,9 +1,6 @@
 import { NotFoundView } from "@/components/not-found-view";
 import { authClient } from "@/lib/auth-client";
-import {
-  ManagementPermission,
-  hasManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 import { AdminDomainsView } from "./domains-view";
 
 export default function AdminDomainsPage() {
@@ -13,10 +10,7 @@ export default function AdminDomainsPage() {
 
   if (
     !session ||
-    !hasManagementPermission(
-      session.user.permissions,
-      ManagementPermission.DOMAINS_VIEW,
-    )
+    !hasAdminPermission(session.user.permissions, AdminPermission.DOMAINS_VIEW)
   ) {
     return <NotFoundView />;
   }

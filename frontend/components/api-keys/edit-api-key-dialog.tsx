@@ -1,5 +1,6 @@
 "use client";
 
+import type { Grant } from "@/lib/permissions";
 import { updateApiKeyAction } from "@/actions/api-keys";
 import { ApiKeyPermissionsField } from "@/components/api-keys/api-key-permissions-field";
 import type { ApiKey } from "@/components/api-keys/api-keys-table";
@@ -31,7 +32,7 @@ import { useTranslation } from "react-i18next";
 interface EditApiKeyDialogProps {
   apiKey: ApiKey | null;
   /** The viewer's permissions in the key's project, when known. */
-  projectPermissions?: number;
+  projectPermissions?: Grant;
   /** Update through the admin route, which can reach other users' keys. */
   admin?: boolean;
   open: boolean;
@@ -49,7 +50,7 @@ export function EditApiKeyDialog({
 }: EditApiKeyDialogProps) {
   const { t } = useTranslation();
   const grantable = useGrantablePermissions(
-    apiKey?.project ? (projectPermissions ?? 0) : undefined,
+    apiKey?.project ? projectPermissions : undefined,
   );
   const { form, action, handleSubmitWithAction, resetFormAndAction } =
     useHookFormAction(updateApiKeyAction, zodResolver(updateApiKeySchema), {
@@ -58,7 +59,7 @@ export function EditApiKeyDialog({
         defaultValues: {
           id: apiKey?.id ?? 0,
           name: apiKey?.name ?? "",
-          permissions: apiKey?.permissions ?? 0,
+          permissions: apiKey?.permissions,
           admin,
         },
       },
@@ -90,7 +91,7 @@ export function EditApiKeyDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("project:apiKeys.editDialog.title")}</DialogTitle>
           <DialogDescription>
@@ -121,9 +122,7 @@ export function EditApiKeyDialog({
               name="permissions"
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
-                  {apiKey?.project ? (
-                    <FieldTitle>{t("common:labels.permissions")}</FieldTitle>
-                  ) : null}
+                  <FieldTitle>{t("common:labels.permissions")}</FieldTitle>
                   <ApiKeyPermissionsField
                     scoped={Boolean(apiKey?.project)}
                     value={field.value}

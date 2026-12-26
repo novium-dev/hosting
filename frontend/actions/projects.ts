@@ -9,10 +9,7 @@ import {
   updateProjectNameSchema,
   updateProjectSlugSchema,
 } from "@/types/project.schema";
-import {
-  hasManagementPermission,
-  ManagementPermission,
-} from "@/lib/permissions";
+import { AdminPermission, hasAdminPermission } from "@/lib/permissions";
 
 export const createProjectAction = authActionClient
   .inputSchema(createProjectSchema)
@@ -76,10 +73,7 @@ export const getAllProjectsAction = authActionClient.action(async () => {
   }
 
   if (
-    !hasManagementPermission(
-      session.user.permissions,
-      ManagementPermission.SERVER_MANAGE,
-    )
+    !hasAdminPermission(session.user.permissions, AdminPermission.SERVER_MANAGE)
   ) {
     throw new Error("Forbidden");
   }

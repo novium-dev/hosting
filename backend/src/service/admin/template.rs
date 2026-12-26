@@ -1,6 +1,7 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
+use crate::db::server;
 use crate::db::server::resync::{ServerResyncPreview, ServerResyncResult, ServerResyncStatus};
 use crate::service::admin::template::template_admin_service_error::{
     ListTemplateUsageError, PreviewTemplateResyncError, RefreshTemplateCacheError,
@@ -10,8 +11,6 @@ use crate::service::template::*;
 use crate::service::*;
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
-use sqlx::query;
-use std::collections::HashMap;
 use tracing::error;
 use zelus::service;
 
@@ -49,22 +48,16 @@ pub(crate) impl TemplateAdminService for Backend {
     /// Lists every template with the number of servers running it.
     ///
     /// # Permissions
-    /// Requires `ManagementPermissions::SERVER_MANAGE`.
+    /// Requires `AdminPermissions::SERVER_MANAGE`.
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_template_usage(
         &self,
         #[special] auth: Authentication,
     ) -> Result<Vec<TemplateUsageInfo>, _> {
-        auth.require::<_, _, ListTemplateUsageError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, ListTemplateUsageError>((), AdminPermissions::SERVER_MANAGE)?;
 
-        let mut counts: HashMap<String, i64> =
-            query!(r#"SELECT template, COUNT(*) AS "servers!" FROM servers GROUP BY template"#)
-                .fetch_all(&*self.database)
-                .await?
-                .into_iter()
-                .map(|row| (row.template, row.servers))
-                .collect();
+        let mut counts = server::template_counts(&*self.database).await?;
 
         let mut templates: Vec<_> = self
             .templates
@@ -96,15 +89,15 @@ pub(crate) impl TemplateAdminService for Backend {
     /// whose template no longer exists.
     ///
     /// # Permissions
-    /// Requires `ManagementPermissions::SERVER_MANAGE`.
-    #[route("/resync", method = GET, query = [template])]
+    /// Requires `AdminPermissions::SERVER_MANAGE`.
+    #[route("/resync/preview", method = GET, query = [template])]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], template::not_found)]
     async fn preview_template_resync(
         &self,
         #[special] auth: Authentication,
         template: Option<String>,
     ) -> Result<Vec<ServerResyncPreview>, _> {
-        auth.require::<_, _, PreviewTemplateResyncError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, PreviewTemplateResyncError>((), AdminPermissions::SERVER_MANAGE)?;
 
         if let Some(template) = template.as_deref()
             && !self.templates.read().await.contains_key(template)
@@ -125,7 +118,7 @@ pub(crate) impl TemplateAdminService for Backend {
     /// cycles the servers that are running so it applies immediately.
     ///
     /// # Permissions
-    /// Requires `ManagementPermissions::SERVER_MANAGE`.
+    /// Requires `AdminPermissions::SERVER_MANAGE`.
     #[route("/resync", method = POST)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], template::not_found)]
     async fn resync_template(
@@ -134,7 +127,7 @@ pub(crate) impl TemplateAdminService for Backend {
         template: Option<String>,
         restart: Option<bool>,
     ) -> Result<ResyncReport, _> {
-        auth.require::<_, _, ResyncTemplateError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, ResyncTemplateError>((), AdminPermissions::SERVER_MANAGE)?;
 
         if let Some(template) = template.as_deref()
             && !self.templates.read().await.contains_key(template)
@@ -172,7 +165,7 @@ pub(crate) impl TemplateAdminService for Backend {
     /// individually — one that fails to refresh never stops the rest.
     ///
     /// # Permissions
-    /// Requires `ManagementPermissions::SERVER_MANAGE`.
+    /// Requires `AdminPermissions::SERVER_MANAGE`.
     #[route("/cache/refresh", method = POST)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], template::not_found)]
     async fn refresh_template_cache(
@@ -180,7 +173,7 @@ pub(crate) impl TemplateAdminService for Backend {
         #[special] auth: Authentication,
         payload: RefreshTemplateCachePayload,
     ) -> Result<Vec<TemplateCacheRefreshResult>, _> {
-        auth.require::<_, _, RefreshTemplateCacheError>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, RefreshTemplateCacheError>((), AdminPermissions::SERVER_MANAGE)?;
 
         let templates: Vec<_> = {
             let templates = self.templates.read().await;

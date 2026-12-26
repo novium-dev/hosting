@@ -1,5 +1,6 @@
 "use client";
 
+import type { DatabaseAccess } from "@/lib/permissions";
 import {
   createUserAction,
   deleteUserAction,
@@ -169,11 +170,11 @@ function GrantsCell({
 export function InstanceUsers({
   projectId,
   instanceId,
-  canManage,
+  can,
 }: {
   projectId: string;
   instanceId: string;
-  canManage: boolean;
+  can: DatabaseAccess;
 }) {
   const { t } = useTranslation();
   const [creating, setCreating] = useState(false);
@@ -258,7 +259,7 @@ export function InstanceUsers({
             </CardDescription>
           </div>
 
-          {canManage ? (
+          {can.USERS_MANAGE ? (
             <div>
               <Button type="button" onClick={() => setCreating(true)}>
                 <Plus className="size-4" />
@@ -313,7 +314,7 @@ export function InstanceUsers({
                         <ConnectionCell user={user} />
                       </TableCell>
                       <TableCell>
-                        {canManage ? (
+                        {can.USERS_MANAGE ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger
                               render={<Button variant="ghost" size="icon" />}

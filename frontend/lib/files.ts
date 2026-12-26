@@ -9,7 +9,6 @@ export enum FileMode {
   SOCK = 0xc000,
 }
 
-// bitflags system
 export function modeToType(mode: number): FileMode {
   return mode & 0xf000;
 }

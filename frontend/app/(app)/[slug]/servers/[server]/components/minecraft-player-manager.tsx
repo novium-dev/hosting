@@ -279,8 +279,7 @@ export function MinecraftPlayerManager({
 
     try {
       const options = {
-        path: { server_id: serverId },
-        query: { user: player.name },
+        path: { server_id: serverId, player: player.name },
       };
       const response =
         action === "ban"

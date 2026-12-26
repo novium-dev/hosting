@@ -1,13 +1,12 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
 use crate::cluster::{JOB_LOCK_TTL, JOB_RETENTION};
 use crate::db::server::resources::{
     ModpackFileRecord, ModpackRecord, delete_installed_files, delete_modpack, get_modpack,
     list_installed, replace_modpack,
 };
-use crate::db::server::resync::is_running_label;
 use crate::db::server::{Server, ServerId};
 use crate::resources::modpack::{
     CURSEFORGE_MANIFEST, MODRINTH_INDEX, Modpack, ModpackFile, OVERRIDES_DIR, PackLoader,
@@ -18,19 +17,18 @@ use crate::resources::{
     ProjectDetails, ResourceError, ResourceKind, ResourceLoader, ResourceProvider, ResourceType,
     ResourceVersion, ResourceVersionType, safe_page_url, sanitize_file_name,
 };
-use crate::service::backup::backup_limit_reached;
 use crate::service::modpack::modpack_service_error::{
     InstallModpackError, ModpackStatusError, ModpackVersionsError, UnlinkModpackError,
 };
+use crate::service::resource::{base_file_name, disabled_name, is_resource_file};
 use crate::service::server::BuildPushError;
 use crate::templates::Template as _;
 use crate::templates::games::minecraft::{
     MinecraftServerExtra, MinecraftServerModification, MinecraftTemplate,
 };
 use crate::utils::FileResponseExtension as _;
-use daemon_common::service::backup::backup_service_error::{
-    ServerCreateBackupOrderError, ServerListBackupsError,
-};
+use crate::utils::files::is_directory;
+use daemon_common::service::backup::backup_service_error::ServerCreateBackupOrderError;
 use daemon_common::service::files::files_service_error::{
     ServerCreateDirectoryError, ServerDeleteFileError, ServerDownloadFileError,
     ServerListFilesError, ServerUnpackArchiveError, ServerWriteFileByUrlError,
@@ -63,12 +61,6 @@ const DOWNLOAD_ATTEMPTS: u32 = 3;
 const PARALLEL_DOWNLOADS: usize = 6;
 
 const HASH_CHUNK_BYTES: usize = 0x0001_0000;
-
-const DISABLED_SUFFIX: &str = ".disabled";
-
-const FILE_TYPE_MASK: u32 = 0xF000;
-
-const DIRECTORY_MODE: u32 = 0x4000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -188,10 +180,6 @@ fn staged_path(path: &str) -> String {
 
 fn extracted_dir() -> String {
     format!("{STAGING_DIR}/extracted")
-}
-
-fn disabled_name(path: &str) -> String {
-    format!("{path}{DISABLED_SUFFIX}")
 }
 
 fn parent_dir(path: &str) -> Option<&str> {
@@ -436,7 +424,7 @@ impl Backend {
                 };
                 let from = format!("{source_dir}/{}", entry.name);
 
-                if entry.mode & FILE_TYPE_MASK == DIRECTORY_MODE {
+                if is_directory(entry.mode) {
                     if self.ensure_dir(server, &child).await.is_err() {
                         failed.push(child);
                         continue;
@@ -842,14 +830,6 @@ impl Backend {
             .collect()
     }
 
-    async fn server_running(&self, server: &Server) -> bool {
-        server
-            .node
-            .server_status(server.node_server_id)
-            .await
-            .is_ok_and(|status| is_running_label(&status.state.label))
-    }
-
     async fn prepare_pack(
         &self,
         server: &Server,
@@ -1028,10 +1008,10 @@ impl Backend {
                 .map_or_default(|names| names.iter().cloned().collect());
             let mut cleared = Vec::new();
             for name in names {
-                if !super::resource::is_resource_file(ResourceType::Modification, &name) {
+                if !is_resource_file(ResourceType::Modification, &name) {
                     continue;
                 }
-                let base = super::resource::base_file_name(&name);
+                let base = base_file_name(&name);
                 if new_paths.contains(format!("{mods_dir}/{base}").as_str()) {
                     continue;
                 }
@@ -1182,7 +1162,7 @@ impl Backend {
             .pack_identities(payload.provider, &files, identities)
             .await;
 
-        if self.server_running(server).await {
+        if server.is_running().await {
             return Err(InstallFailure::from(
                 "The server was started during the install, so nothing on it was changed",
             ));
@@ -1190,7 +1170,8 @@ impl Backend {
 
         if payload.backup {
             self.set_step(server_id, ModpackStep::BackingUp).await;
-            if backup_limit_reached(server, backup_limit)
+            if server
+                .backup_limit_reached(backup_limit)
                 .await
                 .map_err(|err| {
                     error!("Failed to list backups of server {server_id}: {err:?}");
@@ -1311,7 +1292,7 @@ impl Backend {
     }
 }
 
-#[service(path = "/modpack/{server_id}", tag = "modpack", no_sdk)]
+#[service(path = "/server/{server_id}/modpack", tag = "modpack", no_sdk)]
 pub(crate) impl ModpackService for Backend {
     /// Progress of this server's modpack install, if one has run.
     ///
@@ -1350,7 +1331,7 @@ pub(crate) impl ModpackService for Backend {
     /// cannot start. `backup` creates a backup right before the switch-over.
     ///
     /// Returns as soon as the job is accepted. Progress is polled from
-    /// `GET /modpack/{id}`. The server has to stay stopped while it runs.
+    /// `GET /server/{id}/modpack`. The server has to stay stopped while it runs.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::FILES_WRITE`], and
@@ -1378,16 +1359,13 @@ pub(crate) impl ModpackService for Backend {
             return Err(InstallModpackError::ResourceInvalidPayload);
         }
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(InstallModpackError::ServerNotFound)?;
+        let server = self.find_server::<InstallModpackError>(server_id).await?;
 
         if server.template.id() != MinecraftTemplate::ID {
             return Err(InstallModpackError::ResourceWrongTemplate);
         }
 
-        if self.server_running(&server).await {
+        if server.is_running().await {
             return Err(InstallModpackError::ModpackServerRunning);
         }
 
@@ -1395,30 +1373,13 @@ pub(crate) impl ModpackService for Backend {
             return Err(InstallModpackError::ModpackAlreadyRunning);
         }
 
-        let backup_limit = if auth.has((), ManagementPermissions::LIMITS_BYPASS) {
-            None
-        } else {
-            server.backup_limit
-        };
-        if payload.backup
-            && backup_limit_reached(&server, backup_limit)
-                .await
-                .map_err(|err| match err {
-                    ServerListBackupsError::StorageMutexLocked => {
-                        InstallModpackError::BackupStorageUnavailable
-                    }
-                    err @ (ServerListBackupsError::Communication(_)
-                    | ServerListBackupsError::AuthInvalid
-                    | ServerListBackupsError::StorageNotFound
-                    | ServerListBackupsError::SqlFailure
-                    | ServerListBackupsError::StorageFailure) => {
-                        error!("Failed to list backups of server {server_id}: {err:?}");
-                        InstallModpackError::NodeFailure
-                    }
-                })?
-        {
-            return Err(InstallModpackError::BackupLimitExceeded);
+        let bypass_limit = auth.has((), AdminPermissions::LIMITS_BYPASS);
+        if payload.backup {
+            server
+                .ensure_backup_slot::<InstallModpackError>(bypass_limit)
+                .await?;
         }
+        let backup_limit = server.backup_limit.filter(|_| !bypass_limit);
 
         let resolved = self
             .resource_client()

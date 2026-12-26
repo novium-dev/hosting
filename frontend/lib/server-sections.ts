@@ -12,7 +12,12 @@ import {
 } from "lucide-react";
 
 import { hasResourceSupport } from "@/lib/mod-browser/types";
-import { hasServerPermission, ServerPermission } from "@/lib/permissions";
+import {
+  type Grant,
+  ProjectPermission,
+  ServerPermission,
+  hasServerPermission,
+} from "@/lib/permissions";
 
 export type ServerSection = {
   key: string;
@@ -49,7 +54,7 @@ export const SERVER_SECTIONS: ServerSection[] = [
   {
     key: "players",
     icon: Users,
-    permission: ServerPermission.USER_VIEW,
+    permission: ProjectPermission.MEMBERS_VIEW,
     requiresMinecraftServer: true,
   },
   {
@@ -82,7 +87,7 @@ export function hasBackupSlots(
 }
 
 export function getVisibleServerSections(
-  permissions: number,
+  permissions: Grant,
   features: string[],
   backupSlotsAvailable = true,
 ) {

@@ -13,7 +13,6 @@ export default function Home() {
 
   if (projects.length === 0) return <Navigate to="/onboarding" replace />;
 
-  // Prefer the last-visited project (if the user still has access), else the first.
   const preferred =
     currentSlug && projects.some((project) => project.slug === currentSlug)
       ? currentSlug

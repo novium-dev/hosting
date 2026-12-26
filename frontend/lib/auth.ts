@@ -7,7 +7,7 @@ import {
   me,
   updateProject,
 } from "@/lib/api";
-import type { ListProjectsResponse, MeResponse } from "@/lib/api";
+import type { Grant, ListProjectsResponse, MeResponse } from "@/lib/api";
 import type { AuthClientMember } from "@/lib/auth-client";
 import type { ProjectMember } from "@/types/api";
 
@@ -16,7 +16,7 @@ export type AppUser = {
   name: string;
   email: string;
   image?: string | null;
-  permissions: number;
+  permissions: Grant;
   role: "admin" | "moderator" | "user";
 };
 

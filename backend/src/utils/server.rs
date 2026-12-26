@@ -1,9 +1,19 @@
 use crate::Backend;
 use crate::db::project::ProjectId;
+use crate::db::server::resync::is_running_label;
 use crate::db::server::{Server, ServerId};
+use crate::service::error_backup_limit_exceeded::FromBackupLimitExceeded;
+use crate::service::error_backup_no_suitable_storage_found::FromBackupNoSuitableStorageFound;
+use crate::service::error_backup_storage_unavailable::FromBackupStorageUnavailable;
+use crate::service::error_file_storage_unavailable::FromFileStorageUnavailable;
 use crate::service::error_node_failure::FromNodeFailure;
 use crate::service::error_server_not_found::FromServerNotFound;
 use crate::service::error_server_unavailable::FromServerUnavailable;
+use core::fmt::Debug;
+use daemon_common::service::backup::backup_service_error::{
+    ServerCreateBackupOrderError, ServerListBackupsError,
+};
+use daemon_common::service::files::files_service_error::WipeServerError;
 use daemon_common::service::server::server_service_error::ExecServerError;
 use sqlx::{Executor, Postgres, query, types::JsonValue};
 use std::collections::HashMap;
@@ -25,6 +35,13 @@ pub fn rcon_command(command: impl IntoIterator<Item = String>) -> Vec<String> {
     .into_iter()
     .chain(command)
     .collect()
+}
+
+pub fn node_failure<D: Debug, E: FromNodeFailure>(action: &'static str) -> impl FnOnce(D) -> E {
+    move |err| {
+        error!("Failed to {action}: {err:?}");
+        <E as FromNodeFailure>::from()
+    }
 }
 
 pub fn port_environment_key(name: &str) -> String {
@@ -60,6 +77,15 @@ impl Backend {
             )
         })
         .collect())
+    }
+
+    pub async fn find_server<E: From<sqlx::Error> + FromServerNotFound>(
+        &self,
+        id: ServerId,
+    ) -> Result<Server, E> {
+        self.resolve_server(&*self.database, id)
+            .await?
+            .ok_or_else(<E as FromServerNotFound>::from)
     }
 
     pub async fn resolve_server(
@@ -161,10 +187,7 @@ impl Backend {
         server_id: ServerId,
         command: Vec<String>,
     ) -> Result<(), E> {
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or_else(<E as FromServerNotFound>::from)?;
+        let server = self.find_server::<E>(server_id).await?;
 
         server
             .node
@@ -181,6 +204,103 @@ impl Backend {
                 }
                 ExecServerError::ServerNotFound => <E as FromServerNotFound>::from(),
                 ExecServerError::ServerMutexLocked => <E as FromServerUnavailable>::from(),
+            })
+    }
+}
+
+impl Server {
+    pub async fn is_running(&self) -> bool {
+        self.node
+            .server_status(self.node_server_id)
+            .await
+            .is_ok_and(|status| is_running_label(&status.state.label))
+    }
+
+    pub async fn backup_limit_reached(
+        &self,
+        limit: Option<u32>,
+    ) -> Result<bool, ServerListBackupsError> {
+        let Some(limit) = limit else {
+            return Ok(false);
+        };
+        let used = self
+            .node
+            .server_list_backups(self.node_server_id)
+            .await?
+            .len();
+        Ok(used as u64 >= u64::from(limit))
+    }
+
+    pub async fn ensure_backup_slot<E>(&self, bypass_limit: bool) -> Result<(), E>
+    where
+        E: FromBackupStorageUnavailable + FromBackupLimitExceeded + FromNodeFailure,
+    {
+        let limit = self.backup_limit.filter(|_| !bypass_limit);
+        let reached = self
+            .backup_limit_reached(limit)
+            .await
+            .map_err(|err| match err {
+                ServerListBackupsError::StorageMutexLocked => {
+                    <E as FromBackupStorageUnavailable>::from()
+                }
+                failure @ (ServerListBackupsError::Communication(_)
+                | ServerListBackupsError::AuthInvalid
+                | ServerListBackupsError::StorageNotFound
+                | ServerListBackupsError::SqlFailure
+                | ServerListBackupsError::StorageFailure) => {
+                    error!("Failed to list backups of server {}: {failure:?}", self.id);
+                    <E as FromNodeFailure>::from()
+                }
+            })?;
+
+        if reached {
+            Err(<E as FromBackupLimitExceeded>::from())
+        } else {
+            Ok(())
+        }
+    }
+
+    pub async fn create_backup<E>(&self, name: Option<String>) -> Result<i64, E>
+    where
+        E: FromBackupStorageUnavailable + FromBackupNoSuitableStorageFound + FromNodeFailure,
+    {
+        self.node
+            .server_create_backup_order(self.node_server_id, name)
+            .await
+            .map_err(|err| match err {
+                ServerCreateBackupOrderError::StorageMutexLocked => {
+                    <E as FromBackupStorageUnavailable>::from()
+                }
+                ServerCreateBackupOrderError::BackupStorageNoSuitableFound => {
+                    <E as FromBackupNoSuitableStorageFound>::from()
+                }
+                failure @ (ServerCreateBackupOrderError::Communication(_)
+                | ServerCreateBackupOrderError::AuthInvalid
+                | ServerCreateBackupOrderError::StorageNotFound
+                | ServerCreateBackupOrderError::SqlFailure
+                | ServerCreateBackupOrderError::StorageFailure) => {
+                    error!("Failed to back up server {}: {failure:?}", self.id);
+                    <E as FromNodeFailure>::from()
+                }
+            })
+    }
+
+    pub async fn wipe_files<E: FromFileStorageUnavailable + FromNodeFailure>(
+        &self,
+    ) -> Result<(), E> {
+        self.node
+            .wipe_server(self.node_server_id)
+            .await
+            .map_err(|err| match err {
+                WipeServerError::StorageMutexLocked => <E as FromFileStorageUnavailable>::from(),
+                failure @ (WipeServerError::Communication(_)
+                | WipeServerError::AuthInvalid
+                | WipeServerError::StorageNotFound
+                | WipeServerError::StorageFailure
+                | WipeServerError::SqlFailure) => {
+                    error!("Failed to wipe server {}: {failure:?}", self.id);
+                    <E as FromNodeFailure>::from()
+                }
             })
     }
 }

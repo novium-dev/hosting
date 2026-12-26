@@ -9,10 +9,11 @@ import { listProjectDomains } from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
 import { authClient } from "@/lib/auth-client";
 import {
-  ManagementPermission,
-  ServerPermission,
-  hasManagementPermission,
-  hasServerPermission,
+  AdminPermission,
+  ProjectPermission,
+  hasAdminPermission,
+  hasProjectPermission,
+  type Grant,
 } from "@/lib/permissions";
 import { AddDomainDialog } from "./add-domain-dialog";
 import { DomainCard } from "./domain-card";
@@ -23,7 +24,7 @@ const DOMAIN_LIMIT = 10;
 interface DomainsViewProps {
   projectId: string;
   /** The viewer's permissions in this project. */
-  permissions: number;
+  permissions: Grant;
 }
 
 export function DomainsView({ projectId, permissions }: DomainsViewProps) {
@@ -46,13 +47,13 @@ export function DomainsView({ projectId, permissions }: DomainsViewProps) {
     return response.data ?? [];
   });
 
-  const canManage = hasServerPermission(
+  const canManage = hasProjectPermission(
     permissions,
-    ServerPermission.DOMAINS_MANAGE,
+    ProjectPermission.DOMAINS_MANAGE,
   );
-  const bypassesLimit = hasManagementPermission(
-    session?.user.permissions ?? 0,
-    ManagementPermission.LIMITS_BYPASS,
+  const bypassesLimit = hasAdminPermission(
+    session?.user.permissions,
+    AdminPermission.LIMITS_BYPASS,
   );
   const atLimit = !bypassesLimit && (domains?.length ?? 0) >= DOMAIN_LIMIT;
 

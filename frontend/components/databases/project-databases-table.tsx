@@ -1,6 +1,6 @@
 "use client";
 
-import { deleteProjectDatabaseAction } from "@/actions/databases";
+import { deleteDatabaseAction } from "@/actions/databases";
 import Link from "@/components/link";
 import { ConnectionCell } from "@/components/databases/instance-users";
 import {
@@ -111,7 +111,7 @@ export function ProjectDatabasesTable({
   const [pendingDelete, setPendingDelete] =
     useState<ProjectDatabaseEntry | null>(null);
 
-  const remove = useAction(deleteProjectDatabaseAction, {
+  const remove = useAction(deleteDatabaseAction, {
     onSuccess: () => {
       toast.success(t("project:databases.list.deleted"));
       setPendingDelete(null);

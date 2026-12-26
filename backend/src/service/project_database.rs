@@ -1,7 +1,7 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ProjectPermissions;
+use crate::auth::permissions::DatabasePermissions;
 use crate::db::database::ProjectInstance;
 use crate::db::project::ProjectId;
 use crate::service::database::{
@@ -10,7 +10,7 @@ use crate::service::database::{
 use crate::service::error_database_agent_error::FromDatabaseAgentError;
 use crate::service::error_database_engine_starting::FromDatabaseEngineStarting;
 use crate::service::project_database::project_database_service_error::{
-    CreateProjectDatabaseError, DeleteProjectDatabaseError, ListProjectDatabasesError,
+    CreateProjectDatabaseError, ListProjectDatabasesError,
 };
 use core::time::Duration;
 use database_agent_common::service::database::DatabaseService as _;
@@ -96,10 +96,10 @@ where
             .sdk
             .get_instance(instance.id)
             .await
-            .map_err(|err| agent_failure::<E>(&err))?;
+            .map_err(agent_failure::<E>)?;
 
         if remote.data.suspended {
-            return Err(agent_failure::<E>(&"the instance is suspended"));
+            return Err(agent_failure::<E>("the instance is suspended"));
         }
 
         match remote.utilization.state {
@@ -110,7 +110,7 @@ where
                     .sdk
                     .power_instance(instance.id, PowerAction::Start)
                     .await
-                    .map_err(|err| agent_failure::<E>(&err))?;
+                    .map_err(agent_failure::<E>)?;
             }
             ContainerState::Offline | ContainerState::Starting | ContainerState::Stopping => {}
         }
@@ -149,7 +149,7 @@ async fn create_named_database(
         };
 
         if !warming {
-            return Err(agent_failure(&error));
+            return Err(agent_failure(error));
         }
         if Instant::now() >= deadline {
             tracing::warn!("The engine did not accept a new database in time: {error:?}");
@@ -179,7 +179,7 @@ async fn create_owner(
         };
 
         if !warming {
-            return Err(agent_failure(&error));
+            return Err(agent_failure(error));
         }
         if Instant::now() >= deadline {
             tracing::warn!("The engine did not accept a new user in time: {error:?}");
@@ -190,7 +190,7 @@ async fn create_owner(
     }
 }
 
-#[service(path = "/project/{project_id}/database", tag = "database", no_sdk)]
+#[service(path = "/project/{project_id}/databases", tag = "database", no_sdk)]
 pub(crate) impl ProjectDatabaseService for Backend {
     /// Lists every database of the project across its instances, each with the
     /// users granted on it and their connection strings.
@@ -198,7 +198,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
     /// Engines without named databases (Redis) are listed once per instance.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_VIEW`].
+    /// Requires [`DatabasePermissions::VIEW`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::agent_error, db::failure <- [sql:*])]
@@ -207,10 +207,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
         #[special] auth: Authentication,
         project_id: ProjectId,
     ) -> Result<Vec<ProjectDatabaseInfo>, _> {
-        auth.require::<_, _, ListProjectDatabasesError>(
-            project_id,
-            ProjectPermissions::DATABASE_VIEW,
-        )?;
+        auth.require::<_, _, ListProjectDatabasesError>(project_id, DatabasePermissions::VIEW)?;
 
         let instances = self
             .project_instances::<ListProjectDatabasesError>(project_id, None)
@@ -229,7 +226,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
                 .sdk
                 .list_users(instance.id)
                 .await
-                .map_err(|err| agent_failure::<ListProjectDatabasesError>(&err))?;
+                .map_err(agent_failure::<ListProjectDatabasesError>)?;
 
             if !instance.kind.has_named_databases() {
                 infos.push(database_info(&instance, state, suspended, None, users));
@@ -241,7 +238,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
                 .sdk
                 .list_databases(instance.id)
                 .await
-                .map_err(|err| agent_failure::<ListProjectDatabasesError>(&err))?;
+                .map_err(agent_failure::<ListProjectDatabasesError>)?;
 
             for database in &databases {
                 let granted = users
@@ -272,7 +269,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
     /// project, so a second one is refused.
     ///
     /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
+    /// Requires [`DatabasePermissions::MANAGE`].
     #[route("", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, project::not_found,
         database::{name_invalid, name_taken, limit_exceeded, type_unavailable,
@@ -284,10 +281,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
         project_id: ProjectId,
         payload: CreateProjectDatabase,
     ) -> Result<ProjectDatabaseInfo, _> {
-        auth.require::<_, _, CreateProjectDatabaseError>(
-            project_id,
-            ProjectPermissions::DATABASE_MANAGE,
-        )?;
+        auth.require::<_, _, CreateProjectDatabaseError>(project_id, DatabasePermissions::MANAGE)?;
 
         let username: String = payload
             .name
@@ -364,49 +358,5 @@ pub(crate) impl ProjectDatabaseService for Backend {
             Some(&database),
             vec![user],
         ))
-    }
-
-    /// Deletes a database together with every user granted on it. For engines
-    /// without named databases (Redis), `database_id` is the instance's id and
-    /// the whole instance is deleted.
-    ///
-    /// # Permissions
-    /// Requires [`ProjectPermissions::DATABASE_MANAGE`].
-    #[route("/{instance_id}/{database_id}", method = DELETE)]
-    #[error(auth::{permission_denied, unreachable}, project::not_found,
-        database::{instance_not_found, agent_error}, db::failure <- [sql:*])]
-    async fn delete_project_database(
-        &self,
-        #[special] auth: Authentication,
-        project_id: ProjectId,
-        instance_id: Uuid,
-        database_id: Uuid,
-    ) -> Result<(), _> {
-        auth.require::<_, _, DeleteProjectDatabaseError>(
-            project_id,
-            ProjectPermissions::DATABASE_MANAGE,
-        )?;
-
-        let instance = self
-            .require_instance::<DeleteProjectDatabaseError>(project_id, instance_id)
-            .await?;
-
-        if instance.kind.has_named_databases() {
-            instance
-                .host
-                .sdk
-                .delete_database(instance.id, database_id)
-                .await
-                .map_err(|err| agent_failure::<DeleteProjectDatabaseError>(&err))?;
-            self.delete_backup_job(instance.id, database_id).await?;
-            return Ok(());
-        }
-
-        if database_id != instance.id {
-            return Err(DeleteProjectDatabaseError::DatabaseInstanceNotFound);
-        }
-
-        self.remove_instance::<DeleteProjectDatabaseError>(instance)
-            .await
     }
 }

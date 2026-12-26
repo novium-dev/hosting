@@ -1,6 +1,6 @@
 import { apiErrorMessage } from "@/lib/api-error";
 import { removeProjectUser, setProjectUser } from "@/lib/api";
-import { resolveServerPermissions } from "@/lib/permissions";
+import { projectScoped, withDependencies } from "@/lib/permissions";
 import { authActionClient } from "@/lib/safe-action";
 import { ActionError } from "@/types/safe-action.types";
 import {
@@ -17,8 +17,7 @@ export const setProjectUserAction = authActionClient
       path: { project_id: projectId },
       body: {
         email,
-        // Expand implied dependencies so the stored bitfield is consistent.
-        permissions: resolveServerPermissions(permissions),
+        permissions: projectScoped(withDependencies(permissions)),
         expires_at: expiresAt,
       },
     });

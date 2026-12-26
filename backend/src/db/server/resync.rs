@@ -3,12 +3,12 @@ use crate::db::node::BackendNode;
 use crate::db::project::ProjectId;
 use crate::db::server::{ServerCustomization, ServerId, store_template_rel};
 use crate::templates::TemplateError;
-use crate::utils::task::detached;
+use crate::utils::task::detached_transaction;
 use daemon_common::service::server::ServerBuildPayload;
 use futures::StreamExt as _;
 use serde::Serialize;
 use serde_json::Value;
-use sqlx::{Connection as _, query, types::JsonValue};
+use sqlx::{query, types::JsonValue};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tracing::{error, warn};
@@ -323,33 +323,29 @@ impl Backend {
         migrated_extra: Option<Value>,
     ) -> Result<(), ServerResyncStatus> {
         let pushed = async {
-            let mut conn = self.database.acquire().await?;
-            detached(async move {
-                conn.transaction(|tx| {
-                    Box::pin(async move {
-                        if let Some(extra) = migrated_extra {
-                            query!(
-                                "UPDATE servers SET template_extra = $1 WHERE id = $2",
-                                extra,
-                                &server_id
-                            )
-                            .execute(&mut **tx)
-                            .await?;
-                        }
+            detached_transaction(&self.database, move |tx| {
+                Box::pin(async move {
+                    if let Some(extra) = migrated_extra {
+                        query!(
+                            "UPDATE servers SET template_extra = $1 WHERE id = $2",
+                            extra,
+                            &server_id
+                        )
+                        .execute(&mut **tx)
+                        .await?;
+                    }
 
-                        store_template_rel(&mut **tx, server_id, rel).await?;
+                    store_template_rel(&mut **tx, server_id, rel).await?;
 
-                        node.update_server(node_server_id, None, Some(build), None, None, None)
-                            .await
-                            .map_err(|err| {
-                                error!("Node refused the resync of server {server_id}: {err:?}");
-                                PushFailure::Node
-                            })?;
+                    node.update_server(node_server_id, None, Some(build), None, None, None)
+                        .await
+                        .map_err(|err| {
+                            error!("Node refused the resync of server {server_id}: {err:?}");
+                            PushFailure::Node
+                        })?;
 
-                        Ok(())
-                    })
+                    Ok(())
                 })
-                .await
             })
             .await
         }

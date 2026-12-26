@@ -192,6 +192,11 @@ define_error!(license {
     not_accepted("A license required by this server has not been accepted yet" BAD_REQUEST),
 });
 
+define_error!(api_key {
+    not_found("API key not found" NOT_FOUND),
+    permissions_exceeded("An API key cannot be granted permissions you do not hold yourself" BAD_REQUEST),
+});
+
 define_error!(input {
     name_invalid("The name must be 1-64 visible characters" BAD_REQUEST),
 });

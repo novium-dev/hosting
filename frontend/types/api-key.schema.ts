@@ -1,17 +1,12 @@
 import { displayNameSchema } from "@/lib/display-name";
+import { grantSchema } from "@/types/grant.schema";
 import { z } from "zod";
 
 export const createApiKeySchema = z.object({
   name: displayNameSchema("Name is required"),
   /** The project the key is scoped to; omitted for an instance-wide key. */
   projectId: z.string().optional(),
-  permissions: z
-    .number()
-    .int()
-    .min(0)
-    .refine((permissions) => permissions > 0, {
-      message: "Select at least one permission",
-    }),
+  permissions: grantSchema,
 });
 
 export type CreateApiKey = z.infer<typeof createApiKeySchema>;
@@ -21,13 +16,7 @@ export const updateApiKeySchema = z.object({
   /** Update through the admin route, which can reach other users' keys. */
   admin: z.boolean().optional(),
   name: displayNameSchema("Name is required"),
-  permissions: z
-    .number()
-    .int()
-    .min(0)
-    .refine((permissions) => permissions > 0, {
-      message: "Select at least one permission",
-    }),
+  permissions: grantSchema,
 });
 
 export type UpdateApiKey = z.infer<typeof updateApiKeySchema>;

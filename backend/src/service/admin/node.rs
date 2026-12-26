@@ -3,23 +3,21 @@ use crate::utils::name::display_name;
 use tracing::error;
 
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection as _, query, query_scalar};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 use zelus::service;
 
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::ManagementPermissions;
+use crate::auth::permissions::AdminPermissions;
 use crate::db::group::{GroupLimits, GroupRef, group_labels, group_refs};
-use crate::db::node::{NodePortAllocation, replace_storages, used_ports};
+use crate::db::node::{self, NodePortAllocation, ports, replace_storages, used_ports};
 use crate::db::server::ports::NetworkProtocol;
 use crate::registration::{NodeRegistration, Pending};
 use crate::service::admin::node::node_admin_service_error::{
     AddNodePortError, AvailablePortsError, CreateNodeError, DeleteNodeError, DeleteNodePortError,
     ExtendNodeRegistrationError, ListNodeGroupsError, ListNodeRegistrationsError, ListNodesError,
-    MetricsNodeError, UpdateMaintenanceError, UpdateNodeError, UpdateNodeOverallocationError,
-    UpdateNodeRegistrationError,
+    MetricsNodeError, SyncNodeError, UpdateNodeError, UpdateNodeRegistrationError,
 };
 use crate::service::error_node_invalid_host::FromNodeInvalidHost;
 use crate::service::*;
@@ -109,6 +107,14 @@ impl SetupNodeConfigRequest {
     }
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct NodeChanges {
+    #[serde(default)]
+    maintenance: Option<bool>,
+    #[serde(default)]
+    overallocation: Option<u16>,
+}
+
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct NodeRegistrationInfo {
     pub(crate) code: String,
@@ -136,7 +142,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// using the returned code and registers itself against it.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("", method = PUT)]
     #[error(auth::{permission_denied, unreachable}, os::failure, node::invalid_host, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn create_node(
@@ -145,7 +151,7 @@ pub(crate) impl NodeAdminService for Backend {
         name: String,
         config: SetupNodeConfigRequest,
     ) -> Result<String, _> {
-        auth.require::<_, _, CreateNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, CreateNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let name = display_name(&name).ok_or(CreateNodeError::InputNameInvalid)?;
 
@@ -160,19 +166,16 @@ pub(crate) impl NodeAdminService for Backend {
     /// reconciles it into the backend's stored config.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
-    #[route("/{node_id}", method = PATCH)]
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
+    #[route("/{node_id}/sync", method = POST)]
     #[error(node::{not_found, failure}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
-    async fn update_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+    async fn sync_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
+        auth.require::<_, _, SyncNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
-            .ok_or(UpdateNodeError::NodeNotFound)?;
+            .ok_or(SyncNodeError::NodeNotFound)?;
 
         let BackendNodeConfig {
             base_url,
@@ -181,60 +184,37 @@ pub(crate) impl NodeAdminService for Backend {
             ssh_port,
         } = node.config().await.map_err(|err| {
             error!("Failed to pull config from node {node_id}: {err:?}");
-            UpdateNodeError::NodeFailure
+            SyncNodeError::NodeFailure
         })?;
 
-        let ssh_port: Option<i32> = ssh_port.map(i32::from);
-
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                query!(
-                    "UPDATE nodes SET url = $1, ssh_port = $2 WHERE id = $3",
-                    base_url.as_str(),
-                    ssh_port,
-                    node_id
-                )
-                .execute(&mut **tx)
-                .await
-                .inspect_err(|err| error!("Unable to update node config: {err:?}"))?;
-
-                replace_storages(tx, &node_id, storages, backups).await?;
-
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
+        let mut tx = self.database.begin().await?;
+        node::set_connection(
+            &mut *tx,
+            node_id,
+            base_url.as_str(),
+            ssh_port.map(i32::from),
+        )
         .await
+        .inspect_err(|err| error!("Unable to update node config: {err:?}"))?;
+        replace_storages(&mut tx, &node_id, storages, backups).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
+
+        Ok(())
     }
 
     /// Lists all nodes.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, os::failure, db::failure <- [sql:*])]
     async fn list_nodes(&self, #[special] auth: Authentication) -> Result<Vec<NodeInfo>, _> {
-        auth.require::<_, _, ListNodesError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListNodesError>((), AdminPermissions::NODES_VIEW)?;
 
-        let server_counts: HashMap<Uuid, i64> =
-            query!(r#"SELECT node, COUNT(*) AS "count!" FROM servers GROUP BY node"#)
-                .fetch_all(&*self.database)
-                .await?
-                .into_iter()
-                .map(|row| (row.node, row.count))
-                .collect();
-
+        let server_counts = node::server_counts(&*self.database).await?;
         let labels = group_labels(&*self.database).await?;
-        let mut group_ids: HashMap<Uuid, Vec<i32>> = HashMap::new();
-        for row in query!("SELECT node, group_id FROM node_groups")
-            .fetch_all(&*self.database)
-            .await?
-        {
-            group_ids.entry(row.node).or_default().push(row.group_id);
-        }
+        let mut group_ids = node::group_ids(&*self.database).await?;
 
         Ok(self
             .nodes
@@ -264,14 +244,14 @@ pub(crate) impl NodeAdminService for Backend {
     /// Expired registrations are pruned and never returned.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/registrations", method = GET)]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn list_node_registrations(
         &self,
         #[special] auth: Authentication,
     ) -> Result<Vec<NodeRegistrationInfo>, _> {
-        auth.require::<_, _, ListNodeRegistrationsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListNodeRegistrationsError>((), AdminPermissions::NODES_VIEW)?;
 
         Ok(self
             .list_registrations::<NodeRegistration>()
@@ -305,7 +285,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// pulled its config yet picks up the new one.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/registrations/{code}", method = PATCH)]
     #[error(node::{not_found, invalid_host}, auth::{permission_denied, unreachable}, input::name_invalid, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn update_node_registration(
@@ -315,7 +295,7 @@ pub(crate) impl NodeAdminService for Backend {
         name: String,
         config: SetupNodeConfigRequest,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeRegistrationError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, UpdateNodeRegistrationError>((), AdminPermissions::NODES_MANAGE)?;
 
         let name = display_name(&name).ok_or(UpdateNodeRegistrationError::InputNameInvalid)?;
 
@@ -332,7 +312,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// claimed yet, so the same setup code stays usable.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/registrations/{code}/extend", method = POST)]
     #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*], cache::failure <- [redis:*])]
     async fn extend_node_registration(
@@ -340,7 +320,7 @@ pub(crate) impl NodeAdminService for Backend {
         #[special] auth: Authentication,
         code: String,
     ) -> Result<(), _> {
-        auth.require::<_, _, ExtendNodeRegistrationError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, ExtendNodeRegistrationError>((), AdminPermissions::NODES_MANAGE)?;
 
         self.extend_registration::<NodeRegistration>(&code)
             .await?
@@ -351,85 +331,31 @@ pub(crate) impl NodeAdminService for Backend {
     /// Deletes a node. Nodes that still carry servers are rejected.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}", method = DELETE)]
     #[error(node::{not_found, not_empty <- [sql:foreign_key]}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn delete_node(&self, #[special] auth: Authentication, node_id: Uuid) -> Result<(), _> {
-        auth.require::<_, _, DeleteNodeError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, DeleteNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
-        if !self.nodes.read().await.contains_key(&node_id) {
+        if !self.node_exists(node_id).await {
             return Err(DeleteNodeError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                let has_servers = query_scalar!(
-                    r#"SELECT (COUNT(*) > 0) AS "exists!" FROM servers WHERE node = $1"#,
-                    node_id
-                )
-                .fetch_one(&mut **tx)
-                .await?;
-
-                if has_servers {
-                    return Err(DeleteNodeError::NodeNotEmpty);
-                }
-
-                query!("DELETE FROM nodes WHERE id = $1", node_id)
-                    .execute(&mut **tx)
-                    .await?;
-
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
-    }
-
-    /// Updates maintenance mode for a node.
-    ///
-    /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
-    #[route("/{node_id}/maintenance", method = PATCH)]
-    #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
-    async fn update_maintenance(
-        &self,
-        #[special] auth: Authentication,
-        node_id: Uuid,
-        maintenance: bool,
-    ) -> Result<(), _> {
-        auth.require::<_, _, UpdateMaintenanceError>((), ManagementPermissions::NODES_MANAGE)?;
-
-        if self.nodes.read().await.get(&node_id).is_none() {
-            return Err(UpdateMaintenanceError::NodeNotFound);
+        let mut tx = self.database.begin().await?;
+        if node::has_servers(&mut *tx, node_id).await? {
+            return Err(DeleteNodeError::NodeNotEmpty);
         }
+        node::delete(&mut *tx, node_id).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                query!(
-                    "UPDATE nodes SET maintenance = $1 WHERE id = $2",
-                    maintenance,
-                    node_id
-                )
-                .execute(&mut **tx)
-                .await?;
-
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
+        Ok(())
     }
 
     /// Gets live resource usage for a node.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/{node_id}/metrics", method = GET)]
     #[error(node::not_found, node::failure, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn metrics_node(
@@ -439,14 +365,11 @@ pub(crate) impl NodeAdminService for Backend {
     ) -> Result<daemon_common::service::resource::ResourceResponse, _> {
         use daemon_common::service::resource::resource_service_error::ResourceInfoError;
 
-        auth.require::<_, _, MetricsNodeError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, MetricsNodeError>((), AdminPermissions::NODES_VIEW)?;
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
             .ok_or(MetricsNodeError::NodeNotFound)?;
 
         node.resource_info().await.map_err(|err| match err {
@@ -466,7 +389,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// Lists the node's port ranges, keyed by port allocation id, with each range's already-used ports excluded.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/{node_id}/ports", method = GET)]
     #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn available_ports(
@@ -474,14 +397,11 @@ pub(crate) impl NodeAdminService for Backend {
         #[special] auth: Authentication,
         node_id: Uuid,
     ) -> Result<HashMap<String, Vec<PortRange>>, _> {
-        auth.require::<_, _, AvailablePortsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, AvailablePortsError>((), AdminPermissions::NODES_VIEW)?;
 
         let node = self
-            .nodes
-            .read()
+            .node(node_id)
             .await
-            .get(&node_id)
-            .cloned()
             .ok_or(AvailablePortsError::NodeNotFound)?;
 
         let used = used_ports(&*self.database, node_id).await?;
@@ -513,7 +433,7 @@ pub(crate) impl NodeAdminService for Backend {
     /// Adds a port range the node can allocate to servers.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}/ports", method = PUT)]
     #[error(node::not_found, port::invalid, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn add_node_port(
@@ -524,43 +444,28 @@ pub(crate) impl NodeAdminService for Backend {
         end: u16,
         protocol: NetworkProtocol,
     ) -> Result<i32, _> {
-        auth.require::<_, _, AddNodePortError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, AddNodePortError>((), AdminPermissions::NODES_MANAGE)?;
 
         if start > end {
             return Err(AddNodePortError::PortInvalid);
         }
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(AddNodePortError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                let id = query!(
-                    r#"INSERT INTO node_ports (node, protocol, start, "end") VALUES ($1, $2, $3, $4) RETURNING id"#,
-                    node_id,
-                    protocol as NetworkProtocol,
-                    i32::from(start),
-                    i32::from(end),
-                )
-                .fetch_one(&mut **tx)
-                .await?
-                .id;
+        let mut tx = self.database.begin().await?;
+        let id = ports::insert(&mut *tx, node_id, protocol, start, end).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(id)
-            })
-        })
-        .await
+        Ok(id)
     }
 
     /// Removes a port range from the node.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
     #[route("/{node_id}/ports/{port_id}", method = DELETE)]
     #[error(node::not_found, port::in_use, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn delete_node_port(
@@ -569,67 +474,32 @@ pub(crate) impl NodeAdminService for Backend {
         node_id: Uuid,
         port_id: i32,
     ) -> Result<(), _> {
-        auth.require::<_, _, DeleteNodePortError>((), ManagementPermissions::NODES_MANAGE)?;
+        auth.require::<_, _, DeleteNodePortError>((), AdminPermissions::NODES_MANAGE)?;
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(DeleteNodePortError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                let Some(port) = query!(
-                    r#"SELECT protocol AS "protocol: NetworkProtocol", start, "end" FROM node_ports WHERE id = $1 AND node = $2 FOR UPDATE"#,
-                    port_id,
-                    node_id,
-                )
-                .fetch_optional(&mut **tx)
-                .await?
-                else {
-                    return Ok(());
-                };
+        let mut tx = self.database.begin().await?;
+        let Some(range) = ports::lock(&mut *tx, node_id, port_id).await? else {
+            return Ok(());
+        };
+        if ports::range_in_use(&mut *tx, node_id, &range).await? {
+            return Err(DeleteNodePortError::PortInUse);
+        }
+        ports::delete(&mut *tx, node_id, port_id).await?;
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                let in_use = query_scalar!(
-                    r#"SELECT (COUNT(*) > 0) AS "exists!"
-                       FROM server_ports
-                       JOIN servers ON server_ports.server = servers.id
-                       WHERE servers.node = $1
-                       AND server_ports.protocol = $2
-                       AND server_ports.external_port && int4range($3, $4, '[]')"#,
-                    node_id,
-                    port.protocol as NetworkProtocol,
-                    port.start,
-                    port.end,
-                )
-                .fetch_one(&mut **tx)
-                .await?;
-
-                if in_use {
-                    return Err(DeleteNodePortError::PortInUse);
-                }
-
-                query!(
-                    "DELETE FROM node_ports WHERE id = $1 AND node = $2",
-                    port_id,
-                    node_id,
-                )
-                .execute(&mut **tx)
-                .await?;
-
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
+        Ok(())
     }
+
     /// Lists the groups the node is assigned to in tree order, with the limits each group has
     /// on this node, the number of the node's servers in it and the name the daemon reports
     /// the group's usage under.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_VIEW`].
+    /// Requires [`AdminPermissions::NODES_VIEW`].
     #[route("/{node_id}/groups", method = GET)]
     #[error(node::not_found, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
     async fn list_node_groups(
@@ -637,88 +507,66 @@ pub(crate) impl NodeAdminService for Backend {
         #[special] auth: Authentication,
         node_id: Uuid,
     ) -> Result<Vec<NodeGroupInfo>, _> {
-        auth.require::<_, _, ListNodeGroupsError>((), ManagementPermissions::NODES_VIEW)?;
+        auth.require::<_, _, ListNodeGroupsError>((), AdminPermissions::NODES_VIEW)?;
 
-        if self.nodes.read().await.get(&node_id).is_none() {
+        if !self.node_exists(node_id).await {
             return Err(ListNodeGroupsError::NodeNotFound);
         }
 
-        Ok(query!(
-            r#"SELECT node_groups.group_id, group_paths.parent, group_paths.name AS "name!", group_paths.label AS "label!",
-                      group_paths.daemon_name AS "daemon_name!", node_groups.cpu, node_groups.ram, node_groups.swap,
-                      COUNT(servers.id) AS "server_count!"
-               FROM node_groups
-               JOIN group_paths ON group_paths.id = node_groups.group_id
-               LEFT JOIN servers ON servers.node = node_groups.node AND servers.group_id = node_groups.group_id
-               WHERE node_groups.node = $1
-               GROUP BY node_groups.node, node_groups.group_id, group_paths.parent, group_paths.name, group_paths.label,
-                        group_paths.daemon_name, group_paths.path
-               ORDER BY group_paths.path"#,
-            node_id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|row| NodeGroupInfo {
-            id: row.group_id,
-            parent: row.parent,
-            name: row.name,
-            label: row.label,
-            daemon_name: row.daemon_name,
-            limits: GroupLimits {
-                cpu: row.cpu,
-                ram: row.ram.map(i32::cast_unsigned),
-                swap: row.swap.map(i32::cast_unsigned),
-            },
-            server_count: row.server_count,
-        })
-        .collect())
+        Ok(node::groups(&*self.database, node_id)
+            .await?
+            .into_iter()
+            .map(|row| NodeGroupInfo {
+                id: row.group_id,
+                parent: row.parent,
+                name: row.name,
+                label: row.label,
+                daemon_name: row.daemon_name,
+                limits: GroupLimits::from_db(row.cpu, row.ram, row.swap),
+                server_count: row.server_count,
+            })
+            .collect())
     }
 
-    /// Sets how far the node may be allocated beyond its hardware when servers are deployed
-    /// automatically, in percent. `120` allows 20% more cpu, memory, swap and disk to be
-    /// allocated than the node has.
+    /// Updates a node's maintenance mode and overallocation. Fields left out stay unchanged.
+    ///
+    /// `overallocation` is how far the node may be allocated beyond its hardware when servers
+    /// are deployed automatically, in percent. `120` allows 20% more cpu, memory, swap and disk
+    /// to be allocated than the node has.
     ///
     /// # Permissions
-    /// Requires [`ManagementPermissions::NODES_MANAGE`].
-    #[route("/{node_id}/overallocation", method = PATCH)]
+    /// Requires [`AdminPermissions::NODES_MANAGE`].
+    #[route("/{node_id}", method = PATCH)]
     #[error(node::{not_found, overallocation_invalid}, auth::{permission_denied, unreachable}, db::failure <- [sql:*])]
-    async fn update_node_overallocation(
+    async fn update_node(
         &self,
         #[special] auth: Authentication,
         node_id: Uuid,
-        overallocation: u16,
+        changes: NodeChanges,
     ) -> Result<(), _> {
-        auth.require::<_, _, UpdateNodeOverallocationError>(
-            (),
-            ManagementPermissions::NODES_MANAGE,
-        )?;
+        auth.require::<_, _, UpdateNodeError>((), AdminPermissions::NODES_MANAGE)?;
 
-        if !(1..=MAX_OVERALLOCATION).contains(&overallocation) {
-            return Err(UpdateNodeOverallocationError::NodeOverallocationInvalid);
+        if changes
+            .overallocation
+            .is_some_and(|overallocation| !(1..=MAX_OVERALLOCATION).contains(&overallocation))
+        {
+            return Err(UpdateNodeError::NodeOverallocationInvalid);
         }
 
-        if self.nodes.read().await.get(&node_id).is_none() {
-            return Err(UpdateNodeOverallocationError::NodeNotFound);
+        if !self.node_exists(node_id).await {
+            return Err(UpdateNodeError::NodeNotFound);
         }
 
-        let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        conn.transaction(|tx| {
-            Box::pin(async move {
-                query!(
-                    "UPDATE nodes SET overallocation = $1 WHERE id = $2",
-                    i32::from(overallocation),
-                    node_id
-                )
-                .execute(&mut **tx)
-                .await?;
+        let mut tx = self.database.begin().await?;
+        if let Some(maintenance) = changes.maintenance {
+            node::set_maintenance(&mut *tx, node_id, maintenance).await?;
+        }
+        if let Some(overallocation) = changes.overallocation {
+            node::set_overallocation(&mut *tx, node_id, overallocation).await?;
+        }
+        self.sync(&mut tx, SyncTarget::Nodes).await?;
+        tx.commit().await?;
 
-                backend.sync(tx, SyncTarget::Nodes).await?;
-
-                Ok(())
-            })
-        })
-        .await
+        Ok(())
     }
 }

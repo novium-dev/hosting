@@ -1,9 +1,9 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
 use crate::db::server::schedule::{
-    MAX_SCHEDULE_NAME, MAX_SCHEDULE_TASKS, MAX_SERVER_SCHEDULES, SchedulePolicy, ScheduleTask,
-    next_run, normalize_cron, parse_cron,
+    self, MAX_SCHEDULE_NAME, MAX_SCHEDULE_TASKS, MAX_SERVER_SCHEDULES, ScheduleFields,
+    SchedulePolicy, ScheduleTask, next_run, normalize_cron, parse_cron,
 };
 use crate::db::server::{Server, ServerId};
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
@@ -14,7 +14,7 @@ use crate::service::schedule::schedule_service_error::{
     UpdateScheduleError,
 };
 use crate::service::*;
-use crate::utils::task::detached;
+use crate::utils::task::detached_transaction;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use core::str::FromStr as _;
@@ -24,8 +24,7 @@ use daemon_common::service::schedule::schedule_service_error::{
     RunScheduleError as NodeRunScheduleError, UpdateScheduleError as NodeUpdateScheduleError,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::types::JsonValue;
-use sqlx::{Connection as _, PgConnection, query, query_scalar};
+use sqlx::PgConnection;
 use tracing::error;
 use zelus::service;
 
@@ -62,6 +61,17 @@ struct ValidSchedule {
 }
 
 impl ValidSchedule {
+    fn fields<'a>(&'a self, payload: &SchedulePayloadRequest) -> ScheduleFields<'a> {
+        ScheduleFields {
+            name: &self.name,
+            enabled: payload.enabled,
+            policy: payload.policy,
+            cron: &self.cron,
+            timezone: &self.timezone,
+            tasks: &self.tasks,
+        }
+    }
+
     fn node_payload(
         &self,
         payload: &SchedulePayloadRequest,
@@ -236,20 +246,8 @@ impl Backend {
         server: &Server,
         backup_limit: Option<u32>,
     ) -> Result<(), E> {
-        let schedules = query!(
-            r#"SELECT id, node_schedule_id AS "node_schedule_id!", policy AS "policy: SchedulePolicy",
-                      cron, timezone, tasks AS "tasks: JsonValue"
-               FROM server_schedules
-               WHERE server = $1 AND enabled AND node_schedule_id IS NOT NULL"#,
-            &server.id
-        )
-        .fetch_all(conn)
-        .await?;
-
-        for schedule in schedules {
-            let tasks: Vec<ScheduleTask> =
-                serde_json::from_value(schedule.tasks).unwrap_or_default();
-            if !tasks.iter().any(ScheduleTask::creates_backups) {
+        for schedule in schedule::list_synchronized(conn, server.id).await? {
+            if !schedule.tasks.iter().any(ScheduleTask::creates_backups) {
                 continue;
             }
 
@@ -257,7 +255,7 @@ impl Backend {
                 schedule.policy,
                 &schedule.cron,
                 &schedule.timezone,
-                tasks.into_iter(),
+                schedule.tasks.into_iter(),
                 backup_limit,
             ) else {
                 error!(
@@ -291,7 +289,7 @@ impl Backend {
     }
 }
 
-#[service(path = "/schedule", tag = "schedule", no_sdk)]
+#[service(path = "/server/{server_id}/schedules", tag = "schedule", no_sdk)]
 pub(crate) impl ScheduleService for Backend {
     /// Lists the server's schedules, with the next time each enabled one fires.
     ///
@@ -300,7 +298,7 @@ pub(crate) impl ScheduleService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::SCHEDULE_VIEW`].
-    #[route("/{server_id}", method = GET)]
+    #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, server::not_found, db::failure <- [sql:*])]
     async fn list_schedules(
         &self,
@@ -309,39 +307,24 @@ pub(crate) impl ScheduleService for Backend {
     ) -> Result<Vec<ScheduleInfo>, _> {
         auth.require::<_, _, ListSchedulesError>(server_id, ServerPermissions::SCHEDULE_VIEW)?;
 
-        Ok(query!(
-            r#"SELECT
-                id,
-                node_schedule_id,
-                name,
-                enabled AS "enabled: bool",
-                policy AS "policy: SchedulePolicy",
-                cron,
-                timezone,
-                tasks AS "tasks: JsonValue"
-               FROM server_schedules
-               WHERE server = $1
-               ORDER BY id"#,
-            &server_id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|row| ScheduleInfo {
-            next_run: row
-                .enabled
-                .then(|| next_run(&row.cron, &row.timezone))
-                .flatten(),
-            synchronized: row.node_schedule_id.is_some(),
-            id: row.id,
-            name: row.name,
-            enabled: row.enabled,
-            policy: row.policy,
-            cron: row.cron,
-            timezone: row.timezone,
-            tasks: serde_json::from_value(row.tasks).unwrap_or_default(),
-        })
-        .collect())
+        Ok(schedule::list(&*self.database, server_id)
+            .await?
+            .into_iter()
+            .map(|row| ScheduleInfo {
+                next_run: row
+                    .enabled
+                    .then(|| next_run(&row.cron, &row.timezone))
+                    .flatten(),
+                synchronized: row.node_schedule_id.is_some(),
+                id: row.id,
+                name: row.name,
+                enabled: row.enabled,
+                policy: row.policy,
+                cron: row.cron,
+                timezone: row.timezone,
+                tasks: row.tasks,
+            })
+            .collect())
     }
 
     /// Creates a schedule and pushes it to the server's node.
@@ -353,12 +336,12 @@ pub(crate) impl ScheduleService for Backend {
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`],
     /// [`ServerPermissions::POWER`] for a power task,
     /// [`ServerPermissions::TERMINAL_WRITE`] for a console command task,
-    /// [`ManagementPermissions::SERVER_MANAGE`] for a container command task,
+    /// [`AdminPermissions::SERVER_MANAGE`] for a container command task,
     /// [`ServerPermissions::BACKUP_CREATE`] for a backup task,
     /// [`ServerPermissions::BACKUP_DELETE`] for a task with a retention policy
-    /// and [`ManagementPermissions::BACKUP_STORAGE_SELECT`] for a task that
+    /// and [`AdminPermissions::BACKUP_STORAGE_SELECT`] for a task that
     /// names a backup storage.
-    #[route("/{server_id}", method = PUT)]
+    #[route("", method = PUT)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -377,12 +360,9 @@ pub(crate) impl ScheduleService for Backend {
 
         require_task_permissions::<CreateScheduleError>(&auth, server_id, &payload.tasks)?;
 
-        let bypasses_limits = auth.has((), ManagementPermissions::LIMITS_BYPASS);
+        let bypasses_limits = auth.has((), AdminPermissions::LIMITS_BYPASS);
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CreateScheduleError::ServerNotFound)?;
+        let server = self.find_server::<CreateScheduleError>(server_id).await?;
 
         let valid = self
             .validate_schedule::<CreateScheduleError>(&server, &payload, bypasses_limits)
@@ -393,67 +373,42 @@ pub(crate) impl ScheduleService for Backend {
             .ok_or(CreateScheduleError::ScheduleCronInvalid)?;
 
         let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    if !bypasses_limits {
-                        let current = query_scalar!(
-                            r#"SELECT count(*) AS "count!" FROM server_schedules WHERE server = $1"#,
-                            &server_id
-                        )
-                        .fetch_one(&mut **tx)
-                        .await?;
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                if !bypasses_limits
+                    && schedule::count(&mut **tx, server_id).await? >= MAX_SERVER_SCHEDULES
+                {
+                    return Err(CreateScheduleError::ScheduleLimitExceeded);
+                }
 
-                        if current >= MAX_SERVER_SCHEDULES {
-                            return Err(CreateScheduleError::ScheduleLimitExceeded);
-                        }
-                    }
+                let schedule_id = valid.fields(&payload).insert(&mut **tx, server_id).await?;
 
-                    let tasks = serde_json::to_value(&valid.tasks).unwrap_or_default();
-                    let schedule_id = query_scalar!(
-                        r#"INSERT INTO server_schedules (server, name, enabled, policy, cron, timezone, tasks)
-                           VALUES ($1, $2, $3, $4, $5, $6, $7)
-                           RETURNING id"#,
-                        &server_id,
-                        valid.name,
+                let node_schedule_id = backend
+                    .sync_schedule::<CreateScheduleError>(
+                        &server,
                         payload.enabled,
-                        payload.policy as SchedulePolicy,
-                        valid.cron,
-                        valid.timezone,
-                        tasks,
+                        None,
+                        node_payload,
                     )
-                    .fetch_one(&mut **tx)
                     .await?;
 
-                    let node_schedule_id = backend
-                        .sync_schedule::<CreateScheduleError>(&server, payload.enabled, None, node_payload)
-                        .await?;
+                let stored =
+                    schedule::set_node_schedule(&mut **tx, schedule_id, node_schedule_id).await;
 
-                    let stored = query!(
-                        "UPDATE server_schedules SET node_schedule_id = $1 WHERE id = $2",
-                        node_schedule_id,
-                        schedule_id
-                    )
-                    .execute(&mut **tx)
-                    .await;
-
-                    if let Err(err) = stored {
-                        if let Some(id) = node_schedule_id
-                            && let Err(cleanup) = server
-                                .node
-                                .delete_schedule(server.node_server_id, id.cast_unsigned())
-                                .await
-                        {
-                            error!("Unable to remove the orphaned node schedule: {cleanup:?}");
-                        }
-                        return Err(err.into());
+                if let Err(err) = stored {
+                    if let Some(id) = node_schedule_id
+                        && let Err(cleanup) = server
+                            .node
+                            .delete_schedule(server.node_server_id, id.cast_unsigned())
+                            .await
+                    {
+                        error!("Unable to remove the orphaned node schedule: {cleanup:?}");
                     }
+                    return Err(err.into());
+                }
 
-                    Ok(schedule_id)
-                })
+                Ok(schedule_id)
             })
-            .await
         })
         .await
     }
@@ -464,12 +419,12 @@ pub(crate) impl ScheduleService for Backend {
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`],
     /// [`ServerPermissions::POWER`] for a power task,
     /// [`ServerPermissions::TERMINAL_WRITE`] for a console command task,
-    /// [`ManagementPermissions::SERVER_MANAGE`] for a container command task,
+    /// [`AdminPermissions::SERVER_MANAGE`] for a container command task,
     /// [`ServerPermissions::BACKUP_CREATE`] for a backup task,
     /// [`ServerPermissions::BACKUP_DELETE`] for a task with a retention policy
-    /// and [`ManagementPermissions::BACKUP_STORAGE_SELECT`] for a task that
+    /// and [`AdminPermissions::BACKUP_STORAGE_SELECT`] for a task that
     /// names a backup storage.
-    #[route("/{server_id}/{schedule_id}", method = PATCH)]
+    #[route("/{schedule_id}", method = PATCH)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -489,12 +444,9 @@ pub(crate) impl ScheduleService for Backend {
 
         require_task_permissions::<UpdateScheduleError>(&auth, server_id, &payload.tasks)?;
 
-        let bypasses_limits = auth.has((), ManagementPermissions::LIMITS_BYPASS);
+        let bypasses_limits = auth.has((), AdminPermissions::LIMITS_BYPASS);
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateScheduleError::ServerNotFound)?;
+        let server = self.find_server::<UpdateScheduleError>(server_id).await?;
 
         let valid = self
             .validate_schedule::<UpdateScheduleError>(&server, &payload, bypasses_limits)
@@ -505,50 +457,27 @@ pub(crate) impl ScheduleService for Backend {
             .ok_or(UpdateScheduleError::ScheduleCronInvalid)?;
 
         let backend = self.clone();
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let tasks = serde_json::to_value(&valid.tasks).unwrap_or_default();
-                    let current_node_schedule_id = query_scalar!(
-                        r#"UPDATE server_schedules
-                           SET name = $1, enabled = $2, policy = $3, cron = $4, timezone = $5, tasks = $6
-                           WHERE id = $7 AND server = $8
-                           RETURNING node_schedule_id"#,
-                        valid.name,
-                        payload.enabled,
-                        payload.policy as SchedulePolicy,
-                        valid.cron,
-                        valid.timezone,
-                        tasks,
-                        schedule_id,
-                        &server_id,
-                    )
-                    .fetch_optional(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let current_node_schedule_id = valid
+                    .fields(&payload)
+                    .update(&mut **tx, server_id, schedule_id)
                     .await?
                     .ok_or(UpdateScheduleError::ScheduleNotFound)?;
 
-                    let node_schedule_id = backend
-                        .sync_schedule::<UpdateScheduleError>(
-                            &server,
-                            payload.enabled,
-                            current_node_schedule_id,
-                            node_payload,
-                        )
-                        .await?;
-
-                    query!(
-                        "UPDATE server_schedules SET node_schedule_id = $1 WHERE id = $2",
-                        node_schedule_id,
-                        schedule_id
+                let node_schedule_id = backend
+                    .sync_schedule::<UpdateScheduleError>(
+                        &server,
+                        payload.enabled,
+                        current_node_schedule_id,
+                        node_payload,
                     )
-                    .execute(&mut **tx)
                     .await?;
 
-                    Ok(())
-                })
+                schedule::set_node_schedule(&mut **tx, schedule_id, node_schedule_id).await?;
+
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -562,7 +491,7 @@ pub(crate) impl ScheduleService for Backend {
     /// # Permissions
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`] and the permissions its
     /// tasks would need to be created.
-    #[route("/{server_id}/{schedule_id}/run", method = POST)]
+    #[route("/{schedule_id}/run", method = POST)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -578,23 +507,13 @@ pub(crate) impl ScheduleService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, RunScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
+        let server = self.find_server::<RunScheduleError>(server_id).await?;
+
+        let schedule = schedule::find_runnable(&*self.database, server_id, schedule_id)
             .await?
-            .ok_or(RunScheduleError::ServerNotFound)?;
+            .ok_or(RunScheduleError::ScheduleNotFound)?;
 
-        let schedule = query!(
-            r#"SELECT node_schedule_id, tasks AS "tasks: JsonValue"
-             FROM server_schedules WHERE id = $1 AND server = $2"#,
-            schedule_id,
-            &server_id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .ok_or(RunScheduleError::ScheduleNotFound)?;
-
-        let tasks: Vec<ScheduleTask> = serde_json::from_value(schedule.tasks).unwrap_or_default();
-        require_task_permissions::<RunScheduleError>(&auth, server_id, &tasks)?;
+        require_task_permissions::<RunScheduleError>(&auth, server_id, &schedule.tasks)?;
 
         let node_schedule_id = schedule
             .node_schedule_id
@@ -620,7 +539,7 @@ pub(crate) impl ScheduleService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::SCHEDULE_MANAGE`].
-    #[route("/{server_id}/{schedule_id}", method = DELETE)]
+    #[route("/{schedule_id}", method = DELETE)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -636,42 +555,30 @@ pub(crate) impl ScheduleService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteScheduleError>(server_id, ServerPermissions::SCHEDULE_MANAGE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DeleteScheduleError::ServerNotFound)?;
+        let server = self.find_server::<DeleteScheduleError>(server_id).await?;
 
-        let mut conn = self.database.acquire().await?;
-        detached(async move {
-            conn.transaction(|tx| {
-                Box::pin(async move {
-                    let node_schedule_id = query_scalar!(
-                        "DELETE FROM server_schedules WHERE id = $1 AND server = $2 RETURNING node_schedule_id",
-                        schedule_id,
-                        &server_id
-                    )
-                    .fetch_optional(&mut **tx)
+        detached_transaction(&self.database, move |tx| {
+            Box::pin(async move {
+                let node_schedule_id = schedule::delete(&mut **tx, server_id, schedule_id)
                     .await?
                     .ok_or(DeleteScheduleError::ScheduleNotFound)?;
 
-                    if let Some(id) = node_schedule_id {
-                        match server
-                            .node
-                            .delete_schedule(server.node_server_id, id.cast_unsigned())
-                            .await
-                        {
-                            Ok(()) | Err(NodeDeleteScheduleError::ServerNotFound) => {}
-                            Err(err) => {
-                                error!("The node refused to delete schedule {schedule_id}: {err:?}");
-                                return Err(DeleteScheduleError::NodeFailure);
-                            }
+                if let Some(id) = node_schedule_id {
+                    match server
+                        .node
+                        .delete_schedule(server.node_server_id, id.cast_unsigned())
+                        .await
+                    {
+                        Ok(()) | Err(NodeDeleteScheduleError::ServerNotFound) => {}
+                        Err(err) => {
+                            error!("The node refused to delete schedule {schedule_id}: {err:?}");
+                            return Err(DeleteScheduleError::NodeFailure);
                         }
                     }
+                }
 
-                    Ok(())
-                })
+                Ok(())
             })
-            .await
         })
         .await
     }
@@ -735,7 +642,7 @@ fn require_task_permissions<E: FromAuthPermissionDenied + FromServerNotFound>(
     }
 
     if tasks.iter().any(ScheduleTask::requires_container_access) {
-        auth.require::<_, _, E>((), ManagementPermissions::SERVER_MANAGE)?;
+        auth.require::<_, _, E>((), AdminPermissions::SERVER_MANAGE)?;
     }
 
     if tasks.iter().any(ScheduleTask::runs_console_commands) {
@@ -751,7 +658,7 @@ fn require_task_permissions<E: FromAuthPermissionDenied + FromServerNotFound>(
     }
 
     if tasks.iter().any(ScheduleTask::selects_backup_storage) {
-        auth.require::<_, _, E>((), ManagementPermissions::BACKUP_STORAGE_SELECT)?;
+        auth.require::<_, _, E>((), AdminPermissions::BACKUP_STORAGE_SELECT)?;
     }
 
     Ok(())

@@ -1,22 +1,23 @@
 use super::*;
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ServerPermissions};
-use crate::db::server::{Server, ServerId};
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
+use crate::db::server::ServerId;
 use crate::service::backup::backup_service_error::{
-    CreateBackupError, CreateBackupWithStorageError, DeleteBackupError, DownloadBackupError,
-    ListBackupsError, RealtimeDownloadBackupError, RestoreBackupError, UpdateBackupError,
+    CreateBackupError, DeleteBackupError, DownloadBackupError, ListBackupsError,
+    RealtimeDownloadBackupError, RestoreBackupError, UpdateBackupError,
 };
 use crate::utils::{PageSplit, PageSplitExtension as _, Paged};
 use daemon_common::service::backup::BackupResponseEntry;
 use daemon_common::service::backup::backup_service_error::{
-    ServerCreateBackupError, ServerCreateBackupOrderError, ServerDeleteBackupError,
-    ServerListBackupsError, ServerRestoreBackupError, ServerUpdateBackupError,
+    ServerCreateBackupError, ServerDeleteBackupError, ServerListBackupsError,
+    ServerRestoreBackupError, ServerUpdateBackupError,
 };
 use tracing::error;
 use zelus::{define_query_variable, service};
 
 define_query_variable!(name "The name to give the backup");
+define_query_variable!(storage "The backup storage to create the backup on");
 define_query_variable!(protected "Whether the backup is exempt from retention policies");
 
 fn backup_name(name: Option<String>) -> Option<String> {
@@ -24,22 +25,7 @@ fn backup_name(name: Option<String>) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-pub(crate) async fn backup_limit_reached(
-    server: &Server,
-    limit: Option<u32>,
-) -> Result<bool, ServerListBackupsError> {
-    let Some(limit) = limit else {
-        return Ok(false);
-    };
-    let used = server
-        .node
-        .server_list_backups(server.node_server_id)
-        .await?
-        .len();
-    Ok(used as u64 >= u64::from(limit))
-}
-
-#[service(path = "/backup/{server_id}", tag = "backup", no_sdk)]
+#[service(path = "/server/{server_id}/backups", tag = "backup", no_sdk)]
 pub(crate) impl BackupService for Backend {
     /// Lists the server's backups.
     ///
@@ -55,10 +41,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<Paged<BackupResponseEntry>, _> {
         auth.require::<_, _, ListBackupsError>(server_id, ServerPermissions::BACKUP_VIEW)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(ListBackupsError::ServerNotFound)?;
+        let server = self.find_server::<ListBackupsError>(server_id).await?;
 
         Ok(server
             .node
@@ -85,161 +68,60 @@ pub(crate) impl BackupService for Backend {
             .collect_paged(page))
     }
 
-    /// Creates a backup on whichever suitable storage the node picks.
+    /// Creates a backup.
+    ///
+    /// Without `storage` the node picks a suitable backup storage itself.
     ///
     /// # Permissions
-    /// Requires [`ServerPermissions::BACKUP_CREATE`].
-    #[route("", method = PUT, query = [name])]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure, backup::{storage_unavailable, no_suitable_storage_found, limit_exceeded})]
+    /// Requires [`ServerPermissions::BACKUP_CREATE`], and
+    /// [`AdminPermissions::BACKUP_STORAGE_SELECT`] to pick the `storage`.
+    #[route("", method = PUT, query = [name, storage])]
+    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure, backup::{storage_unavailable, storage_not_found, storage_incompatible, no_suitable_storage_found, limit_exceeded})]
     async fn create_backup(
         &self,
         #[special] auth: Authentication,
         server_id: ServerId,
         name: Option<String>,
+        storage: Option<String>,
     ) -> Result<i64, _> {
         auth.require::<_, _, CreateBackupError>(server_id, ServerPermissions::BACKUP_CREATE)?;
-
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CreateBackupError::ServerNotFound)?;
-
-        if !auth.has((), ManagementPermissions::LIMITS_BYPASS)
-            && let Some(limit) = server.backup_limit
-        {
-            let current = server
-                .node
-                .server_list_backups(server.node_server_id)
-                .await
-                .map_err(|err| match err {
-                    ServerListBackupsError::Communication(_) => {
-                        error!("Failed to request backup listing: {:?}", err);
-                        CreateBackupError::NodeFailure
-                    }
-                    ServerListBackupsError::AuthInvalid
-                    | ServerListBackupsError::StorageNotFound
-                    | ServerListBackupsError::SqlFailure
-                    | ServerListBackupsError::StorageFailure => {
-                        error!("Failed to list backups: {:?}", err);
-                        CreateBackupError::NodeFailure
-                    }
-                    ServerListBackupsError::StorageMutexLocked => {
-                        CreateBackupError::BackupStorageUnavailable
-                    }
-                })?
-                .len();
-
-            if (current as u64) >= u64::from(limit) {
-                return Err(CreateBackupError::BackupLimitExceeded);
-            }
+        if storage.is_some() {
+            auth.require::<_, _, CreateBackupError>((), AdminPermissions::BACKUP_STORAGE_SELECT)?;
         }
+
+        let server = self.find_server::<CreateBackupError>(server_id).await?;
+        server
+            .ensure_backup_slot::<CreateBackupError>(auth.has((), AdminPermissions::LIMITS_BYPASS))
+            .await?;
+
+        let Some(storage) = storage else {
+            return server.create_backup(backup_name(name)).await;
+        };
 
         server
             .node
-            .server_create_backup_order(server.node_server_id, backup_name(name))
-            .await
-            .map_err(|err| match err {
-                ServerCreateBackupOrderError::Communication(_) => {
-                    error!("Failed to request backup creation (by order): {:?}", err);
-                    CreateBackupError::NodeFailure
-                }
-                ServerCreateBackupOrderError::AuthInvalid
-                | ServerCreateBackupOrderError::StorageNotFound
-                | ServerCreateBackupOrderError::SqlFailure
-                | ServerCreateBackupOrderError::StorageFailure => {
-                    error!("Failed to create backup (by order): {:?}", err);
-                    CreateBackupError::NodeFailure
-                }
-                ServerCreateBackupOrderError::StorageMutexLocked => {
-                    CreateBackupError::BackupStorageUnavailable
-                }
-                ServerCreateBackupOrderError::BackupStorageNoSuitableFound => {
-                    CreateBackupError::BackupNoSuitableStorageFound
-                }
-            })
-    }
-
-    /// Creates a backup on the given storage.
-    ///
-    /// # Permissions
-    /// Requires [`ServerPermissions::BACKUP_CREATE`] and [`ManagementPermissions::BACKUP_STORAGE_SELECT`].
-    #[route("/{backup_storage}", method = PUT, query = [name])]
-    #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::not_found, node::failure, backup::{storage_unavailable, storage_not_found, storage_incompatible, limit_exceeded})]
-    async fn create_backup_with_storage(
-        &self,
-        #[special] auth: Authentication,
-        server_id: ServerId,
-        backup_storage: String,
-        name: Option<String>,
-    ) -> Result<i64, _> {
-        auth.require::<_, _, CreateBackupWithStorageError>(
-            server_id,
-            ServerPermissions::BACKUP_CREATE,
-        )?;
-        auth.require::<_, _, CreateBackupWithStorageError>(
-            (),
-            ManagementPermissions::BACKUP_STORAGE_SELECT,
-        )?;
-
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(CreateBackupWithStorageError::ServerNotFound)?;
-
-        if !auth.has((), ManagementPermissions::LIMITS_BYPASS)
-            && let Some(limit) = server.backup_limit
-        {
-            let current = server
-                .node
-                .server_list_backups(server.node_server_id)
-                .await
-                .map_err(|err| match err {
-                    ServerListBackupsError::Communication(_) => {
-                        error!("Failed to request backup listing: {:?}", err);
-                        CreateBackupWithStorageError::NodeFailure
-                    }
-                    ServerListBackupsError::AuthInvalid
-                    | ServerListBackupsError::StorageNotFound
-                    | ServerListBackupsError::SqlFailure
-                    | ServerListBackupsError::StorageFailure => {
-                        error!("Failed to list backups: {:?}", err);
-                        CreateBackupWithStorageError::NodeFailure
-                    }
-                    ServerListBackupsError::StorageMutexLocked => {
-                        CreateBackupWithStorageError::BackupStorageUnavailable
-                    }
-                })?
-                .len();
-
-            if (current as u64) >= u64::from(limit) {
-                return Err(CreateBackupWithStorageError::BackupLimitExceeded);
-            }
-        }
-
-        server
-            .node
-            .server_create_backup(server.node_server_id, backup_storage, backup_name(name))
+            .server_create_backup(server.node_server_id, storage, backup_name(name))
             .await
             .map_err(|err| match err {
                 ServerCreateBackupError::Communication(_) => {
                     error!("Failed to request backup creation: {:?}", err);
-                    CreateBackupWithStorageError::NodeFailure
+                    CreateBackupError::NodeFailure
                 }
                 ServerCreateBackupError::AuthInvalid
                 | ServerCreateBackupError::StorageNotFound
                 | ServerCreateBackupError::SqlFailure
                 | ServerCreateBackupError::StorageFailure => {
                     error!("Failed to create backup: {:?}", err);
-                    CreateBackupWithStorageError::NodeFailure
+                    CreateBackupError::NodeFailure
                 }
                 ServerCreateBackupError::StorageMutexLocked => {
-                    CreateBackupWithStorageError::BackupStorageUnavailable
+                    CreateBackupError::BackupStorageUnavailable
                 }
                 ServerCreateBackupError::BackupStorageIncompatible => {
-                    CreateBackupWithStorageError::BackupStorageIncompatible
+                    CreateBackupError::BackupStorageIncompatible
                 }
                 ServerCreateBackupError::BackupStorageLocationNotFound => {
-                    CreateBackupWithStorageError::BackupStorageNotFound
+                    CreateBackupError::BackupStorageNotFound
                 }
             })
     }
@@ -259,10 +141,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteBackupError>(server_id, ServerPermissions::BACKUP_DELETE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DeleteBackupError::ServerNotFound)?;
+        let server = self.find_server::<DeleteBackupError>(server_id).await?;
 
         server
             .node
@@ -305,10 +184,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, RestoreBackupError>(server_id, ServerPermissions::BACKUP_RESTORE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(RestoreBackupError::ServerNotFound)?;
+        let server = self.find_server::<RestoreBackupError>(server_id).await?;
 
         server
             .node
@@ -354,10 +230,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<String, _> {
         auth.require::<_, _, DownloadBackupError>(server_id, ServerPermissions::BACKUP_DOWNLOAD)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(DownloadBackupError::ServerNotFound)?;
+        let server = self.find_server::<DownloadBackupError>(server_id).await?;
 
         Ok(server
             .node
@@ -373,7 +246,7 @@ pub(crate) impl BackupService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::FILES_READ`].
-    #[route("/rt", method = GET, query = [ compression ])]
+    #[route("/stream", method = GET, query = [ compression ])]
     #[error(auth::{permission_denied, unreachable}, db::failure <- [sql:*], server::{not_found}, backup::compression_not_allowed)]
     async fn realtime_download_backup(
         &self,
@@ -392,9 +265,8 @@ pub(crate) impl BackupService for Backend {
         }
 
         let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(RealtimeDownloadBackupError::ServerNotFound)?;
+            .find_server::<RealtimeDownloadBackupError>(server_id)
+            .await?;
 
         Ok(server
             .node
@@ -420,10 +292,7 @@ pub(crate) impl BackupService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateBackupError>(server_id, ServerPermissions::BACKUP_RESTORE)?;
 
-        let server = self
-            .resolve_server(&*self.database, server_id)
-            .await?
-            .ok_or(UpdateBackupError::ServerNotFound)?;
+        let server = self.find_server::<UpdateBackupError>(server_id).await?;
 
         server
             .node

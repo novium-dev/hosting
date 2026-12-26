@@ -36,8 +36,9 @@ import {
   listUsers,
 } from "@/lib/api";
 import {
-  hasManagementPermission,
-  ManagementPermission,
+  AdminPermission,
+  type Grant,
+  hasAdminPermission,
 } from "@/lib/permissions";
 
 function useList<T>(key: string | null, load: () => Promise<T[]>) {
@@ -98,19 +99,19 @@ function AttentionRow({
   );
 }
 
-export function AdminOverview({ permissions }: { permissions: number }) {
+export function AdminOverview({ permissions }: { permissions: Grant }) {
   const { t } = useTranslation();
 
   const can = (permission: number) =>
-    hasManagementPermission(permissions, permission);
+    hasAdminPermission(permissions, permission);
 
-  const canViewUsers = can(ManagementPermission.USER_VIEW);
-  const canViewApiKeys = can(ManagementPermission.API_KEYS_VIEW);
-  const canViewNodes = can(ManagementPermission.NODES_VIEW);
-  const canViewDomains = can(ManagementPermission.DOMAINS_VIEW);
-  const canViewDatabases = can(ManagementPermission.DATABASE_HOSTS_VIEW);
-  const canViewIntegrity = can(ManagementPermission.INTEGRITY_VIEW);
-  const canManageServers = can(ManagementPermission.SERVER_MANAGE);
+  const canViewUsers = can(AdminPermission.USER_VIEW);
+  const canViewApiKeys = can(AdminPermission.API_KEYS_VIEW);
+  const canViewNodes = can(AdminPermission.NODES_VIEW);
+  const canViewDomains = can(AdminPermission.DOMAINS_VIEW);
+  const canViewDatabases = can(AdminPermission.DATABASE_HOSTS_VIEW);
+  const canViewIntegrity = can(AdminPermission.INTEGRITY_VIEW);
+  const canManageServers = can(AdminPermission.SERVER_MANAGE);
 
   const projects = useList("admin/projects", async () => {
     const response = await listProjects();

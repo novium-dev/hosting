@@ -83,8 +83,8 @@ function getPortUsageKey(protocol: string, port: number) {
  * port.
  *
  * A non-remappable port must be reachable under the very number players dial,
- * so the definitions describing it — typically the TCP and the UDP half of one
- * game port, recognisable by a shared internal port — can only be picked
+ * so the definitions describing it - typically the TCP and the UDP half of one
+ * game port, recognisable by a shared internal port - can only be picked
  * together. Remappable ports are a group of their own.
  */
 type PortGroup = {

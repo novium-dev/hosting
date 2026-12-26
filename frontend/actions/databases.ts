@@ -4,7 +4,6 @@ import {
   createProjectDatabase,
   createInstanceUser,
   deleteInstanceDatabase,
-  deleteProjectDatabase,
   deleteProjectInstance,
   deleteInstanceUser,
   powerProjectInstance,
@@ -41,26 +40,6 @@ export const createProjectDatabaseAction = authActionClient
     }
 
     return response.data;
-  });
-
-export const deleteProjectDatabaseAction = authActionClient
-  .inputSchema(deleteDatabaseSchema)
-  .action(async ({ parsedInput }) => {
-    const response = await deleteProjectDatabase({
-      path: {
-        project_id: parsedInput.projectId,
-        instance_id: parsedInput.instanceId,
-        database_id: parsedInput.databaseId,
-      },
-    });
-
-    if (response.error) {
-      throw new ActionError(
-        apiErrorMessage(response.error, "Failed to delete the database"),
-      );
-    }
-
-    return { success: true };
   });
 
 export const deleteInstanceAction = authActionClient

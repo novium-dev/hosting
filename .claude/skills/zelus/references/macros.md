@@ -25,7 +25,7 @@ Source of truth: `~/.cargo/git/checkouts/zelus-991ff131a1eb11b4/<rev>/` where `<
 
 | Option | Meaning |
 |---|---|
-| `path = "…"` | prefix prepended to every route in the block. May contain `{variables}` shared by all routes (e.g. `path = "/file/{server_id}"`). |
+| `path = "…"` | prefix prepended to every route in the block. May contain `{variables}` shared by all routes (e.g. `path = "/server/{server_id}/files"`). |
 | `tag = "…"` | OpenAPI tag; groups the endpoints in the docs UI. |
 | `no_sdk` | skip generating the reqwest client. Every backend service sets this — nothing consumes the backend over a Rust SDK. Agent/daemon traits omit it, which is what produces `DatabaseAgentSDK` / `DaemonSDK`. |
 

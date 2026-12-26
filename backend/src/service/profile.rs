@@ -1,10 +1,10 @@
 use super::*;
 use crate::Backend;
 use crate::auth::user::{UserAuthentication, generate_daemon_password, hash_daemon_password};
+use crate::db::user::{self, NewSshKey};
 use crate::service::profile::profile_service_error::{AddSshKeyError, DeleteSshKeyError};
 use crate::utils::name::display_name;
 use serde::Serialize;
-use sqlx::query;
 use ssh_key::{HashAlg, PublicKey};
 use zelus::{define_path_variable, service};
 
@@ -31,19 +31,15 @@ pub(crate) impl ProfileService for Backend {
         &self,
         #[special] auth: UserAuthentication,
     ) -> Result<Vec<SshKeyInfo>, _> {
-        Ok(query!(
-            r#"SELECT id, name, public_key FROM user_ssh_keys WHERE "user" = $1 ORDER BY id"#,
-            auth.id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|row| SshKeyInfo {
-            id: row.id,
-            name: row.name,
-            public_key: row.public_key,
-        })
-        .collect())
+        Ok(user::ssh_keys(&*self.database, auth.id)
+            .await?
+            .into_iter()
+            .map(|row| SshKeyInfo {
+                id: row.id,
+                name: row.name,
+                public_key: row.public_key,
+            })
+            .collect())
     }
 
     /// Adds an SSH public key to the current user's profile.
@@ -59,22 +55,14 @@ pub(crate) impl ProfileService for Backend {
         let (public_key, fingerprint) =
             parse_ssh_public_key(&public_key).map_err(|()| AddSshKeyError::ProfileSshKeyInvalid)?;
 
-        let record = query!(
-            r#"INSERT INTO user_ssh_keys ("user", name, public_key, fingerprint_sha512)
-             VALUES ($1, $2, $3, $4)
-             ON CONFLICT ("user", fingerprint_sha512) DO UPDATE SET
-                name = EXCLUDED.name,
-                public_key = EXCLUDED.public_key
-             RETURNING id"#,
-            auth.id,
-            name,
-            public_key,
-            fingerprint
-        )
-        .fetch_one(&*self.database)
-        .await?;
-
-        Ok(record.id)
+        Ok(NewSshKey {
+            user: auth.id,
+            name: &name,
+            public_key: &public_key,
+            fingerprint: &fingerprint,
+        }
+        .upsert(&*self.database)
+        .await?)
     }
 
     /// Deletes an SSH public key from the current user's profile.
@@ -85,19 +73,10 @@ pub(crate) impl ProfileService for Backend {
         #[special] auth: UserAuthentication,
         key_id: i32,
     ) -> Result<(), _> {
-        let result = query!(
-            r#"DELETE FROM user_ssh_keys WHERE id = $1 AND "user" = $2"#,
-            key_id,
-            auth.id
-        )
-        .execute(&*self.database)
-        .await?;
-
-        if result.rows_affected() == 0 {
-            return Err(DeleteSshKeyError::ProfileSshKeyNotFound);
-        }
-
-        Ok(())
+        user::delete_ssh_key(&*self.database, auth.id, key_id)
+            .await?
+            .then_some(())
+            .ok_or(DeleteSshKeyError::ProfileSshKeyNotFound)
     }
 
     /// Generates a new daemon password for the current user and returns it.
@@ -111,13 +90,8 @@ pub(crate) impl ProfileService for Backend {
         #[special] auth: UserAuthentication,
     ) -> Result<String, _> {
         let password = generate_daemon_password();
-        query!(
-            "UPDATE users SET daemon_password = $1 WHERE id = $2",
-            hash_daemon_password(&password),
-            auth.id
-        )
-        .execute(&*self.database)
-        .await?;
+        user::set_daemon_password(&*self.database, auth.id, &hash_daemon_password(&password))
+            .await?;
 
         Ok(password)
     }

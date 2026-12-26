@@ -2,11 +2,11 @@ use super::*;
 use crate::Backend;
 use crate::auth::client::ClientInfo;
 use crate::auth::oauth::flow::{OAuthFlow, OAuthStateCookie, clear_state_cookie, set_state_cookie};
-use crate::auth::permissions::Role;
 use crate::auth::session::{
     PreviousSession, SessionToken, clear_session_cookie, set_session_cookie,
 };
 use crate::auth::user::{SerializedUser, UserAuthentication, WithCookies};
+use crate::db::user;
 use crate::service::auth::auth_service_error::{
     CallbackError, DeleteOtherSessionsError, DeleteSessionError, LoginDevError, LoginError,
     LogoutError,
@@ -14,7 +14,6 @@ use crate::service::auth::auth_service_error::{
 use chrono::Duration;
 use oauth2::{AuthorizationCode, PkceCodeVerifier, Scope};
 use serde::Serialize;
-use sqlx::query;
 use url::Url;
 use uuid::Uuid;
 use zelus::error::define_error;
@@ -59,26 +58,19 @@ pub(crate) impl AuthService for Backend {
         &self,
         #[special] auth: UserAuthentication,
     ) -> Result<Vec<SessionInfo>, _> {
-        Ok(query!(
-            r#"SELECT id, user_agent, ip_address, created_at, last_used, expires_at
-             FROM sessions
-             WHERE "user" = $1 AND expires_at > now()
-             ORDER BY last_used DESC"#,
-            auth.id
-        )
-        .fetch_all(&*self.database)
-        .await?
-        .into_iter()
-        .map(|session| SessionInfo {
-            id: session.id,
-            current: session.id == auth.session.id,
-            user_agent: session.user_agent,
-            ip_address: session.ip_address,
-            created_at: session.created_at.timestamp(),
-            last_used: session.last_used.timestamp(),
-            expires_at: session.expires_at.timestamp(),
-        })
-        .collect())
+        Ok(user::sessions(&*self.database, auth.id)
+            .await?
+            .into_iter()
+            .map(|session| SessionInfo {
+                id: session.id,
+                current: session.id == auth.session.id,
+                user_agent: session.user_agent,
+                ip_address: session.ip_address,
+                created_at: session.created_at.timestamp(),
+                last_used: session.last_used.timestamp(),
+                expires_at: session.expires_at.timestamp(),
+            })
+            .collect())
     }
 
     /// Revokes every session of the current user except the one making the request.
@@ -141,17 +133,7 @@ pub(crate) impl AuthService for Backend {
         let token = SessionToken::generate().map_err(|_err| LoginDevError::OsFailure)?;
         let dev_user = 1i32;
 
-        query!(
-            "INSERT INTO users
-                    (id, username, auth_id, role, email)
-                VALUES
-                    ($1, 'dev', 'dev', $2, 'dev@example.com')
-                ON CONFLICT (id) DO UPDATE SET auth_id = EXCLUDED.auth_id",
-            dev_user,
-            Role::Admin as i32
-        )
-        .execute(&*self.database)
-        .await?;
+        user::upsert_dev(&*self.database, dev_user).await?;
 
         if let PreviousSession(Some(previous)) = previous {
             previous.revoke::<LoginDevError>(self).await?;

@@ -35,7 +35,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { ListApiKeysResponses } from "@/lib/api";
-import { permissionLabels } from "@/lib/permissions";
+import { type Grant, grantedPermissionKeys } from "@/lib/permissions";
 import { useAction } from "@/lib/action-hooks";
 import { KeyRound, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
@@ -55,7 +55,7 @@ interface ApiKeysTableProps {
   /** Edit and delete through the admin routes, which can reach other users' keys. */
   admin?: boolean;
   /** The viewer's permissions in the project these keys belong to. */
-  projectPermissions?: number;
+  projectPermissions?: Grant;
   /** Whether the viewer may edit a given key (only its owner can). */
   canEdit?: (apiKey: ApiKey) => boolean;
   /** Whether the viewer may revoke a given key. */
@@ -160,7 +160,9 @@ export function ApiKeysTable({
               </TableRow>
             ) : (
               keys.map((apiKey) => {
-                const labels = permissionLabels(apiKey.permissions);
+                const labels = grantedPermissionKeys(apiKey.permissions).map(
+                  (key) => t(key),
+                );
 
                 return (
                   <TableRow key={apiKey.id}>

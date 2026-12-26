@@ -6,14 +6,7 @@ import {
   updateAnyApiKey,
   updateApiKey,
 } from "@/lib/api";
-import {
-  allManagementPermissions,
-  allServerPermissions,
-  maskPermissions,
-  mergePermissions,
-  resolveManagementPermissions,
-  resolveServerPermissions,
-} from "@/lib/permissions";
+import { projectScoped, withDependencies } from "@/lib/permissions";
 import { authActionClient } from "@/lib/safe-action";
 import { ActionError } from "@/types/safe-action.types";
 import {
@@ -21,21 +14,6 @@ import {
   deleteApiKeySchema,
   updateApiKeySchema,
 } from "@/types/api-key.schema";
-
-/**
- * Expands implied dependencies in both permission scopes, keeping each scope to
- * its own bits — the backend normalises the same way, so what is stored matches
- * what was picked.
- */
-function resolvePermissions(permissions: number) {
-  const server = maskPermissions(permissions, allServerPermissions);
-  const management = maskPermissions(permissions, allManagementPermissions);
-
-  return mergePermissions(
-    server === 0 ? 0 : resolveServerPermissions(server),
-    resolveManagementPermissions(management),
-  );
-}
 
 export const createApiKeyAction = authActionClient
   .inputSchema(createApiKeySchema)
@@ -46,7 +24,9 @@ export const createApiKeyAction = authActionClient
       body: {
         name,
         project: projectId,
-        permissions: resolvePermissions(permissions),
+        permissions: projectId
+          ? projectScoped(withDependencies(permissions))
+          : withDependencies(permissions),
       },
     });
 
@@ -63,7 +43,7 @@ export const updateApiKeyAction = authActionClient
   .inputSchema(updateApiKeySchema)
   .action(async ({ parsedInput }) => {
     const { id, name, permissions, admin } = parsedInput;
-    const body = { name, permissions: resolvePermissions(permissions) };
+    const body = { name, permissions: withDependencies(permissions) };
 
     const response = admin
       ? await updateAnyApiKey({ path: { api_key_id: id }, body })

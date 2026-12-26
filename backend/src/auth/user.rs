@@ -2,7 +2,7 @@ use crate::Backend;
 use crate::auth::api_key::is_api_key_request;
 use crate::auth::effective::EffectivePermissions;
 use crate::auth::oauth::AuthUser;
-use crate::auth::permissions::Role;
+use crate::auth::permissions::{Grant, Role};
 use crate::auth::session::{SESSION_COOKIE_NAME, Session, SessionToken, session_cookie_parameter};
 use crate::service::error_auth_invalid::FromAuthInvalid;
 use crate::service::error_auth_unreachable::FromAuthUnreachable;
@@ -54,7 +54,7 @@ impl Deref for UserAuthentication {
 pub struct SerializedUser {
     pub id: i32,
     pub username: String,
-    pub permissions: i64,
+    pub permissions: Grant,
     pub role: Role,
     pub email: String,
     pub avatar_url: String,
@@ -67,7 +67,7 @@ impl UserAuthentication {
         SerializedUser {
             id: self.id,
             username: self.username.clone(),
-            permissions: self.access.global,
+            permissions: self.access.global(),
             role: self.role,
             email: self.email.clone(),
             avatar_url: self.avatar_url.clone(),

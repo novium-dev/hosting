@@ -17,11 +17,13 @@ import { useProject } from "@/hooks/use-project";
 import { hasResourceSupport } from "@/lib/mod-browser/types";
 import { useSearchParams } from "@/lib/navigation";
 import {
-  hasManagementPermission,
-  hasServerPermission,
-  ManagementPermission,
-  mergePermissions,
+  AdminPermission,
+  ProjectPermission,
   ServerPermission,
+  hasAdminPermission,
+  hasProjectPermission,
+  hasServerPermission,
+  mergeGrants,
 } from "@/lib/permissions";
 import {
   getActiveServerSection,
@@ -61,13 +63,13 @@ export default function ClientServerSectionPage() {
     server,
     hasResourceSupport(serverData?.features ?? []),
   );
-  const effectivePermissions = mergePermissions(
-    session?.user.permissions ?? 0,
-    project?.permissions ?? 0,
+  const effectivePermissions = mergeGrants(
+    session?.user.permissions,
+    project?.permissions,
   );
-  const canBypassLimits = hasManagementPermission(
+  const canBypassLimits = hasAdminPermission(
     effectivePermissions,
-    ManagementPermission.LIMITS_BYPASS,
+    AdminPermission.LIMITS_BYPASS,
   );
   const backupSlotsAvailable = hasBackupSlots(
     serverData?.limits.backup,
@@ -81,23 +83,11 @@ export default function ClientServerSectionPage() {
   const activeSection = getActiveServerSection(visibleSections, section);
 
   const hasSuspensionBypassPermission =
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.SERVER_SUSPEND,
-    ) ||
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.LIMITS_BYPASS,
-    );
+    hasAdminPermission(effectivePermissions, AdminPermission.SERVER_SUSPEND) ||
+    hasAdminPermission(effectivePermissions, AdminPermission.LIMITS_BYPASS);
   const hasNodeMaintenanceBypassPermission =
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.NODES_MANAGE,
-    ) ||
-    hasManagementPermission(
-      effectivePermissions,
-      ManagementPermission.LIMITS_BYPASS,
-    );
+    hasAdminPermission(effectivePermissions, AdminPermission.NODES_MANAGE) ||
+    hasAdminPermission(effectivePermissions, AdminPermission.LIMITS_BYPASS);
 
   const shouldBlockForSuspension =
     Boolean(serverData?.suspended) && !hasSuspensionBypassPermission;
@@ -110,9 +100,9 @@ export default function ClientServerSectionPage() {
     : shouldBlockForNodeMaintenance
       ? "maintenance"
       : null;
-  const canViewSecretVariables = hasServerPermission(
+  const canViewSecretVariables = hasProjectPermission(
     effectivePermissions,
-    ServerPermission.ADMIN_MANAGEMENT,
+    ProjectPermission.SETTINGS_MANAGE,
   );
   const canReadFiles = hasServerPermission(
     effectivePermissions,
@@ -130,9 +120,9 @@ export default function ClientServerSectionPage() {
     effectivePermissions,
     ServerPermission.BUILD_EDIT,
   );
-  const canManagePlayers = hasServerPermission(
+  const canManagePlayers = hasProjectPermission(
     effectivePermissions,
-    ServerPermission.USER_EDIT,
+    ProjectPermission.MEMBERS_MANAGE,
   );
   const isEditRoute = section?.[0] === "edit";
   const isUnavailableBackupsRoute =
@@ -256,9 +246,9 @@ export default function ClientServerSectionPage() {
             effectivePermissions,
             ServerPermission.SCHEDULE_MANAGE,
           )}
-          canUseContainerCommands={hasManagementPermission(
+          canUseContainerCommands={hasAdminPermission(
             effectivePermissions,
-            ManagementPermission.SERVER_MANAGE,
+            AdminPermission.SERVER_MANAGE,
           )}
           canCreateBackups={hasServerPermission(
             effectivePermissions,

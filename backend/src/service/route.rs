@@ -1,10 +1,10 @@
 use crate::Backend;
 use crate::auth::Authentication;
-use crate::auth::permissions::{ManagementPermissions, ProjectPermissions, ServerPermissions};
-use crate::db::project::ProjectId;
-use crate::db::route::{RouteStatus, decode_records};
-use crate::db::server::ServerId;
-use crate::db::server::ports::NetworkProtocol;
+use crate::auth::permissions::{AdminPermissions, ServerPermissions};
+use crate::db::route::domain;
+use crate::db::route::{self, NewRoute, RouteStatus, decode_records};
+use crate::db::server::ports::{self, NetworkProtocol};
+use crate::db::server::{self, ServerId};
 use crate::routes::cloudflare::planned_records;
 use crate::routes::edge::edge_record;
 use crate::routes::{
@@ -12,34 +12,16 @@ use crate::routes::{
     service_name,
 };
 use crate::service::route::route_service_error::{
-    CreateRouteError, DeleteRouteError, ListRouteDomainsError, ListRoutesError,
+    CreateRouteError, DeleteRouteError, ListRoutesError,
 };
 use crate::service::*;
 use serde::{Deserialize, Serialize};
-use sqlx::query;
 use tracing::error;
-use zelus::{define_query_variable, service};
+use zelus::service;
 
 const MIN_SUBDOMAIN_LENGTH: usize = 3;
 const PORT_COOLDOWN_HOURS: i32 = 6;
 const MANUAL_RECORD_TTL: u32 = 300;
-
-define_query_variable!(project "The project the domains are listed for");
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "mirrors the domain's flags in the api response"
-)]
-pub(crate) struct RouteDomainInfo {
-    pub(crate) id: i32,
-    pub(crate) domain: String,
-    pub(crate) https: bool,
-    pub(crate) private: bool,
-    pub(crate) custom: bool,
-    pub(crate) http_available: bool,
-    pub(crate) tcp_available: bool,
-}
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct RouteInfo {
@@ -66,85 +48,23 @@ pub(crate) struct RoutePayload {
     pub(crate) https: Option<bool>,
 }
 
-#[service(path = "/route", tag = "route", no_sdk)]
-pub(crate) impl RouteService for Backend {
-    /// Lists the route domains that can be used for new routes.
-    ///
-    /// `http_available` and `tcp_available` tell which kinds of routes the domain can carry:
-    /// HTTP routes need Pangolin and a linked Pangolin domain, TCP routes need Cloudflare and a
-    /// resolved zone for the domain. On a project's own domain HTTP routes need the edge, and TCP
-    /// routes are always available since their records are created by the domain's owner.
-    ///
-    /// Private domains are only listed when the given project has been granted access to them,
-    /// or when the caller holds [`ManagementPermissions::DOMAINS_VIEW`]. The given project's own
-    /// verified domains are listed with `custom` set.
-    #[route("/domains", method = GET, query = [project])]
-    #[error(auth::{permission_denied, unreachable}, project::not_found, db::failure <- [sql:*])]
-    async fn list_route_domains(
-        &self,
-        #[special] auth: Authentication,
-        project: Option<ProjectId>,
-    ) -> Result<Vec<RouteDomainInfo>, _> {
-        if auth.user_id().is_none() {
-            return Err(ListRouteDomainsError::AuthInvalid);
+pub(crate) fn route_address(kind: RouteKind, https: bool, fqdn: &str) -> String {
+    match kind {
+        RouteKind::Http => {
+            let scheme = if https { "https" } else { "http" };
+            format!("{scheme}://{fqdn}")
         }
-
-        if let Some(project) = project {
-            auth.require::<_, _, ListRouteDomainsError>(project, ProjectPermissions::VIEW)?;
-        }
-
-        let all = auth.has((), ManagementPermissions::DOMAINS_VIEW);
-
-        let granted: Vec<i32> = match project {
-            Some(project) => query!(
-                "SELECT domain FROM route_domain_projects WHERE project = $1",
-                &project
-            )
-            .fetch_all(&*self.database)
-            .await?
-            .into_iter()
-            .map(|row| row.domain)
-            .collect(),
-            None => Vec::new(),
-        };
-
-        Ok(self
-            .route_domains(&*self.database)
-            .await?
-            .into_iter()
-            .filter(|domain| {
-                domain.project.map_or_else(
-                    || all || !domain.private || granted.contains(&domain.id),
-                    |owner| domain.verified && project == Some(owner),
-                )
-            })
-            .map(|domain| {
-                let custom = !domain.is_platform();
-                RouteDomainInfo {
-                    http_available: if custom {
-                        self.config.routes.edge.is_some()
-                    } else {
-                        self.route_backends.supports(RouteKind::Http)
-                            && domain.pangolin_domain_id.is_some()
-                    },
-                    tcp_available: custom
-                        || (self.route_backends.supports(RouteKind::Tcp)
-                            && domain.cloudflare_zone_id.is_some()),
-                    custom,
-                    id: domain.id,
-                    domain: domain.domain,
-                    https: domain.https,
-                    private: domain.private,
-                }
-            })
-            .collect())
+        RouteKind::Tcp | RouteKind::Udp => fqdn.to_owned(),
     }
+}
 
+#[service(path = "/server/{server_id}/routes", tag = "route", no_sdk)]
+pub(crate) impl RouteService for Backend {
     /// Lists all routes pointing at the server.
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::ROUTES_VIEW`].
-    #[route("/{server_id}", method = GET)]
+    #[route("", method = GET)]
     #[error(auth::{permission_denied, unreachable}, server::not_found, db::failure <- [sql:*])]
     async fn list_routes(
         &self,
@@ -153,38 +73,27 @@ pub(crate) impl RouteService for Backend {
     ) -> Result<Vec<RouteInfo>, _> {
         auth.require::<_, _, ListRoutesError>(server_id, ServerPermissions::ROUTES_VIEW)?;
 
-        let domains = self.route_domains(&*self.database).await?;
+        let domains = domain::list(&*self.database).await?;
 
         let mut routes = Vec::new();
-        for route in self.routes_of_server(&*self.database, server_id).await? {
+        for route in route::list_for_server(&*self.database, server_id).await? {
             let Some(domain) = domains.iter().find(|domain| domain.id == route.domain) else {
                 continue;
             };
 
-            let external_port = query!(
-                r#"SELECT lower(external_port) AS "external_port!" FROM server_ports WHERE id = $1"#,
-                route.port
-            )
-            .fetch_optional(&*self.database)
-            .await?
-            .and_then(|row| u16::try_from(row.external_port).ok())
-            .unwrap_or_default();
+            let external_port = ports::external_port(&*self.database, route.port)
+                .await?
+                .and_then(|port| u16::try_from(port).ok())
+                .unwrap_or_default();
 
             let fqdn = route_fqdn(&route.subdomain, &domain.domain);
-            let address = match route.kind {
-                RouteKind::Http => {
-                    let scheme = if route.https { "https" } else { "http" };
-                    format!("{scheme}://{fqdn}")
-                }
-                RouteKind::Tcp | RouteKind::Udp => fqdn.clone(),
-            };
 
             routes.push(RouteInfo {
                 id: route.id,
                 server: route.server,
                 domain: route.domain,
                 subdomain: route.subdomain,
-                address,
+                address: route_address(route.kind, route.https, &fqdn),
                 fqdn,
                 kind: route.kind,
                 service: route.service,
@@ -217,11 +126,11 @@ pub(crate) impl RouteService for Backend {
     /// the project's own domains, never on a domain provided by this instance.
     ///
     /// A port carries one route, or any number of routes with
-    /// [`ManagementPermissions::LIMITS_BYPASS`].
+    /// [`AdminPermissions::LIMITS_BYPASS`].
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::ROUTES_MANAGE`].
-    #[route("/{server_id}", method = PUT)]
+    #[route("", method = PUT)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -245,21 +154,16 @@ pub(crate) impl RouteService for Backend {
             return Err(CreateRouteError::RouteSubdomainInvalid);
         }
 
-        let bypass = auth.has((), ManagementPermissions::LIMITS_BYPASS);
+        let bypass = auth.has((), AdminPermissions::LIMITS_BYPASS);
         if !apex && !bypass && subdomain.len() < MIN_SUBDOMAIN_LENGTH {
             return Err(CreateRouteError::RouteSubdomainTooShort);
         }
 
-        let server = query!(
-            r#"SELECT name, project AS "project: ProjectId" FROM servers WHERE id = $1"#,
-            &server_id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .ok_or(CreateRouteError::ServerNotFound)?;
+        let server = server::label(&*self.database, server_id)
+            .await?
+            .ok_or(CreateRouteError::ServerNotFound)?;
 
-        let domain = self
-            .route_domain(&*self.database, payload.domain)
+        let domain = domain::find(&*self.database, payload.domain)
             .await?
             .ok_or(CreateRouteError::RouteDomainNotFound)?;
 
@@ -280,47 +184,18 @@ pub(crate) impl RouteService for Backend {
         }
 
         if domain.private
-            && !auth.has((), ManagementPermissions::DOMAINS_VIEW)
-            && query!(
-                "SELECT domain FROM route_domain_projects WHERE domain = $1 AND project = $2",
-                domain.id,
-                &server.project
-            )
-            .fetch_optional(&*self.database)
-            .await?
-            .is_none()
+            && !auth.has((), AdminPermissions::DOMAINS_VIEW)
+            && !domain::is_granted(&*self.database, domain.id, server.project).await?
         {
             return Err(CreateRouteError::RouteDomainNotFound);
         }
 
-        let port = query!(
-            r#"SELECT
-                name,
-                host,
-                http,
-                protocol AS "protocol: NetworkProtocol",
-                lower(external_port) AS "external_port!"
-               FROM server_ports
-               WHERE id = $1 AND server = $2"#,
-            payload.port,
-            &server_id
-        )
-        .fetch_optional(&*self.database)
-        .await?
-        .ok_or(CreateRouteError::RoutePortInvalid)?;
-
-        if !bypass {
-            let cooling_down = query!(
-                "SELECT port FROM route_port_cooldowns WHERE port = $1 AND expires_at > now()",
-                payload.port
-            )
-            .fetch_optional(&*self.database)
+        let port = ports::find_routable(&*self.database, server_id, payload.port)
             .await?
-            .is_some();
+            .ok_or(CreateRouteError::RoutePortInvalid)?;
 
-            if cooling_down {
-                return Err(CreateRouteError::RoutePortCooldown);
-            }
+        if !bypass && route::port_cooling_down(&*self.database, payload.port).await? {
+            return Err(CreateRouteError::RoutePortCooldown);
         }
 
         let kind = match (port.http, port.protocol) {
@@ -361,13 +236,7 @@ pub(crate) impl RouteService for Backend {
                             RouteError::Rejected => CreateRouteError::RouteBackendError,
                         })?;
 
-                    query!(
-                        "UPDATE route_domains SET cloudflare_zone_id = $1 WHERE id = $2",
-                        zone,
-                        domain.id,
-                    )
-                    .execute(&*self.database)
-                    .await?;
+                    domain::set_zone(&*self.database, domain.id, &zone).await?;
 
                     Some(zone)
                 }
@@ -398,38 +267,25 @@ pub(crate) impl RouteService for Backend {
         let mut tx = self.database.begin().await?;
 
         if !bypass {
-            query!(
-                "SELECT id FROM server_ports WHERE id = $1 FOR UPDATE",
-                payload.port
-            )
-            .fetch_optional(&mut *tx)
-            .await?;
+            route::lock_port(&mut *tx, payload.port).await?;
 
-            if query!("SELECT id FROM routes WHERE port = $1", payload.port)
-                .fetch_optional(&mut *tx)
-                .await?
-                .is_some()
-            {
+            if route::port_has_route(&mut *tx, payload.port).await? {
                 return Err(CreateRouteError::RoutePortHasRoute);
             }
         }
 
-        let Some(route_id) = query!(
-            r#"INSERT INTO routes (server, domain, subdomain, port, kind, service, https)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)
-               ON CONFLICT DO NOTHING
-               RETURNING id"#,
-            &server_id,
-            domain.id,
-            subdomain,
-            payload.port,
-            kind as RouteKind,
-            service,
+        let Some(route_id) = (NewRoute {
+            server: server_id,
+            domain: domain.id,
+            subdomain: &subdomain,
+            port: payload.port,
+            kind,
+            service: service.as_deref(),
             https,
-        )
-        .fetch_optional(&mut *tx)
+        })
+        .insert(&mut *tx)
         .await?
-        .map(|row| row.id) else {
+        else {
             return Err(CreateRouteError::RouteSubdomainTaken);
         };
 
@@ -468,10 +324,7 @@ pub(crate) impl RouteService for Backend {
         let provisioned = match provisioned {
             Ok(provisioned) => provisioned,
             Err(err) => {
-                if let Err(cleanup) = query!("DELETE FROM routes WHERE id = $1", route_id)
-                    .execute(&*self.database)
-                    .await
-                {
+                if let Err(cleanup) = route::delete(&*self.database, route_id).await {
                     error!("Unable to remove the failed route: {cleanup:?}");
                 }
 
@@ -486,14 +339,12 @@ pub(crate) impl RouteService for Backend {
 
         let records = serde_json::to_value(&provisioned.records).unwrap_or_default();
 
-        query!(
-            r#"UPDATE routes SET status = $1, external_ids = $2, records = $3 WHERE id = $4"#,
-            RouteStatus::Active as RouteStatus,
-            &provisioned.external_ids,
-            records,
+        route::mark_active(
+            &*self.database,
             route_id,
+            &provisioned.external_ids,
+            &records,
         )
-        .execute(&*self.database)
         .await?;
 
         if custom && matches!(kind, RouteKind::Http) {
@@ -521,7 +372,7 @@ pub(crate) impl RouteService for Backend {
     ///
     /// # Permissions
     /// Requires [`ServerPermissions::ROUTES_MANAGE`].
-    #[route("/{server_id}/{route_id}", method = DELETE)]
+    #[route("/{route_id}", method = DELETE)]
     #[error(
         auth::{permission_denied, unreachable},
         server::not_found,
@@ -536,8 +387,7 @@ pub(crate) impl RouteService for Backend {
     ) -> Result<(), _> {
         auth.require::<_, _, DeleteRouteError>(server_id, ServerPermissions::ROUTES_MANAGE)?;
 
-        let route = self
-            .routes_of_server(&*self.database, server_id)
+        let route = route::list_for_server(&*self.database, server_id)
             .await?
             .into_iter()
             .find(|route| route.id == route_id)
@@ -555,19 +405,8 @@ pub(crate) impl RouteService for Backend {
 
         let mut tx = self.database.begin().await?;
 
-        query!("DELETE FROM routes WHERE id = $1", route_id)
-            .execute(&mut *tx)
-            .await?;
-
-        query!(
-            r#"INSERT INTO route_port_cooldowns (port, expires_at)
-               VALUES ($1, now() + make_interval(hours => $2))
-               ON CONFLICT (port) DO UPDATE SET expires_at = EXCLUDED.expires_at"#,
-            route.port,
-            PORT_COOLDOWN_HOURS,
-        )
-        .execute(&mut *tx)
-        .await?;
+        route::delete(&mut *tx, route_id).await?;
+        route::start_port_cooldown(&mut *tx, route.port, PORT_COOLDOWN_HOURS).await?;
 
         tx.commit().await?;
 

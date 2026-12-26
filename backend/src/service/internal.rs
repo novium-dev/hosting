@@ -2,7 +2,9 @@ use super::*;
 use crate::auth::node::NodeSignature;
 use crate::auth::user::hash_daemon_password;
 use crate::cluster::SyncTarget;
-use crate::db::node::insert_storages;
+use crate::db::database::host::{self, NewHost};
+use crate::db::node::{NewNode, insert_storages};
+use crate::db::{server, user};
 use crate::registration::{DatabaseHostRegistration, NodeRegistration};
 use crate::routes::edge::TraefikConfig;
 use crate::service::internal::internal_service_error::{
@@ -12,7 +14,6 @@ use crate::{
     Backend,
     auth::effective::EffectivePermissions,
     auth::permissions::{PermissionSet as _, ProjectPermissions, Role, ServerPermissions},
-    db::server::ServerId,
     service::internal::{
         error_internal_daemon_key_invalid::FromInternalDaemonKeyInvalid,
         error_internal_daemon_unreachable::FromInternalDaemonUnreachable,
@@ -47,7 +48,7 @@ use rustls::{
     pki_types::{CertificateDer, CertificateSigningRequestDer},
 };
 use sha2::{Digest as _, Sha256};
-use sqlx::{Connection as _, query};
+use sqlx::Connection as _;
 use std::sync::Arc;
 use tracing::{debug, error};
 use url::Url;
@@ -165,15 +166,8 @@ pub(crate) impl InternalService for Backend {
             )
             .await?;
 
-            let csr = CertificateSigningRequestDer::from(csr);
-            let csr = CertificateSigningRequestParams::from_der(&csr)
-                .map_err(|_err| DaemonRegisterError::InternalDaemonKeyInvalid)?;
-            let Some(common_name) = csr.params.distinguished_name.get(&DnType::CommonName) else {
-                return Err(DaemonRegisterError::InternalDaemonKeyInvalid);
-            };
-            if !common_name.eq(&DnValue::from(DAEMON_KEY_PREFIX)) {
-                return Err(DaemonRegisterError::InternalDaemonKeyInvalid);
-            }
+            let csr = parse_csr(csr, DAEMON_KEY_PREFIX)
+                .ok_or(DaemonRegisterError::InternalDaemonKeyInvalid)?;
 
             let uuid = Uuid::new_v4();
             let signed = self
@@ -186,18 +180,16 @@ pub(crate) impl InternalService for Backend {
             let mut conn = self.database.acquire().await?;
             conn.transaction(|tx| {
                 Box::pin(async move {
-                    query!(
-                        "INSERT INTO nodes (id, display, url, default_bind, default_host, ssh_host, ssh_port)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7)",
-                        &uuid,
-                        registration.name,
-                        config.base_url.as_str(),
-                        &default_bind,
-                        &default_host,
-                        ssh_host,
-                        ssh_port
-                    )
-                    .execute(&mut **tx)
+                    NewNode {
+                        id: uuid,
+                        display: &registration.name,
+                        url: config.base_url.as_str(),
+                        default_bind: &default_bind,
+                        default_host: &default_host,
+                        ssh_host: ssh_host.as_deref(),
+                        ssh_port,
+                    }
+                    .insert(&mut **tx)
                     .await
                     .inspect_err(|err| error!("Failed to insert node: {err:?}"))?;
 
@@ -278,15 +270,8 @@ pub(crate) impl InternalService for Backend {
             )
             .await?;
 
-            let csr = CertificateSigningRequestDer::from(csr);
-            let csr = CertificateSigningRequestParams::from_der(&csr)
-                .map_err(|_err| DatabaseAgentRegisterError::InternalDaemonKeyInvalid)?;
-            let Some(common_name) = csr.params.distinguished_name.get(&DnType::CommonName) else {
-                return Err(DatabaseAgentRegisterError::InternalDaemonKeyInvalid);
-            };
-            if !common_name.eq(&DnValue::from(AGENT_KEY_PREFIX)) {
-                return Err(DatabaseAgentRegisterError::InternalDaemonKeyInvalid);
-            }
+            let csr = parse_csr(csr, AGENT_KEY_PREFIX)
+                .ok_or(DatabaseAgentRegisterError::InternalDaemonKeyInvalid)?;
 
             let uuid = Uuid::new_v4();
             let signed = self
@@ -299,37 +284,27 @@ pub(crate) impl InternalService for Backend {
             let mut conn = self.database.acquire().await?;
             conn.transaction(|tx| {
                 Box::pin(async move {
-                    query!(
-                        "INSERT INTO database_hosts (id, display, url, public_host) VALUES ($1, $2, $3, $4)",
-                        &uuid,
-                        registration.display,
-                        config.base_url.as_str(),
-                        registration.public_host
-                    )
-                    .execute(&mut **tx)
+                    NewHost {
+                        id: uuid,
+                        display: &registration.display,
+                        url: config.base_url.as_str(),
+                        public_host: &registration.public_host,
+                    }
+                    .insert(&mut **tx)
                     .await
                     .inspect_err(|err| error!("Failed to insert database host: {err:?}"))?;
 
-                    query!(
-                        "INSERT INTO database_host_groups (host, group_id) SELECT $1, id FROM groups WHERE id = ANY($2)",
-                        &uuid,
-                        &registration.groups
-                    )
-                    .execute(&mut **tx)
-                    .await
-                    .inspect_err(|err| error!("Failed to insert database host groups: {err:?}"))?;
-
-                    for (kind, port) in config.ports {
-                        query!(
-                            "INSERT INTO database_host_ports (host, kind, port) VALUES ($1, $2, $3)",
-                            &uuid,
-                            kind.as_str(),
-                            i32::from(port)
-                        )
-                        .execute(&mut **tx)
+                    host::add_existing_groups(&mut **tx, uuid, &registration.groups)
                         .await
-                        .inspect_err(|err| error!("Failed to insert database host port: {err:?}"))?;
-                    }
+                        .inspect_err(|err| {
+                            error!("Failed to insert database host groups: {err:?}");
+                        })?;
+
+                    host::replace_ports(tx, uuid, &config.ports)
+                        .await
+                        .inspect_err(|err| {
+                            error!("Failed to insert database host ports: {err:?}");
+                        })?;
 
                     backend.sync(tx, SyncTarget::DatabaseHosts).await?;
 
@@ -395,18 +370,8 @@ async fn auth_servers_for_public_key(
         return Err(AuthPublickeyError::AuthInvalid);
     }
 
-    let Some(user) = query!(
-        r#"SELECT DISTINCT users.id, users.role
-         FROM users
-         JOIN user_ssh_keys ON user_ssh_keys."user" = users.id
-         WHERE users.username = $1
-           AND user_ssh_keys.fingerprint_sha512 = $2
-         LIMIT 1"#,
-        username,
-        fingerprint_sha512
-    )
-    .fetch_optional(&*backend.database)
-    .await?
+    let Some(user) =
+        user::find_by_ssh_key(&*backend.database, username, fingerprint_sha512).await?
     else {
         return Err(AuthPublickeyError::AuthInvalid);
     };
@@ -424,16 +389,11 @@ async fn auth_servers_for_password(
         return Err(AuthPasswordError::AuthInvalid);
     }
 
-    let Some(user) = query!(
-        "SELECT id, role
-         FROM users
-         WHERE username = $1
-           AND daemon_password = $2
-         LIMIT 1",
+    let Some(user) = user::find_by_daemon_password(
+        &*backend.database,
         username,
-        hash_daemon_password(password)
+        &hash_daemon_password(password),
     )
-    .fetch_optional(&*backend.database)
     .await?
     else {
         return Err(AuthPasswordError::AuthInvalid);
@@ -454,17 +414,8 @@ where
     let mut conn = backend.database.acquire().await?;
     let access = EffectivePermissions::load(&mut conn, user_id, Role::from_db(role)).await?;
 
-    let servers = query!(
-        r#"SELECT id AS "id: ServerId", name, node_server_id
-         FROM servers
-         WHERE node = $1
-         ORDER BY node_server_id"#,
-        node
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-
-    Ok(servers
+    Ok(server::list_on_node(&mut *conn, node)
+        .await?
         .into_iter()
         .filter(|server| access.has(server.id, ProjectPermissions::VIEW))
         .map(|server| DaemonBackendAuthServer {
@@ -473,6 +424,16 @@ where
             permissions: daemon_auth_permissions(access.permissions(server.id)),
         })
         .collect())
+}
+
+fn parse_csr(csr: Vec<u8>, prefix: &str) -> Option<CertificateSigningRequestParams> {
+    let csr = CertificateSigningRequestDer::from(csr);
+    let csr = CertificateSigningRequestParams::from_der(&csr).ok()?;
+    csr.params
+        .distinguished_name
+        .get(&DnType::CommonName)
+        .is_some_and(|common_name| common_name.eq(&DnValue::from(prefix)))
+        .then_some(csr)
 }
 
 fn daemon_auth_permissions(server_permissions: ServerPermissions) -> BackendAuthServerPermissions {

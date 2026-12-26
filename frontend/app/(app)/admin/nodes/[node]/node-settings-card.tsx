@@ -17,11 +17,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import {
-  updateMaintenance,
-  updateNode,
-  updateNodeOverallocation,
-} from "@/lib/api";
+import { syncNode, updateNode } from "@/lib/api";
 import type { NodeRow } from "@/types/api";
 
 type NodeSettingsCardProps = {
@@ -71,9 +67,9 @@ export function NodeSettingsCard({
     setIsMaintenanceSaving(true);
 
     try {
-      const response = await updateMaintenance({
+      const response = await updateNode({
         path: { node_id: nodeId },
-        body: checked,
+        body: { maintenance: checked },
       });
 
       if (response.error) {
@@ -107,9 +103,9 @@ export function NodeSettingsCard({
     setIsOverallocationSaving(true);
 
     try {
-      const response = await updateNodeOverallocation({
+      const response = await updateNode({
         path: { node_id: nodeId },
-        body: value,
+        body: { overallocation: value },
       });
 
       if (response.error) {
@@ -133,7 +129,7 @@ export function NodeSettingsCard({
     setIsSyncing(true);
 
     try {
-      const response = await updateNode({
+      const response = await syncNode({
         path: { node_id: nodeId },
       });
 
