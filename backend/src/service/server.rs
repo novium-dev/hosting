@@ -106,6 +106,7 @@ pub(crate) struct ServerInfo {
     pub(crate) network: Option<ServerNetworkInfo>,
     pub(crate) features: HashSet<&'static str>,
     pub(crate) internet_access: bool,
+    pub(crate) auto_start: Option<bool>,
     pub(crate) suspended: bool,
     pub(crate) suspension_reason: Option<String>,
     pub(crate) primary_port: Option<PrimaryPortInfo>,
@@ -352,6 +353,7 @@ pub(crate) impl ServerService for Backend {
                 backup: server.backup_limit,
             },
             internet_access: server.internet_access,
+            auto_start: manages_servers.then_some(server.auto_start),
             primary_port,
             node_server_id: manages_servers.then_some(server.node_server_id),
             group: match server.group_id {
@@ -385,8 +387,10 @@ pub(crate) impl ServerService for Backend {
     /// Requires [`ProjectPermissions::VIEW`].
     /// Requires [`ProjectPermissions::SETTINGS_MANAGE`] to rename a server.
     /// Requires [`AdminPermissions::SERVER_MANAGE`] to update resources, internet access,
-    /// backup limits, custom dockerfile or the resource group. `group` with an `id` of `null`
-    /// removes the server from its group; the change applies on the server's next start.
+    /// backup limits, custom dockerfile, the resource group or `auto_start`. `group` with an
+    /// `id` of `null` removes the server from its group; the change applies on the server's
+    /// next start. `auto_start` decides whether the node starts the server again after the
+    /// node restarts, if it was running before.
     /// Requires [`AdminPermissions::SERVER_SUSPEND`] to (un)suspend a server or to change
     /// the reason a server is suspended for.
     #[route("/{server_id}", method = PATCH)]
@@ -403,6 +407,7 @@ pub(crate) impl ServerService for Backend {
         internet_access: Option<bool>,
         limits: Option<ServerLimits>,
         group: Option<ServerGroupChange>,
+        auto_start: Option<bool>,
     ) -> Result<(), _> {
         auth.require::<_, _, UpdateServerError>(server_id, ProjectPermissions::VIEW)?;
 
@@ -422,6 +427,7 @@ pub(crate) impl ServerService for Backend {
             || custom_dockerfile.is_some()
             || limits.is_some()
             || group.is_some()
+            || auto_start.is_some()
         {
             auth.require::<_, _, UpdateServerError>((), AdminPermissions::SERVER_MANAGE)?;
         }
@@ -490,7 +496,8 @@ pub(crate) impl ServerService for Backend {
         let updates_daemon = resource.is_some()
             || internet_access.is_some()
             || new_build.is_some()
-            || group.is_some();
+            || group.is_some()
+            || auto_start.is_some();
         let node = Arc::clone(&server.node);
         let node_server_id = server.node_server_id;
         let rebuilt_rel = new_build.is_some().then(|| server.template.rel());
@@ -505,6 +512,7 @@ pub(crate) impl ServerService for Backend {
             suspended,
             suspension_reason: suspension_reason.map_or(Change::Keep, Change::Set),
             internet_access,
+            auto_start,
             backup_limit: backup_limit.map_or(Change::Keep, Change::Set),
             group: group.map_or(Change::Keep, Change::Set),
             resources: resource.as_ref().map(|resource| ServerResources {
@@ -547,6 +555,7 @@ pub(crate) impl ServerService for Backend {
                                 networks: Vec::new(),
                             }),
                             daemon_group,
+                            auto_start,
                         )
                         .await
                         .map_err(node_failure::<_, UpdateServerError>("update server"))?;
@@ -903,7 +912,15 @@ pub(crate) impl ServerService for Backend {
 
                 server
                     .node
-                    .update_server(server.node_server_id, None, Some(build), None, None, None)
+                    .update_server(
+                        server.node_server_id,
+                        None,
+                        Some(build),
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                     .await
                     .map_err(node_failure::<_, UpdateStartupError>(
                         "update server startup",
@@ -1080,12 +1097,20 @@ impl Backend {
 
                 store_template_rel(&mut **tx, server_id, rel).await?;
 
-                node.update_server(node_server_id, None, Some(new_build), None, None, None)
-                    .await
-                    .map_err(|err| {
-                        error!("Failed to update server variables: {err:?}");
-                        BuildPushError::Node
-                    })?;
+                node.update_server(
+                    node_server_id,
+                    None,
+                    Some(new_build),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .await
+                .map_err(|err| {
+                    error!("Failed to update server variables: {err:?}");
+                    BuildPushError::Node
+                })?;
 
                 Ok(())
             })

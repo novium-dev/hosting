@@ -1110,7 +1110,7 @@ dependencies = [
 [[package]]
 name = "daemon_common"
 version = "0.1.0"
-source = "git+https://github.com/novium-dev/daemon.git#f74e9a42a1d255a82a3c9b8170d69ccabf9b914c"
+source = "git+https://github.com/novium-dev/daemon.git?branch=feat%2Fconsole-history#14d04aeb757a43b3758ae99a47a7d27eecef847e"
 dependencies = [
  "axum",
  "base64 0.23.1",

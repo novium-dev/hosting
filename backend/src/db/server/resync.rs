@@ -72,6 +72,7 @@ struct ResyncTarget {
     custom_environment: HashMap<String, String>,
     env_file_enabled: bool,
     env_file_path: String,
+    auto_start: bool,
 }
 
 impl Backend {
@@ -127,7 +128,8 @@ impl Backend {
                 custom_dockerfile,
                 custom_environment AS "custom_environment: JsonValue",
                 env_file_enabled AS "env_file_enabled: bool",
-                env_file_path
+                env_file_path,
+                auto_start AS "auto_start: bool"
              FROM servers
              WHERE $1::varchar IS NULL OR template = $1
              ORDER BY id"#,
@@ -146,6 +148,7 @@ impl Backend {
             template: row.template,
             template_extra: row.template_extra,
             custom_dockerfile: row.custom_dockerfile,
+            auto_start: row.auto_start,
             env_file_enabled: row.env_file_enabled,
             env_file_path: row.env_file_path,
             custom_environment: serde_json::from_value(row.custom_environment).unwrap_or_else(
@@ -261,6 +264,7 @@ impl Backend {
                 Arc::clone(&node),
                 node_server_id,
                 build,
+                target.auto_start,
                 template.rel(),
                 migrated_extra.clone(),
             )
@@ -313,12 +317,17 @@ impl From<sqlx::Error> for PushFailure {
 }
 
 impl Backend {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "everything is moved into the detached transaction"
+    )]
     async fn push_build(
         &self,
         server_id: ServerId,
         node: Arc<BackendNode>,
         node_server_id: u32,
         build: ServerBuildPayload,
+        auto_start: bool,
         rel: u32,
         migrated_extra: Option<Value>,
     ) -> Result<(), ServerResyncStatus> {
@@ -337,12 +346,20 @@ impl Backend {
 
                     store_template_rel(&mut **tx, server_id, rel).await?;
 
-                    node.update_server(node_server_id, None, Some(build), None, None, None)
-                        .await
-                        .map_err(|err| {
-                            error!("Node refused the resync of server {server_id}: {err:?}");
-                            PushFailure::Node
-                        })?;
+                    node.update_server(
+                        node_server_id,
+                        None,
+                        Some(build),
+                        None,
+                        None,
+                        None,
+                        Some(auto_start),
+                    )
+                    .await
+                    .map_err(|err| {
+                        error!("Node refused the resync of server {server_id}: {err:?}");
+                        PushFailure::Node
+                    })?;
 
                     Ok(())
                 })

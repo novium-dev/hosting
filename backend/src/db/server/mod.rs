@@ -20,6 +20,10 @@ pub mod schedule;
 
 define_id!(ServerId);
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the server's flags in the database"
+)]
 pub struct Server {
     pub node: Arc<BackendNode>,
     pub id: ServerId,
@@ -40,6 +44,7 @@ pub struct Server {
     pub suspended: bool,
     pub suspension_reason: Option<String>,
     pub internet_access: bool,
+    pub auto_start: bool,
 
     pub backup_limit: Option<u32>,
 }
@@ -251,6 +256,7 @@ pub struct ServerChanges {
     pub suspended: Option<bool>,
     pub suspension_reason: Change<String>,
     pub internet_access: Option<bool>,
+    pub auto_start: Option<bool>,
     pub backup_limit: Change<u32>,
     pub group: Change<i32>,
     pub resources: Option<ServerResources>,
@@ -282,7 +288,8 @@ pub async fn update(
                cpu = CASE WHEN $13 THEN $14 ELSE cpu END,
                ram = CASE WHEN $13 THEN $15 ELSE ram END,
                swap = CASE WHEN $13 THEN $16 ELSE swap END,
-               disk = CASE WHEN $13 THEN $17 ELSE disk END
+               disk = CASE WHEN $13 THEN $17 ELSE disk END,
+               auto_start = COALESCE($18, auto_start)
            WHERE id = $1"#,
         &id,
         changes.name,
@@ -307,6 +314,7 @@ pub async fn update(
         resources
             .and_then(|resources| resources.disk)
             .map(u64::cast_signed),
+        changes.auto_start,
     )
     .execute(executor)
     .await?;
