@@ -224,13 +224,7 @@ export default function ClientServerSectionPage() {
           canBypassLimits={canBypassLimits}
         />
       ) : activeSection.key === "analysis" ? (
-        <ServerAnalysis
-          serverId={server}
-          canReadConsole={hasServerPermission(
-            effectivePermissions,
-            ServerPermission.TERMINAL_READ,
-          )}
-        />
+        <ServerAnalysis serverId={server} />
       ) : activeSection.key === "network" ? (
         <div className="space-y-4">
           <NetworkPorts serverId={server} />

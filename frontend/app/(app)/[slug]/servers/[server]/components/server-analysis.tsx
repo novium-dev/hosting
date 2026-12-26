@@ -32,7 +32,6 @@ import {
   type AnalyzeServerResponse,
 } from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
-import { captureConsoleHistory } from "@/lib/console-snapshot";
 import { cn } from "@/lib/utils";
 
 type ServerAnalysisResult = AnalyzeServerResponse;
@@ -177,10 +176,7 @@ function FindingCard({ finding }: Readonly<{ finding: AnalysisFinding }>) {
   );
 }
 
-export function ServerAnalysis({
-  serverId,
-  canReadConsole,
-}: Readonly<{ serverId: string; canReadConsole: boolean }>) {
+export function ServerAnalysis({ serverId }: Readonly<{ serverId: string }>) {
   const { t, i18n } = useTranslation();
   const { analysis, isLoading, mutate } = useServerAnalysis(serverId);
   const [running, setRunning] = useState(false);
@@ -188,12 +184,8 @@ export function ServerAnalysis({
   const run = async () => {
     setRunning(true);
     try {
-      const history = canReadConsole
-        ? await captureConsoleHistory(serverId).catch(() => null)
-        : null;
       const response = await analyzeServer({
         path: { server_id: serverId },
-        body: { console: history },
       });
 
       if (response.error || !response.data) {

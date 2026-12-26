@@ -657,7 +657,7 @@
   },
   "analysis": {
     "title": "Analyse",
-    "description": "Durchsucht Konsole, Logdateien, Absturzberichte und Mods deines Servers nach Problemen, die ihn abstürzen lassen oder stören können. Die Analyse läuft automatisch, wenn der Server stoppt, und kurz nach jedem Start, auch nach Neustarts wegen eines Absturzes. Automatische Analysen können die Konsole nicht lesen, starte sie manuell, um sie einzubeziehen. Die Ergebnisse sind Empfehlungen, du kannst also alles ignorieren, was nicht zu deinem Setup passt.",
+    "description": "Durchsucht Konsole, Logdateien, Absturzberichte und Mods deines Servers nach Problemen, die ihn abstürzen lassen oder stören können. Die Analyse läuft automatisch, wenn der Server stoppt, und kurz nach jedem Start, auch nach Neustarts wegen eines Absturzes. Die Ergebnisse sind Empfehlungen, du kannst also alles ignorieren, was nicht zu deinem Setup passt.",
     "privacyNotice": "Bei Minecraft-Servern werden Logs und Absturzberichte zur Analyse an mclo.gs und Mod-Hashes an Modrinth gesendet.",
     "run": "Server analysieren",
     "rerun": "Erneut analysieren",
