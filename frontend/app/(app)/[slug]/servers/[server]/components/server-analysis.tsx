@@ -37,6 +37,8 @@ import { cn } from "@/lib/utils";
 
 type ServerAnalysisResult = AnalyzeServerResponse;
 
+const REFRESH_INTERVAL = 60_000;
+
 const SEVERITY_STYLE: Record<
   FindingSeverity,
   { icon: typeof Info; iconClass: string; badgeClass: string }
@@ -69,6 +71,7 @@ function useServerAnalysis(serverId: string) {
   const { data, isLoading, mutate } = useSWR(
     serverId ? ["server-analysis", serverId] : null,
     () => serverAnalysis({ path: { server_id: serverId } }),
+    { refreshInterval: REFRESH_INTERVAL },
   );
 
   const analysis: ServerAnalysisResult | null =
@@ -236,7 +239,7 @@ export function ServerAnalysis({
         {analysis ? (
           <CardContent className="flex flex-col gap-3">
             <p className="text-xs text-muted-foreground">
-              {t("servers:analysis.analyzedAt", {
+              {t(`servers:analysis.analyzedAt.${analysis.trigger}`, {
                 time: new Date(analysis.analyzed_at).toLocaleString(
                   i18n.language,
                 ),

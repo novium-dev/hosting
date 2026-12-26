@@ -657,12 +657,16 @@
   },
   "analysis": {
     "title": "Analysis",
-    "description": "Looks through your server's console, log files, crash reports and mods for problems that can make it crash or misbehave. The results are recommendations, so you can ignore any that do not apply to your setup.",
+    "description": "Looks through your server's console, log files, crash reports and mods for problems that can make it crash or misbehave. It runs automatically when the server stops and shortly after each start, including restarts after a crash. Automatic runs cannot read the console, so run it manually to include it. The results are recommendations, so you can ignore any that do not apply to your setup.",
     "privacyNotice": "On Minecraft servers, logs and crash reports are sent to mclo.gs and mod hashes to Modrinth for analysis.",
     "run": "Analyze server",
     "rerun": "Analyze again",
     "running": "Analyzing...",
-    "analyzedAt": "Last analyzed {{time}}",
+    "analyzedAt": {
+      "manual": "Analyzed manually {{time}}",
+      "stopped": "Analyzed automatically after the server stopped, {{time}}",
+      "started": "Analyzed automatically after the server started, {{time}}"
+    },
     "solutions": "Possible solutions",
     "occurrences_one": "{{count}} time",
     "occurrences_other": "{{count}} times",
