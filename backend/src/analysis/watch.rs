@@ -1,6 +1,7 @@
 use super::AnalysisTrigger;
 use crate::Backend;
 use crate::cluster::JOB_LOCK_TTL;
+use crate::db::server::resync::is_running_label;
 use crate::db::server::{ServerId, list_unsuspended_ids};
 use chrono::Utc;
 use core::time::Duration;
@@ -17,8 +18,6 @@ const SEEN_TTL: Duration = Duration::from_hours(24);
 const STARTUP_GRACE_MS: i64 = 120_000;
 
 const STATUS_CONCURRENCY: usize = 8;
-
-const RUNNING_LABELS: [&str; 5] = ["running", "degraded", "unhealthy", "starting", "restarting"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct SeenState {
@@ -56,7 +55,7 @@ impl Backend {
             return;
         };
 
-        let running = RUNNING_LABELS.contains(&status.state.label.to_lowercase().as_str());
+        let running = is_running_label(&status.state.label);
         let started = running.then_some(status.state.time).flatten();
         let key = seen_key(server_id);
         let previous = self.load_shared::<SeenState>(&key).await.ok().flatten();

@@ -13,11 +13,18 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tracing::{error, warn};
 
-const RUNNING_LABELS: [&str; 4] = ["running", "unhealthy", "starting", "restarting"];
+const RUNNING_LABELS: [&str; 6] = [
+    "running",
+    "degraded",
+    "unhealthy",
+    "starting",
+    "restarting",
+    "stopping",
+];
 
 #[must_use]
 pub fn is_running_label(label: &str) -> bool {
-    RUNNING_LABELS.contains(&label)
+    RUNNING_LABELS.contains(&label.to_lowercase().as_str())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -391,5 +398,19 @@ fn merge_defaults(defaults: &Value, current: &Value) -> Value {
             Value::Object(merged)
         }
         (_, current) => current.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_daemon_labels() {
+        assert!(is_running_label("Running"));
+        assert!(is_running_label("Degraded"));
+        assert!(is_running_label("Stopping"));
+        assert!(!is_running_label("Stopped"));
+        assert!(!is_running_label("Locked"));
     }
 }
