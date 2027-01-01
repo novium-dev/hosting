@@ -6,7 +6,10 @@ use rand::RngExt as _;
 use rand::distr::SampleString as _;
 use socket2::{SockRef, TcpKeepalive};
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
 use subtle::ConstantTimeEq as _;
+use tokio::io::AsyncWriteExt as _;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 
@@ -43,6 +46,24 @@ pub fn generate_password() -> String {
     }
 
     String::from_utf8_lossy(&password).into_owned()
+}
+
+pub async fn restrict_permissions(path: &Path, mode: u32) -> io::Result<()> {
+    tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).await
+}
+
+pub async fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)
+        .await?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))
+        .await?;
+    file.write_all(contents).await?;
+    file.flush().await
 }
 
 #[must_use]
