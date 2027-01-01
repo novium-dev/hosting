@@ -5,7 +5,7 @@ use crate::db::server::schedule::{
     self, MAX_SCHEDULE_NAME, MAX_SCHEDULE_TASKS, MAX_SERVER_SCHEDULES, ScheduleFields,
     SchedulePolicy, ScheduleTask, next_run, normalize_cron, parse_cron,
 };
-use crate::db::server::{Server, ServerId};
+use crate::db::server::{self, Server, ServerId};
 use crate::service::error_auth_permission_denied::FromAuthPermissionDenied;
 use crate::service::error_node_failure::FromNodeFailure;
 use crate::service::error_server_not_found::FromServerNotFound;
@@ -375,6 +375,10 @@ pub(crate) impl ScheduleService for Backend {
         let backend = self.clone();
         detached_transaction(&self.database, move |tx| {
             Box::pin(async move {
+                if server::lock_project(&mut **tx, server_id).await?.is_none() {
+                    return Err(CreateScheduleError::ServerNotFound);
+                }
+
                 if !bypasses_limits
                     && schedule::count(&mut **tx, server_id).await? >= MAX_SERVER_SCHEDULES
                 {
