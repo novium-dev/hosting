@@ -936,6 +936,10 @@ impl Template for MinecraftTemplate {
         true
     }
 
+    fn log_files(&self) -> &'static [&'static str] {
+        &["logs/latest.log"]
+    }
+
     fn licenses(&self) -> &'static [&'static License] {
         &[&MINECRAFT_EULA]
     }

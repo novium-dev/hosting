@@ -108,6 +108,7 @@ impl Backend {
                         env_file_enabled AS "env_file_enabled: bool",
                         env_file_path,
                         internet_access AS "internet_access: bool",
+                        auto_start AS "auto_start: bool",
                         cpu,
                         ram,
                         swap,
@@ -158,6 +159,7 @@ impl Backend {
                     env_file_enabled: server.env_file_enabled,
                     env_file_path: server.env_file_path,
                     internet_access: server.internet_access,
+                    auto_start: server.auto_start,
 
                     project: server.project,
 

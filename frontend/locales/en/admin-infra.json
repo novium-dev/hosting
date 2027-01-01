@@ -321,6 +321,8 @@
       "description": "Update admin-only server settings and runtime limits.",
       "editedBadge": "Edited",
       "internetAccessHint": "Allow outbound internet from the server.",
+      "autoStartLabel": "Start after node restart",
+      "autoStartHint": "Starts the server again when its node restarts, if it was running before.",
       "suspendedHint": "Suspend or unsuspend this server.",
       "suspensionReasonLabel": "Suspension Reason",
       "suspensionReasonPlaceholder": "Why is this server suspended?",

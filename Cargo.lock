@@ -449,12 +449,14 @@ dependencies = [
  "serde-xml-rs",
  "serde_json",
  "serde_yaml_ng 0.10.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "sha1 0.11.0",
  "sha2 0.11.3",
  "speedy",
  "sqlx",
  "ssh-key",
  "tokio",
  "tokio-util",
+ "toml",
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
@@ -465,6 +467,7 @@ dependencies = [
  "x509-parser",
  "zelus",
  "zelus_keys",
+ "zip",
 ]
 
 [[package]]
@@ -1107,7 +1110,7 @@ dependencies = [
 [[package]]
 name = "daemon_common"
 version = "0.1.0"
-source = "git+https://github.com/novium-dev/daemon.git#f74e9a42a1d255a82a3c9b8170d69ccabf9b914c"
+source = "git+https://github.com/novium-dev/daemon.git#374e88798d278880cebbbaf10173c903af6d13b2"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -6408,9 +6411,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.10.0"
+version = "9.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",

@@ -101,6 +101,7 @@ export default function AdminServerManagementPage() {
 
   const initialAdminSettings = {
     internetAccess: data.internet_access,
+    autoStart: data.auto_start ?? false,
     suspended: data.suspended,
     suspensionReason: data.suspension_reason ?? null,
     backupLimit: data.limits.backup ?? null,

@@ -25,6 +25,10 @@
         "label": "Spieler",
         "description": "Online-Minecraft-Spieler anzeigen und verwalten."
       },
+      "analysis": {
+        "label": "Analyse",
+        "description": "Finde heraus, warum der Server abstürzt oder Probleme macht."
+      },
       "network": {
         "label": "Netzwerk",
         "description": "Ports, Routen und die Einträge, die auf sie verweisen."
@@ -649,6 +653,99 @@
       "write": "schreiben",
       "write_by_url": "Download in Datei",
       "write_by_template": "Template-Schreiben"
+    }
+  },
+  "analysis": {
+    "title": "Analyse",
+    "description": "Durchsucht Konsole, Logdateien, Absturzberichte und Mods deines Servers nach Problemen, die ihn abstürzen lassen oder stören können. Die Analyse läuft automatisch, wenn der Server stoppt, und kurz nach jedem Start, auch nach Neustarts wegen eines Absturzes. Die Ergebnisse sind Empfehlungen, du kannst also alles ignorieren, was nicht zu deinem Setup passt.",
+    "privacyNotice": "Bei Minecraft-Servern werden Logs und Absturzberichte zur Analyse an mclo.gs und Mod-Hashes an Modrinth gesendet.",
+    "run": "Server analysieren",
+    "rerun": "Erneut analysieren",
+    "running": "Wird analysiert...",
+    "analyzedAt": {
+      "manual": "Manuell analysiert: {{time}}",
+      "stopped": "Automatisch analysiert, nachdem der Server gestoppt wurde: {{time}}",
+      "started": "Automatisch analysiert, nachdem der Server gestartet wurde: {{time}}"
+    },
+    "solutions": "Mögliche Lösungen",
+    "occurrences_one": "{{count}}-mal",
+    "occurrences_other": "{{count}}-mal",
+    "viewOnModrinth": "Auf Modrinth ansehen",
+    "checked": "Was geprüft wurde",
+    "empty": {
+      "title": "Noch keine Analyse",
+      "description": "Starte eine Analyse, um diesen Server auf bekannte Probleme zu prüfen. Direkt nach einem Absturz liefert sie die besten Ergebnisse."
+    },
+    "healthy": {
+      "title": "Keine Probleme gefunden",
+      "description": "In den geprüften Quellen deutet nichts auf ein bekanntes Problem hin."
+    },
+    "toasts": {
+      "failed": "Die Analyse ist fehlgeschlagen"
+    },
+    "severity": {
+      "error": "Fehler",
+      "warning": "Warnung",
+      "info": "Hinweis"
+    },
+    "sourceKinds": {
+      "console": "Konsole",
+      "log": "Logdatei",
+      "crash_report": "Absturzbericht",
+      "mods": "Mods",
+      "mclogs": "mclo.gs",
+      "modrinth": "Modrinth"
+    },
+    "sourceStatus": {
+      "analyzed": "Geprüft",
+      "missing": "Nicht gefunden",
+      "too_large": "Zu groß",
+      "failed": "Fehlgeschlagen"
+    },
+    "findings": {
+      "mclogs": {
+        "title": "Problem im Log erkannt"
+      },
+      "out_of_memory": {
+        "title": "Dem Server ist der Arbeitsspeicher ausgegangen",
+        "description": "Der Prozess konnte keinen weiteren Speicher reservieren. Erhöhe das Speicherlimit des Servers, verringere den Speicher, den der Server nutzen soll, oder entferne Inhalte, die viel Speicher brauchen."
+      },
+      "port_in_use": {
+        "title": "Ein Port ist bereits belegt",
+        "description": "Der Server wollte einen Port nutzen, der bereits verwendet wird. Prüfe, ob der Server auf den Ports aus den Netzwerkeinstellungen lauscht und nicht doppelt gestartet wird."
+      },
+      "disk_full": {
+        "title": "Der Speicherplatz ist voll",
+        "description": "Der Server konnte nicht auf seinen Speicher schreiben. Schaffe Platz, indem du alte Dateien, Logs oder Backups löschst, oder erhöhe das Speicherlimit des Servers."
+      },
+      "segfault": {
+        "title": "Der Serverprozess ist abgestürzt",
+        "description": "Der Prozess wurde durch einen Speicherzugriffsfehler beendet. Das deutet meist auf einen Fehler in der Serversoftware, eine defekte native Bibliothek oder inkompatible Spieldateien hin."
+      },
+      "java_version": {
+        "title": "Falsche Java-Version",
+        "description": "Der Server oder eine seiner Mods wurde für eine neuere Java-Version gebaut als die verwendete. Wähle in den Starteinstellungen eine neuere Java-Version."
+      },
+      "missing_library": {
+        "title": "Eine Systembibliothek fehlt",
+        "description": "Der Server braucht eine Bibliothek, die in seinem Image nicht installiert ist. Prüfe, ob die Serversoftware zur gewählten Vorlage und Version passt."
+      },
+      "permission_denied": {
+        "title": "Zugriff verweigert",
+        "description": "Der Server durfte eine Datei nicht lesen oder schreiben. Prüfe die Dateiberechtigungen im Dateimanager."
+      },
+      "client_mod_ignored": {
+        "title": "Clientseitige Mod: {{mod}}",
+        "description": "\"{{file}}\" läuft nur auf dem Client, deshalb überspringt der Server sie. Das ist kein Fehler und stoppt deinen Server nicht. Du kannst sie behalten oder entfernen, um deinen Mods-Ordner aufzuräumen."
+      },
+      "client_mod_unsupported": {
+        "title": "Mod wird auf Servern nicht unterstützt: {{mod}}",
+        "description": "\"{{file}}\" ist auf Modrinth als nicht serverkompatibel eingetragen. Sie kann den Server beim Start abstürzen lassen oder nichts tun. Entferne sie aus dem Mods-Ordner dieses Servers, wenn der Server nicht startet; sie gehört in deinen Minecraft-Client."
+      },
+      "duplicate_mod": {
+        "title": "Mod mehrfach installiert: {{mod}}",
+        "description": "Die Mod ist in mehreren Dateien installiert ({{files}}). Wird eine Mod doppelt geladen, startet der Server meist nicht. Behalte eine Version und entferne die anderen."
+      }
     }
   }
 }

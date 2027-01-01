@@ -297,7 +297,15 @@ pub(crate) impl ServerAdminService for Backend {
 
                 server
                     .node
-                    .update_server(server.node_server_id, None, Some(build), None, None, None)
+                    .update_server(
+                        server.node_server_id,
+                        None,
+                        Some(build),
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                     .await
                     .map_err(node_failure::<_, ChangeServerTemplateError>(
                         "push the new template",
@@ -621,6 +629,7 @@ async fn push_ports<E: From<sqlx::Error> + FromNodeFailure>(
             None,
             Some(server.customization().apply(build)),
             Some(entries),
+            None,
             None,
             None,
         )

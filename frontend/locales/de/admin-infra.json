@@ -321,6 +321,8 @@
       "description": "Admin-spezifische Servereinstellungen und Laufzeitlimits aktualisieren.",
       "editedBadge": "Geändert",
       "internetAccessHint": "Ausgehenden Internetzugang für den Server erlauben.",
+      "autoStartLabel": "Nach Node-Neustart starten",
+      "autoStartHint": "Startet den Server erneut, wenn seine Node neu startet und er vorher lief.",
       "suspendedHint": "Diesen Server sperren oder entsperren.",
       "suspensionReasonLabel": "Sperrgrund",
       "suspensionReasonPlaceholder": "Warum ist dieser Server gesperrt?",
