@@ -8,7 +8,7 @@ mod scram;
 
 use crate::state::Agent;
 use crate::tls::{self, ClientStream};
-use crate::utils::{SafeSliceExt as _, accept_loop, bad};
+use crate::utils::{Handshake, SafeSliceExt as _, accept_loop, bad};
 use core::net::SocketAddr;
 use core::str::FromStr as _;
 use database_agent_common::identifier::UserIdentifier;
@@ -29,9 +29,9 @@ pub async fn run(agent: Agent) -> anyhow::Result<()> {
     agent.subsystems.connections(KIND).mark_running();
     tracing::info!("postgres listening on {bind}");
 
-    accept_loop(&listener, "postgres", |tcp, peer| {
+    accept_loop(&listener, "postgres", |tcp, peer, pending| {
         let agent = agent.clone();
-        async move { session(tcp, &agent, peer).await }
+        async move { session(tcp, &agent, peer, pending).await }
     })
     .await
 }
@@ -56,7 +56,12 @@ async fn negotiate(mut stream: ClientStream, agent: &Agent) -> io::Result<(Clien
     }
 }
 
-async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+async fn session(
+    tcp: TcpStream,
+    agent: &Agent,
+    peer: SocketAddr,
+    pending: Handshake,
+) -> io::Result<()> {
     let stream = tls::open(agent.tls.as_deref(), tcp, KIND).await?;
     let (mut stream, params) = negotiate(stream, agent).await?;
 
@@ -108,6 +113,8 @@ async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<
     let mut backend = UnixStream::connect(&credentials.instance.socket_path().await).await?;
     protocol::send_startup(&mut backend, &params).await?;
     scram::authenticate_backend(&mut backend, &mut stream, &credentials.password).await?;
+
+    pending.finish();
 
     let guard = identifier.map(|id| {
         agent

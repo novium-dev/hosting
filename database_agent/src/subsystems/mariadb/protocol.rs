@@ -47,6 +47,7 @@ const CHARSET_UTF8MB4: u8 = 45;
 const SSL_REQUEST_LENGTH: usize = 32;
 const STATUS_AUTOCOMMIT: u16 = 0x0002;
 const MAX_PACKET: u32 = 16 * 1024 * 1024;
+const MAX_HANDSHAKE_PACKET: usize = 128 * 1024;
 
 pub fn next_connection_id() -> u32 {
     static NEXT: AtomicU32 = AtomicU32::new(1);
@@ -287,6 +288,9 @@ pub async fn read_packet<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<(u8
         0,
     ]) as usize;
     let sequence = *header.get(3).ok_or_else(|| bad("short header"))?;
+    if length > MAX_HANDSHAKE_PACKET {
+        return Err(bad("handshake packet too large"));
+    }
 
     let mut payload = vec![0; length];
     stream.read_exact(&mut payload).await?;

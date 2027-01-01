@@ -3,7 +3,7 @@ mod protocol;
 
 use crate::state::Agent;
 use crate::tls::{ClientStream, Sniffed};
-use crate::utils::{SafeSliceExt as _, accept_loop, bad, constant_time_eq};
+use crate::utils::{Handshake, SafeSliceExt as _, accept_loop, bad, constant_time_eq};
 use core::net::SocketAddr;
 use core::str::FromStr as _;
 use database_agent_common::identifier::UserIdentifier;
@@ -26,14 +26,19 @@ pub async fn run(agent: Agent) -> anyhow::Result<()> {
     agent.subsystems.connections(KIND).mark_running();
     tracing::info!("mariadb listening on {bind}");
 
-    accept_loop(&listener, "mariadb", |tcp, peer| {
+    accept_loop(&listener, "mariadb", |tcp, peer, pending| {
         let agent = agent.clone();
-        async move { session(tcp, &agent, peer).await }
+        async move { session(tcp, &agent, peer, pending).await }
     })
     .await
 }
 
-async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+async fn session(
+    tcp: TcpStream,
+    agent: &Agent,
+    peer: SocketAddr,
+    pending: Handshake,
+) -> io::Result<()> {
     let mut stream = ClientStream::Plain(Sniffed::new(tcp));
     let mut scramble = [0; 20];
     rand::rng().fill_bytes(&mut scramble);
@@ -171,6 +176,8 @@ async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<
         handshake.caps,
     )
     .await?;
+
+    pending.finish();
 
     let guard = identifier.map(|id| {
         agent

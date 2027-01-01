@@ -8,7 +8,7 @@ mod scram;
 
 use crate::state::Agent;
 use crate::tls;
-use crate::utils::{accept_loop, bad, generate_password};
+use crate::utils::{Handshake, accept_loop, bad, generate_password};
 use bson::doc;
 use core::net::SocketAddr;
 use core::str::FromStr as _;
@@ -25,6 +25,7 @@ use tokio::io::copy_bidirectional;
 use tokio::net::{TcpListener, TcpStream};
 
 const KIND: DatabaseType = DatabaseType::Mongodb;
+const MAX_HANDSHAKE_COMMANDS: usize = 64;
 
 pub async fn run(agent: Agent) -> anyhow::Result<()> {
     let bind = agent.config.subsystem(KIND).bind;
@@ -33,14 +34,19 @@ pub async fn run(agent: Agent) -> anyhow::Result<()> {
     agent.subsystems.connections(KIND).mark_running();
     tracing::info!("mongodb listening on {bind}");
 
-    accept_loop(&listener, "mongodb", |tcp, peer| {
+    accept_loop(&listener, "mongodb", |tcp, peer, pending| {
         let agent = agent.clone();
-        async move { session(tcp, &agent, peer).await }
+        async move { session(tcp, &agent, peer, pending).await }
     })
     .await
 }
 
-async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+async fn session(
+    tcp: TcpStream,
+    agent: &Agent,
+    peer: SocketAddr,
+    pending: Handshake,
+) -> io::Result<()> {
     let mut stream = tls::open(agent.tls.as_deref(), tcp, KIND).await?;
     if agent.tls.as_ref().is_some_and(|tls| tls.required()) && !stream.is_tls() {
         tracing::debug!("[{peer}] rejected: tls is required");
@@ -48,8 +54,9 @@ async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<
     }
 
     let mut session: Option<(Session, bool, bool)> = None;
+    let mut authenticated = false;
 
-    loop {
+    for _ in 0..MAX_HANDSHAKE_COMMANDS {
         let (request_id, opcode, body) = read_message(&mut stream).await?;
 
         if opcode == OP_QUERY {
@@ -165,6 +172,7 @@ async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<
                     },
                 )
                 .await?;
+                authenticated = true;
                 break;
             }
             _ => {
@@ -173,7 +181,9 @@ async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<
         }
     }
 
-    let (session, _, _) = session.ok_or_else(|| bad("not authenticated"))?;
+    let (session, _, _) = session
+        .filter(|_| authenticated)
+        .ok_or_else(|| bad("not authenticated"))?;
     tracing::info!(
         "[{peer}] {:?}@{:?} authenticated",
         session.user,
@@ -182,6 +192,8 @@ async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<
 
     let mut backend =
         scram::backend_auth(&session.socket, &session.user, &session.password).await?;
+
+    pending.finish();
 
     let guard = UserIdentifier::from_str(&session.user).ok().map(|id| {
         agent

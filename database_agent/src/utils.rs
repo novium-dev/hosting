@@ -8,10 +8,18 @@ use socket2::{SockRef, TcpKeepalive};
 use std::io;
 use subtle::ConstantTimeEq as _;
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(60);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const KEEPALIVE_RETRIES: u32 = 4;
+
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_PENDING_HANDSHAKES: usize = 256;
+const MAX_CONNECTIONS: usize = 16_000;
+
+static PENDING_HANDSHAKES: Semaphore = Semaphore::const_new(MAX_PENDING_HANDSHAKES);
+static CONNECTIONS: Semaphore = Semaphore::const_new(MAX_CONNECTIONS);
 
 const PASSWORD_LENGTH: usize = 24;
 const PASSWORD_SPECIAL_CHARS: &[u8] = b"!@#$%^&*()<>-_";
@@ -70,12 +78,33 @@ fn apply_socket_keepalive(stream: &TcpStream) {
     }
 }
 
+pub struct Handshake {
+    finished: oneshot::Sender<()>,
+    permit: SemaphorePermit<'static>,
+}
+
+impl Handshake {
+    pub fn finish(self) {
+        drop(self.permit);
+        let _sent = self.finished.send(());
+    }
+}
+
+async fn handshake_deadline(finished: oneshot::Receiver<()>) {
+    if tokio::time::timeout(HANDSHAKE_TIMEOUT, finished)
+        .await
+        .is_ok()
+    {
+        core::future::pending::<()>().await;
+    }
+}
+
 #[expect(
     clippy::infinite_loop,
     reason = "the listener runs until the task is aborted"
 )]
 pub async fn accept_loop<
-    F: FnMut(TcpStream, SocketAddr) -> Fut,
+    F: FnMut(TcpStream, SocketAddr, Handshake) -> Fut,
     Fut: Future<Output = io::Result<()>> + Send + 'static,
 >(
     listener: &TcpListener,
@@ -85,10 +114,28 @@ pub async fn accept_loop<
     loop {
         match listener.accept().await {
             Ok((tcp, peer)) => {
+                let (Ok(connection), Ok(permit)) =
+                    (CONNECTIONS.try_acquire(), PENDING_HANDSHAKES.try_acquire())
+                else {
+                    tracing::debug!("[{peer}] {name} rejected: too many connections");
+                    drop(tcp);
+                    continue;
+                };
+
                 apply_socket_keepalive(&tcp);
-                let task = on_accept(tcp, peer);
+                let (finished, pending) = oneshot::channel();
+                let task = on_accept(tcp, peer, Handshake { finished, permit });
                 tokio::spawn(async move {
-                    if let Err(err) = task.await
+                    let result = tokio::select! {
+                        result = task => result,
+                        () = handshake_deadline(pending) => Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            "the handshake timed out",
+                        )),
+                    };
+                    drop(connection);
+
+                    if let Err(err) = result
                         && !is_silent_error(&err)
                     {
                         tracing::error!("[{peer}] {name} error: {err}");
