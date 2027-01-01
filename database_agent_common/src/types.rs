@@ -88,9 +88,14 @@ impl FromStr for DatabaseType {
 }
 
 #[must_use]
-pub fn validate_database_name(kind: DatabaseType, value: &str) -> bool {
+pub fn validate_database_name_format(value: &str) -> bool {
     (DATABASE_NAME_MIN_LENGTH..=DATABASE_NAME_MAX_LENGTH).contains(&value.len())
         && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+#[must_use]
+pub fn validate_database_name(kind: DatabaseType, value: &str) -> bool {
+    validate_database_name_format(value)
         && !kind
             .reserved_database_names()
             .iter()

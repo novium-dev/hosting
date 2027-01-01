@@ -881,16 +881,6 @@ impl Instance {
             written = &mut write => drain.await.and(written),
         }
     }
-
-    pub async fn query(
-        &self,
-        database: Option<&str>,
-        query: &str,
-    ) -> anyhow::Result<database_agent_common::types::QueryResult> {
-        self.require_online("run a query").await?;
-
-        self.connection().await?.query(database, query).await
-    }
 }
 
 fn identifier(user: &StoredUser) -> anyhow::Result<UserIdentifier> {

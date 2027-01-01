@@ -1,7 +1,6 @@
 use super::*;
 use crate::types::{
-    ApiInstance, PowerAction, QueryResult, ResourceUsage, StoredInstanceCreate,
-    StoredInstanceUpdate,
+    ApiInstance, PowerAction, ResourceUsage, StoredInstanceCreate, StoredInstanceUpdate,
 };
 use uuid::Uuid;
 use zelus::service;
@@ -58,7 +57,7 @@ pub trait InstanceService {
 
     /// Dumps an instance, or one of its databases, as a stream.
     #[route("/{instance_id}/export", method = GET, query = [ database ], raw)]
-    #[error(instance::{not_found, offline, failure})]
+    #[error(instance::{not_found, offline, failure}, database::name_invalid)]
     async fn export_instance(
         &self,
         instance_id: Uuid,
@@ -67,7 +66,7 @@ pub trait InstanceService {
 
     /// Restores a dump into an instance, or into one of its databases.
     #[route("/{instance_id}/import", method = POST, query = [ database, wipe ])]
-    #[error(instance::{not_found, offline, unsupported, failure})]
+    #[error(instance::{not_found, offline, unsupported, failure}, database::name_invalid)]
     async fn import_instance(
         &self,
         instance_id: Uuid,
@@ -75,14 +74,4 @@ pub trait InstanceService {
         wipe: Option<bool>,
         data: DataStream,
     ) -> Result<(), _>;
-
-    /// Runs a raw query against an instance.
-    #[route("/{instance_id}/query", method = POST)]
-    #[error(instance::{not_found, offline, failure})]
-    async fn query_instance(
-        &self,
-        instance_id: Uuid,
-        database: Option<String>,
-        query: String,
-    ) -> Result<QueryResult, _>;
 }

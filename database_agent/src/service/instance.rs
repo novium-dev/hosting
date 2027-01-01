@@ -7,11 +7,11 @@ use database_agent_common::service::instance::InstanceService;
 use database_agent_common::service::instance::instance_service_error::{
     CreateInstanceError, DeleteInstanceError, ExportInstanceError, GetInstanceError,
     ImportInstanceError, InstanceLogsError, InstanceUtilizationError, ListInstancesError,
-    PowerInstanceError, QueryInstanceError, UpdateInstanceError,
+    PowerInstanceError, UpdateInstanceError,
 };
 use database_agent_common::types::{
-    ApiInstance, PowerAction, QueryResult, ResourceUsage, StoredInstanceCreate,
-    StoredInstanceUpdate,
+    ApiInstance, PowerAction, ResourceUsage, StoredInstanceCreate, StoredInstanceUpdate,
+    validate_database_name_format,
 };
 use futures_util::StreamExt as _;
 use uuid::Uuid;
@@ -162,6 +162,13 @@ impl InstanceService for Agent {
         instance_id: Uuid,
         database: Option<String>,
     ) -> Result<FileResponse, ExportInstanceError> {
+        if database
+            .as_deref()
+            .is_some_and(|name| !validate_database_name_format(name))
+        {
+            return Err(ExportInstanceError::DatabaseNameInvalid);
+        }
+
         let reader = self
             .instance(instance_id)
             .await
@@ -184,6 +191,13 @@ impl InstanceService for Agent {
         wipe: Option<bool>,
         data: DataStream,
     ) -> Result<(), ImportInstanceError> {
+        if database
+            .as_deref()
+            .is_some_and(|name| !validate_database_name_format(name))
+        {
+            return Err(ImportInstanceError::DatabaseNameInvalid);
+        }
+
         let instance = self
             .instance(instance_id)
             .await
@@ -194,19 +208,5 @@ impl InstanceService for Agent {
             .import(database.as_deref(), wipe.unwrap_or_default(), &mut reader)
             .await
             .or_instance_failure("failed to import into an instance")
-    }
-
-    async fn query_instance(
-        &self,
-        instance_id: Uuid,
-        database: Option<String>,
-        query: String,
-    ) -> Result<QueryResult, QueryInstanceError> {
-        self.instance(instance_id)
-            .await
-            .ok_or(QueryInstanceError::InstanceNotFound)?
-            .query(database.as_deref(), &query)
-            .await
-            .or_instance_failure("failed to run a query")
     }
 }
