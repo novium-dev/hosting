@@ -264,7 +264,7 @@ impl Instance {
     }
 
     pub async fn create_database(&self, name: &str) -> anyhow::Result<StoredDatabase> {
-        if !validate_database_name(name) {
+        if !validate_database_name(self.database_type().await, name) {
             anyhow::bail!("invalid database name");
         }
         self.require_online("create a database").await?;

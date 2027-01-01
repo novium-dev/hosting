@@ -57,6 +57,16 @@ impl DatabaseType {
     pub const fn has_named_databases(self) -> bool {
         !matches!(self, Self::Redis)
     }
+
+    #[must_use]
+    pub const fn reserved_database_names(self) -> &'static [&'static str] {
+        match self {
+            Self::Mariadb => &["mysql", "sys", "information_schema", "performance_schema"],
+            Self::Mongodb => &["admin", "local", "config"],
+            Self::Postgres => &["postgres", "template0", "template1"],
+            Self::Redis => &[],
+        }
+    }
 }
 
 impl Display for DatabaseType {
@@ -78,9 +88,13 @@ impl FromStr for DatabaseType {
 }
 
 #[must_use]
-pub fn validate_database_name(value: &str) -> bool {
+pub fn validate_database_name(kind: DatabaseType, value: &str) -> bool {
     (DATABASE_NAME_MIN_LENGTH..=DATABASE_NAME_MAX_LENGTH).contains(&value.len())
         && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        && !kind
+            .reserved_database_names()
+            .iter()
+            .any(|reserved| reserved.eq_ignore_ascii_case(value))
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Serialize, Deserialize, ToSchema)]

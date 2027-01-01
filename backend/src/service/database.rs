@@ -538,13 +538,13 @@ pub(crate) impl DatabaseService for Backend {
     ) -> Result<InstanceDatabaseInfo, _> {
         auth.require::<_, _, CreateInstanceDatabaseError>(project_id, DatabasePermissions::MANAGE)?;
 
-        if !validate_database_name(&payload.name) {
-            return Err(CreateInstanceDatabaseError::DatabaseNameInvalid);
-        }
-
         let instance = self
             .require_instance::<CreateInstanceDatabaseError>(project_id, instance_id)
             .await?;
+
+        if !validate_database_name(instance.kind, &payload.name) {
+            return Err(CreateInstanceDatabaseError::DatabaseNameInvalid);
+        }
 
         let database = instance
             .host

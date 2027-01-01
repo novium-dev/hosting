@@ -36,7 +36,7 @@ impl DatabaseService for Agent {
             .await
             .ok_or(CreateDatabaseError::InstanceNotFound)?;
 
-        if !validate_database_name(&name) {
+        if !validate_database_name(instance.database_type().await, &name) {
             return Err(CreateDatabaseError::DatabaseNameInvalid);
         }
 
