@@ -117,7 +117,7 @@ pub(crate) struct NodeChanges {
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct NodeRegistrationInfo {
-    pub(crate) code: String,
+    pub(crate) code: Option<String>,
     pub(crate) name: String,
     pub(crate) base_url: Url,
     pub(crate) default_host: String,
@@ -241,7 +241,8 @@ pub(crate) impl NodeAdminService for Backend {
 
     /// Lists the node registrations that are still waiting for a daemon to set itself up.
     ///
-    /// Expired registrations are pruned and never returned.
+    /// Expired registrations are pruned and never returned. The setup code is
+    /// only included for callers holding [`AdminPermissions::NODES_MANAGE`].
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::NODES_VIEW`].
@@ -252,6 +253,7 @@ pub(crate) impl NodeAdminService for Backend {
         #[special] auth: Authentication,
     ) -> Result<Vec<NodeRegistrationInfo>, _> {
         auth.require::<_, _, ListNodeRegistrationsError>((), AdminPermissions::NODES_VIEW)?;
+        let reveal_code = auth.has((), AdminPermissions::NODES_MANAGE);
 
         Ok(self
             .list_registrations::<NodeRegistration>()
@@ -263,7 +265,7 @@ pub(crate) impl NodeAdminService for Backend {
                      registration,
                      expires_in,
                  }| NodeRegistrationInfo {
-                    code,
+                    code: reveal_code.then_some(code),
                     name: registration.name,
                     base_url: registration.config.base_url,
                     default_host: registration.default_host,

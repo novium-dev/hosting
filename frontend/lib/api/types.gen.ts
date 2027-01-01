@@ -6970,7 +6970,7 @@ export type ListNodeRegistrationsResponses = {
             [key: string]: BackupStorage;
         };
         base_url: string;
-        code: string;
+        code?: string | null;
         default_host: string;
         expires_in: number;
         name: string;
@@ -19310,7 +19310,7 @@ export type ListDatabaseHostRegistrationsResponses = {
      */
     200: Array<{
         base_url: string;
-        code: string;
+        code?: string | null;
         display: string;
         expires_in: number;
         groups: Array<GroupRef>;

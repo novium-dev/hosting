@@ -157,6 +157,10 @@ function DatabaseHostForm({
       };
 
       if (registration) {
+        if (!registration.code) {
+          return;
+        }
+
         const response = await updateDatabaseHostRegistration({
           path: { code: registration.code },
           body,
@@ -257,7 +261,7 @@ function DatabaseHostForm({
           </DialogHeader>
 
           <div className="space-y-4">
-            {registration ? (
+            {registration?.code ? (
               <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 p-3">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">
@@ -271,7 +275,11 @@ function DatabaseHostForm({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => void copyCode(registration.code)}
+                  onClick={() => {
+                    if (registration.code) {
+                      void copyCode(registration.code);
+                    }
+                  }}
                 >
                   {copied ? (
                     <CheckIcon data-icon="inline-start" />

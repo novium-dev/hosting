@@ -179,6 +179,10 @@ function NodeRegistrationDialog({
     };
 
     if (registration) {
+      if (!registration.code) {
+        return;
+      }
+
       await updateRegistration.executeAsync({
         ...input,
         code: registration.code,
@@ -259,7 +263,7 @@ function NodeRegistrationDialog({
               </DialogDescription>
             </DialogHeader>
 
-            {registration ? (
+            {registration?.code ? (
               <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 p-3">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">
@@ -273,7 +277,11 @@ function NodeRegistrationDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => handleCopy(registration.code)}
+                  onClick={() => {
+                    if (registration.code) {
+                      void handleCopy(registration.code);
+                    }
+                  }}
                 >
                   {copied ? (
                     <CheckIcon data-icon="inline-start" />

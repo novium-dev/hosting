@@ -645,7 +645,8 @@ export const syncNode = <ThrowOnError extends boolean = false>(options: Options<
  *
  *  Lists the node registrations that are still waiting for a daemon to set itself up.<br/>
  * <br/>
- * Expired registrations are pruned and never returned.<br/>
+ * Expired registrations are pruned and never returned. The setup code is<br/>
+ * only included for callers holding `AdminPermissions::NODES_MANAGE`.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `AdminPermissions::NODES_VIEW`.
@@ -1088,7 +1089,8 @@ export const listProjectUsers = <ThrowOnError extends boolean = false>(options: 
  * <br/>
  * # Permissions<br/>
  * Requires `ProjectPermissions::MEMBERS_MANAGE`. Both the granted permissions<br/>
- * and the member's current ones may never exceed your own.
+ * and the member's current ones may never exceed your own. If your own membership<br/>
+ * expires, the grant must expire no later than yours.
  */
 export const setProjectUser = <ThrowOnError extends boolean = false>(options: Options<SetProjectUserData, ThrowOnError>): RequestResult<SetProjectUserResponses, SetProjectUserErrors, ThrowOnError> => (options.client ?? client).put<SetProjectUserResponses, SetProjectUserErrors, ThrowOnError>({
     url: '/project/{project_id}/users',
@@ -2347,7 +2349,8 @@ export const createDatabaseHost = <ThrowOnError extends boolean = false>(options
  *  Lists the database host registrations that are still waiting for an agent<br/>
  * to set itself up.<br/>
  * <br/>
- * Expired registrations are pruned and never returned.<br/>
+ * Expired registrations are pruned and never returned. The setup code is<br/>
+ * only included for callers holding `AdminPermissions::DATABASE_HOSTS_MANAGE`.<br/>
  * <br/>
  * # Permissions<br/>
  * Requires `AdminPermissions::DATABASE_HOSTS_VIEW`.
