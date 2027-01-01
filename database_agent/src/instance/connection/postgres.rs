@@ -7,6 +7,7 @@ use tokio_postgres::{Client, NoTls, SimpleQueryMessage};
 
 const ADMIN_USER: &str = "postgres";
 const ADMIN_DATABASE: &str = "postgres";
+pub const OWNER_ROLE: &str = "novium_owner";
 
 fn quote_ident(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
@@ -75,6 +76,17 @@ impl PostgresConnection {
         Ok(())
     }
 
+    async fn ensure_owner_role(&self) -> anyhow::Result<()> {
+        self.execute(&format!(
+            "DO $$ BEGIN
+                 CREATE ROLE {OWNER_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT \
+                     NOREPLICATION NOBYPASSRLS;
+             EXCEPTION WHEN duplicate_object THEN NULL;
+             END $$"
+        ))
+        .await
+    }
+
     pub async fn create_user(&self, user: &UserIdentifier, password: &str) -> anyhow::Result<()> {
         self.execute(&format!(
             "CREATE ROLE {} LOGIN PASSWORD {}",
@@ -104,11 +116,15 @@ impl PostgresConnection {
     ) -> anyhow::Result<()> {
         let role = quote_ident(&user.to_string());
 
+        if !databases.is_empty() {
+            self.ensure_owner_role().await?;
+        }
+
         for database in databases {
             self.client(database)
                 .await?
                 .simple_query(&format!(
-                    "REASSIGN OWNED BY {role} TO {ADMIN_USER}; DROP OWNED BY {role};"
+                    "REASSIGN OWNED BY {role} TO {OWNER_ROLE}; DROP OWNED BY {role};"
                 ))
                 .await?;
         }
