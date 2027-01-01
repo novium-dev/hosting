@@ -87,6 +87,29 @@ impl PostgresConnection {
         .await
     }
 
+    pub async fn prepare_import(&self, database: &str, wipe: bool) -> anyhow::Result<()> {
+        self.ensure_owner_role().await?;
+        self.execute(&format!(
+            "GRANT CONNECT, CREATE, TEMPORARY ON DATABASE {} TO {OWNER_ROLE}",
+            quote_ident(database)
+        ))
+        .await?;
+
+        let schema = if wipe {
+            format!(
+                "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public AUTHORIZATION {OWNER_ROLE};"
+            )
+        } else {
+            format!(
+                "CREATE SCHEMA IF NOT EXISTS public AUTHORIZATION {OWNER_ROLE};
+                 ALTER SCHEMA public OWNER TO {OWNER_ROLE};"
+            )
+        };
+        self.client(database).await?.simple_query(&schema).await?;
+
+        Ok(())
+    }
+
     pub async fn create_user(&self, user: &UserIdentifier, password: &str) -> anyhow::Result<()> {
         self.execute(&format!(
             "CREATE ROLE {} LOGIN PASSWORD {}",

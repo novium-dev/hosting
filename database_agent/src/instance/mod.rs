@@ -8,7 +8,7 @@ use crate::state::Agent;
 use crate::store::data;
 use crate::utils::generate_password;
 use anyhow::Context as _;
-use connection::{Connection, DatabaseGrant};
+use connection::{Connection, DatabaseGrant, mariadb, postgres};
 use core::ops::Deref;
 use core::sync::atomic::{AtomicU64, Ordering};
 use database_agent_common::identifier::UserIdentifier;
@@ -756,17 +756,20 @@ impl Instance {
             anyhow::bail!("wiping requires a target database");
         }
 
+        let kind = data.database_type;
+        let owner_password = generate_password();
+
         let (wipe_command, command) = match data.database_type {
             DatabaseType::Postgres => match database {
                 Some(database) => {
                     let strip = r"sed '/^COPY .*FROM stdin;$/,/^\\\.$/!{ s/^\\connect .*$//; s/^\\c .*$//; s/^CREATE DATABASE .*;$//; s/^DROP DATABASE .*;$//; s/^ALTER DATABASE .*;$//; }' |";
-                    let base = format!(
-                        "psql -q -v ON_ERROR_STOP=1 -h '{directory}' -U postgres -d '{database}'"
-                    );
-                    let wipe = wipe.then(|| {
-                        format!("{base} -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'")
-                    });
-                    (wipe, format!("{strip} {base} -o /dev/null"))
+                    (
+                        None,
+                        format!(
+                            "{strip} psql -q -v ON_ERROR_STOP=1 -h '{directory}' -U {} -d '{database}' -o /dev/null",
+                            postgres::OWNER_ROLE
+                        ),
+                    )
                 }
                 None => (
                     None,
@@ -777,7 +780,8 @@ impl Instance {
                 Some(database) => {
                     let redirect = r" -e '/^DELIMITER ;;$/,/^DELIMITER ;$/!{ s/^USE `[^`]*`;$//; s/^CREATE DATABASE .*;$//; s/^DROP DATABASE .*;$//; s|^/\*![0-9]* DROP DATABASE .*;$||; }'";
                     let import = format!(
-                        "{MARIADB_DEFINER_STRIP}{redirect} | mariadb --socket='{socket}' -u root '{database}'"
+                        "{MARIADB_DEFINER_STRIP}{redirect} | MYSQL_PWD='{owner_password}' mariadb --socket='{socket}' -u {} '{database}'",
+                        mariadb::OWNER_USER
                     );
                     let wipe = wipe.then(|| {
                         format!(
@@ -821,6 +825,22 @@ impl Instance {
             drop(stream.stdin);
             while let Some(chunk) = stream.output.next().await {
                 chunk?;
+            }
+        }
+
+        if let Some(database) = database {
+            match kind {
+                DatabaseType::Postgres => {
+                    postgres::PostgresConnection::new(self.socket_path().await)
+                        .prepare_import(database, wipe)
+                        .await?;
+                }
+                DatabaseType::Mariadb => {
+                    mariadb::MariadbConnection::new(&self.socket_path().await)
+                        .prepare_import(database, &owner_password)
+                        .await?;
+                }
+                DatabaseType::Mongodb | DatabaseType::Redis => {}
             }
         }
 
