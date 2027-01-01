@@ -335,13 +335,14 @@ pub(crate) impl ProjectService for Backend {
             )?;
         }
 
-        let trusted = payload.url.len() <= LOGO_URL_MAX_LENGTH
-            && Url::parse(&payload.url).is_ok_and(|url| self.config.logos.is_trusted(&url));
-        if !trusted {
-            return Err(SetProjectLogoError::ProjectLogoUrlUntrusted);
-        }
+        let url = Url::parse(&payload.url)
+            .ok()
+            .filter(|url| {
+                url.as_str().len() <= LOGO_URL_MAX_LENGTH && self.config.logos.is_trusted(url)
+            })
+            .ok_or(SetProjectLogoError::ProjectLogoUrlUntrusted)?;
 
-        replace_logo(self, project_id, Some(&payload.url))
+        replace_logo(self, project_id, Some(url.as_str()))
             .await?
             .then_some(())
             .ok_or(SetProjectLogoError::ProjectNotFound)
