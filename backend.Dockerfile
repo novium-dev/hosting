@@ -43,4 +43,6 @@ EXPOSE 8080
 COPY --from=builder /work/target/x86_64-unknown-linux-musl/release/backend /backend
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
+USER 65534:65534
+
 ENTRYPOINT ["/backend"]
