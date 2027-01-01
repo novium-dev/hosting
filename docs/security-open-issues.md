@@ -42,3 +42,8 @@ Possible fix: terminate TLS in the proxies with a certificate for the host's pub
 - The backup limit is checked against the node's backup list before the backup is ordered, so concurrent requests can exceed it. The check has to move to the daemon.
 - There is no rate limiting on login, API or proxy authentication.
 - Server containers have no pids limit unless the cgroup slice sets one.
+- Sign-in matches accounts by email and overwrites `auth_id` (`get_or_create_user` in `backend/src/auth/user.rs`), and a missing `email_verified` counts as verified. Left open: linking providers and provisioned accounts by email is intended, so restricting it is a product decision.
+- Objects that earlier versions handed to the Postgres superuser (deleted users' objects, restored dumps) and MariaDB routines restored with `root` as definer stay as they are. Left open: there is no safe way to tell them apart from the engine's own objects in a migration.
+- MongoDB databases named `admin`, `local` or `config` that were created before the reserved name check are not removed. Left open: deleting them could lose data, an admin has to look at them.
+- Instance sockets still allow Postgres `trust` and the passwordless MariaDB `root`; only the `0700` socket directory keeps other host users out. Left open: changing the engines' local auth needs a migration of every instance.
+- `import_instance` without a `database` replays a full dump as the engine superuser. Left open: only the backend can call the agent API and it never uses this path.
