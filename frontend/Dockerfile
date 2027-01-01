@@ -27,6 +27,7 @@ FROM nginxinc/nginx-unprivileged:1-alpine AS runtime
 EXPOSE 8080
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=builder --chown=101:101 /app/dist /usr/share/nginx/html
 COPY --from=builder /app/dist/index.html /usr/share/nginx/index.html.template
 COPY --chown=101:101 docker-entrypoint.d/40-generate-runtime-config.sh /docker-entrypoint.d/40-generate-runtime-config.sh
