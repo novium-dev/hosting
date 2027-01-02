@@ -12,15 +12,22 @@ pub struct GroupLimits {
     pub cpu: Option<f32>,
     pub ram: Option<u32>,
     pub swap: Option<u32>,
+    pub pids: Option<u32>,
 }
 
 impl GroupLimits {
     #[must_use]
-    pub fn from_db(cpu: Option<f32>, ram: Option<i32>, swap: Option<i32>) -> Self {
+    pub fn from_db(
+        cpu: Option<f32>,
+        ram: Option<i32>,
+        swap: Option<i32>,
+        pids: Option<i32>,
+    ) -> Self {
         Self {
             cpu,
             ram: ram.map(i32::cast_unsigned),
             swap: swap.map(i32::cast_unsigned),
+            pids: pids.map(i32::cast_unsigned),
         }
     }
 
@@ -28,6 +35,9 @@ impl GroupLimits {
     pub fn is_valid(&self) -> bool {
         self.cpu.is_none_or(|cpu| cpu.is_finite() && cpu > 0.0)
             && self.ram.is_none_or(|ram| ram > 0)
+            && self
+                .pids
+                .is_none_or(|pids| pids > 0 && pids <= i32::MAX.cast_unsigned())
     }
 }
 
@@ -161,13 +171,14 @@ pub struct GroupNode {
     pub cpu: Option<f32>,
     pub ram: Option<i32>,
     pub swap: Option<i32>,
+    pub pids: Option<i32>,
     pub server_count: i64,
 }
 
 pub async fn nodes(executor: impl PgExecutor<'_>) -> Result<Vec<GroupNode>, sqlx::Error> {
     query_as!(
         GroupNode,
-        r#"SELECT node_groups.group_id, node_groups.node, node_groups.cpu, node_groups.ram, node_groups.swap,
+        r#"SELECT node_groups.group_id, node_groups.node, node_groups.cpu, node_groups.ram, node_groups.swap, node_groups.pids,
                   COUNT(servers.id) AS "server_count!"
            FROM node_groups
            LEFT JOIN servers ON servers.node = node_groups.node AND servers.group_id = node_groups.group_id
@@ -224,13 +235,14 @@ pub async fn set_node_limits(
     limits: &GroupLimits,
 ) -> Result<(), sqlx::Error> {
     query!(
-        r#"INSERT INTO node_groups (node, group_id, cpu, ram, swap) VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (node, group_id) DO UPDATE SET cpu = $3, ram = $4, swap = $5"#,
+        r#"INSERT INTO node_groups (node, group_id, cpu, ram, swap, pids) VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (node, group_id) DO UPDATE SET cpu = $3, ram = $4, swap = $5, pids = $6"#,
         node,
         id,
         limits.cpu,
         limits.ram.map(u32::cast_signed),
         limits.swap.map(u32::cast_signed),
+        limits.pids.map(u32::cast_signed),
     )
     .execute(executor)
     .await?;

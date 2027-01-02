@@ -43,6 +43,7 @@ pub(crate) struct DeployConfigPayload {
     pub(crate) cpu: f32,
     pub(crate) ram: u32,
     pub(crate) swap: u32,
+    pub(crate) pids: u32,
     pub(crate) disk: Option<u64>,
     pub(crate) internet_access: bool,
     pub(crate) backup_limit: Option<u32>,
@@ -58,6 +59,7 @@ impl DeployConfigPayload {
             cpu: self.cpu,
             ram: self.ram,
             swap: self.swap,
+            pids: self.pids,
             disk: self.disk,
             internet_access: self.internet_access,
             backup_limit: self.backup_limit,
@@ -240,6 +242,7 @@ pub(crate) impl DeployAdminService for Backend {
                     cpu: Some(config.cpu),
                     ram: Some(config.ram),
                     swap: Some(config.swap),
+                    pids: Some(config.pids),
                     disk: config.disk,
                 },
                 ports: placement.ports,
@@ -278,6 +281,8 @@ impl Backend {
 
         if !(config.cpu.is_finite() && config.cpu > 0.0)
             || config.ram == 0
+            || config.pids == 0
+            || config.pids > i32::MAX.cast_unsigned()
             || config.disk == Some(0)
         {
             return Err(<E as FromDeployResourcesInvalid>::from());

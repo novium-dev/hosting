@@ -59,7 +59,7 @@ pub(crate) impl GroupAdminService for Backend {
         let mut nodes: HashMap<i32, Vec<GroupNodeInfo>> = HashMap::new();
         for row in group::nodes(&*self.database).await? {
             nodes.entry(row.group_id).or_default().push(GroupNodeInfo {
-                limits: GroupLimits::from_db(row.cpu, row.ram, row.swap),
+                limits: GroupLimits::from_db(row.cpu, row.ram, row.swap, row.pids),
                 node: row.node,
                 server_count: row.server_count,
             });
@@ -193,17 +193,21 @@ pub(crate) impl GroupAdminService for Backend {
 
                 group::set_node_limits(&mut **tx, group_id, node_id, &limits).await?;
 
-                node.configure_group(group.daemon_name, limits.cpu, limits.ram, limits.swap)
-                    .await
-                    .map_err(|err| match err {
-                        ConfigureGroupError::GroupInvalidName => {
-                            AssignGroupNodeError::GroupInvalidName
-                        }
-                        err => {
-                            error!("Failed to configure group: {err:?}");
-                            AssignGroupNodeError::NodeFailure
-                        }
-                    })?;
+                node.configure_group(
+                    group.daemon_name,
+                    limits.cpu,
+                    limits.ram,
+                    limits.swap,
+                    limits.pids,
+                )
+                .await
+                .map_err(|err| match err {
+                    ConfigureGroupError::GroupInvalidName => AssignGroupNodeError::GroupInvalidName,
+                    err => {
+                        error!("Failed to configure group: {err:?}");
+                        AssignGroupNodeError::NodeFailure
+                    }
+                })?;
 
                 Ok(())
             })

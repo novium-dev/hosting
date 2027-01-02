@@ -202,8 +202,8 @@ impl Backend {
                 let stored = async {
                     query!(
                         "INSERT INTO servers (id, node, node_server_id, project, storage, cpu, ram, swap, disk,
-                             template, template_extra, template_rel, name, internet_access, backup_limit, group_id)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+                             template, template_extra, template_rel, name, internet_access, backup_limit, group_id, pids)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
                         &id,
                         &node.id,
                         node_server_id.cast_signed(),
@@ -219,7 +219,8 @@ impl Backend {
                         &name,
                         internet_access,
                         backup_limit.map(u32::cast_signed),
-                        group
+                        group,
+                        resource.pids.map(u32::cast_signed)
                     )
                     .execute(&mut **tx)
                     .await?;

@@ -112,6 +112,7 @@ impl Backend {
                         cpu,
                         ram,
                         swap,
+                        pids,
                         disk,
                         backup_limit,
                         template,
@@ -173,6 +174,7 @@ impl Backend {
                     cpu: server.cpu,
                     ram: server.ram.map(i32::cast_unsigned),
                     swap: server.swap.map(i32::cast_unsigned),
+                    pids: server.pids.map(i32::cast_unsigned),
                     disk: server.disk.map(i64::cast_unsigned),
 
                     backup_limit: server.backup_limit.map(i32::cast_unsigned),

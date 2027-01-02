@@ -8,6 +8,7 @@
 		"cpu": 2.0,
 		"ram": 2048,
 		"swap": 0,
+		"pids": 4096,
 		"disk": null
 	},
 	"ports": {},

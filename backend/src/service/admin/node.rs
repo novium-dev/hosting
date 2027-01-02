@@ -524,7 +524,7 @@ pub(crate) impl NodeAdminService for Backend {
                 name: row.name,
                 label: row.label,
                 daemon_name: row.daemon_name,
-                limits: GroupLimits::from_db(row.cpu, row.ram, row.swap),
+                limits: GroupLimits::from_db(row.cpu, row.ram, row.swap, row.pids),
                 server_count: row.server_count,
             })
             .collect())

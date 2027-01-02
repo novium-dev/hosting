@@ -252,6 +252,7 @@ pub struct NodeGroup {
     pub cpu: Option<f32>,
     pub ram: Option<i32>,
     pub swap: Option<i32>,
+    pub pids: Option<i32>,
     pub server_count: i64,
 }
 
@@ -262,7 +263,7 @@ pub async fn groups(
     query_as!(
         NodeGroup,
         r#"SELECT node_groups.group_id, group_paths.parent, group_paths.name AS "name!", group_paths.label AS "label!",
-                  group_paths.daemon_name AS "daemon_name!", node_groups.cpu, node_groups.ram, node_groups.swap,
+                  group_paths.daemon_name AS "daemon_name!", node_groups.cpu, node_groups.ram, node_groups.swap, node_groups.pids,
                   COUNT(servers.id) AS "server_count!"
            FROM node_groups
            JOIN group_paths ON group_paths.id = node_groups.group_id
