@@ -5,7 +5,12 @@ export function formatMib(value: number) {
 }
 
 export function formatGroupLimits(
-  limits: { cpu?: number | null; ram?: number | null; swap?: number | null },
+  limits: {
+    cpu?: number | null;
+    ram?: number | null;
+    swap?: number | null;
+    pids?: number | null;
+  },
   t: TFunction,
 ) {
   const unlimited = t("admin-infra:nodes.groupsManager.unlimited");
@@ -20,6 +25,9 @@ export function formatGroupLimits(
     }`,
     `${t("admin-infra:nodes.detailPage.swapLabel")}: ${
       limits.swap != null ? formatMib(limits.swap) : unlimited
+    }`,
+    `${t("admin-infra:nodes.detailPage.pidsLabel")}: ${
+      limits.pids != null ? limits.pids : unlimited
     }`,
   ];
 }

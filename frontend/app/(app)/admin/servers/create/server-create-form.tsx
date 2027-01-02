@@ -310,6 +310,7 @@ export function ServerCreateForm({
   const [ram, setRam] = useState("1024");
   const [disk, setDisk] = useState("4096");
   const [swap, setSwap] = useState("0");
+  const [pids, setPids] = useState("4096");
   const [backupLimit, setBackupLimit] = useState("0");
   const [internetAccess, setInternetAccess] = useState(true);
 
@@ -531,6 +532,7 @@ export function ServerCreateForm({
       ram: toNullableNumber(ram),
       disk: toNullableNumber(disk),
       swap: toNullableNumber(swap),
+      pids: toNullableNumber(pids),
       backupLimit: toNullableNumber(backupLimit),
       group: group === NO_GROUP ? null : Number(group),
       variables: variablesAsStrings,
@@ -789,6 +791,21 @@ export function ServerCreateForm({
                 onChange={(event) => setSwap(event.target.value)}
                 placeholder={t(
                   "admin-infra:servers.createForm.swapPlaceholder",
+                )}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pids">
+                {t("admin-infra:servers.createForm.pidsLabel")}
+              </Label>
+              <Input
+                id="pids"
+                type="number"
+                min={1}
+                value={pids}
+                onChange={(event) => setPids(event.target.value)}
+                placeholder={t(
+                  "admin-infra:servers.createForm.pidsPlaceholder",
                 )}
               />
             </div>

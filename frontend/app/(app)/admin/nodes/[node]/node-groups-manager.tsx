@@ -82,9 +82,16 @@ type GroupForm = {
   cpu: string;
   ram: string;
   swap: string;
+  pids: string;
 };
 
-const EMPTY_FORM: GroupForm = { group: "", cpu: "", ram: "", swap: "" };
+const EMPTY_FORM: GroupForm = {
+  group: "",
+  cpu: "",
+  ram: "",
+  swap: "",
+  pids: "",
+};
 
 function parseLimits(form: GroupForm): GroupLimits | null {
   const parse = (value: string, integer: boolean, allowZero: boolean) => {
@@ -100,10 +107,16 @@ function parseLimits(form: GroupForm): GroupLimits | null {
   const cpu = parse(form.cpu, false, false);
   const ram = parse(form.ram, true, false);
   const swap = parse(form.swap, true, true);
-  if (cpu === undefined || ram === undefined || swap === undefined) {
+  const pids = parse(form.pids, true, false);
+  if (
+    cpu === undefined ||
+    ram === undefined ||
+    swap === undefined ||
+    pids === undefined
+  ) {
     return null;
   }
-  return { cpu, ram, swap };
+  return { cpu, ram, swap, pids };
 }
 
 type Meter = {
@@ -192,6 +205,7 @@ export function NodeGroupsManager({
       cpu: group.limits.cpu != null ? String(group.limits.cpu) : "",
       ram: group.limits.ram != null ? String(group.limits.ram) : "",
       swap: group.limits.swap != null ? String(group.limits.swap) : "",
+      pids: group.limits.pids != null ? String(group.limits.pids) : "",
     });
     setDialogOpen(true);
   };
@@ -332,6 +346,9 @@ export function NodeGroupsManager({
                     {t("admin-infra:nodes.detailPage.swapLabel")}
                   </TableHead>
                   <TableHead>
+                    {t("admin-infra:nodes.detailPage.pidsLabel")}
+                  </TableHead>
+                  <TableHead>
                     {t("admin-infra:nodes.groupsManager.columns.servers")}
                   </TableHead>
                   <TableHead className="text-right">
@@ -395,6 +412,10 @@ export function NodeGroupsManager({
                           own={group.limits.swap}
                           format={formatMib}
                         />
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {group.limits.pids ??
+                          t("admin-infra:nodes.groupsManager.unlimited")}
                       </TableCell>
                       <TableCell className="tabular-nums">
                         {group.server_count}
@@ -490,7 +511,7 @@ export function NodeGroupsManager({
                 )}
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="node-group-cpu">
                   {t("admin-infra:nodes.groupsManager.cpuLabel")}
@@ -528,6 +549,20 @@ export function NodeGroupsManager({
                   value={form.swap}
                   onChange={(event) =>
                     setForm((prev) => ({ ...prev, swap: event.target.value }))
+                  }
+                  placeholder={t("admin-infra:nodes.groupsManager.unlimited")}
+                  inputMode="numeric"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="node-group-pids">
+                  {t("admin-infra:nodes.groupsManager.pidsLabel")}
+                </Label>
+                <Input
+                  id="node-group-pids"
+                  value={form.pids}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, pids: event.target.value }))
                   }
                   placeholder={t("admin-infra:nodes.groupsManager.unlimited")}
                   inputMode="numeric"
