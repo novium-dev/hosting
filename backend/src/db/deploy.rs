@@ -23,6 +23,7 @@ pub struct DeployConfig {
     pub cpu: f32,
     pub ram: u32,
     pub swap: u32,
+    pub pids: u32,
     pub disk: Option<u64>,
     pub internet_access: bool,
     pub backup_limit: Option<u32>,
@@ -226,7 +227,7 @@ impl Backend {
             r#"SELECT deploy_configs.id, deploy_configs.name, deploy_configs.group_id,
                       group_paths.label AS "group_label!", deploy_configs.template,
                       deploy_configs.variables AS "variables: Json<HashMap<String, String>>",
-                      deploy_configs.cpu, deploy_configs.ram, deploy_configs.swap, deploy_configs.disk,
+                      deploy_configs.cpu, deploy_configs.ram, deploy_configs.swap, deploy_configs.pids, deploy_configs.disk,
                       deploy_configs.internet_access, deploy_configs.backup_limit
                FROM deploy_configs
                JOIN group_paths ON group_paths.id = deploy_configs.group_id
@@ -249,6 +250,7 @@ impl Backend {
             cpu: row.cpu,
             ram: row.ram.cast_unsigned(),
             swap: row.swap.cast_unsigned(),
+            pids: row.pids.cast_unsigned(),
             disk: row.disk.map(i64::cast_unsigned),
             internet_access: row.internet_access,
             backup_limit: row.backup_limit.map(i32::cast_unsigned),
@@ -363,6 +365,7 @@ pub struct DeployConfigFields<'a> {
     pub cpu: f32,
     pub ram: u32,
     pub swap: u32,
+    pub pids: u32,
     pub disk: Option<u64>,
     pub internet_access: bool,
     pub backup_limit: Option<u32>,
@@ -371,8 +374,8 @@ pub struct DeployConfigFields<'a> {
 impl DeployConfigFields<'_> {
     pub async fn insert(&self, executor: impl PgExecutor<'_>) -> Result<i32, sqlx::Error> {
         query_scalar!(
-            r#"INSERT INTO deploy_configs (name, group_id, template, variables, cpu, ram, swap, disk, internet_access, backup_limit)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id"#,
+            r#"INSERT INTO deploy_configs (name, group_id, template, variables, cpu, ram, swap, disk, internet_access, backup_limit, pids)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id"#,
             self.name,
             self.group,
             self.template,
@@ -383,6 +386,7 @@ impl DeployConfigFields<'_> {
             self.disk.map(u64::cast_signed),
             self.internet_access,
             self.backup_limit.map(u32::cast_signed),
+            self.pids.cast_signed(),
         )
         .fetch_one(executor)
         .await
@@ -395,7 +399,7 @@ impl DeployConfigFields<'_> {
     ) -> Result<bool, sqlx::Error> {
         let updated = query!(
             r#"UPDATE deploy_configs SET name = $2, group_id = $3, template = $4, variables = $5, cpu = $6,
-                      ram = $7, swap = $8, disk = $9, internet_access = $10, backup_limit = $11
+                      ram = $7, swap = $8, disk = $9, internet_access = $10, backup_limit = $11, pids = $12
                WHERE id = $1"#,
             id,
             self.name,
@@ -408,6 +412,7 @@ impl DeployConfigFields<'_> {
             self.disk.map(u64::cast_signed),
             self.internet_access,
             self.backup_limit.map(u32::cast_signed),
+            self.pids.cast_signed(),
         )
         .execute(executor)
         .await?;

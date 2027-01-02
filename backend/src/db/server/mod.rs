@@ -40,6 +40,7 @@ pub struct Server {
     pub cpu: Option<f32>,
     pub ram: Option<u32>,
     pub swap: Option<u32>,
+    pub pids: Option<u32>,
     pub disk: Option<u64>,
     pub suspended: bool,
     pub suspension_reason: Option<String>,
@@ -267,6 +268,7 @@ pub struct ServerResources {
     pub cpu: Option<f32>,
     pub ram: Option<u32>,
     pub swap: Option<u32>,
+    pub pids: Option<u32>,
     pub disk: Option<u64>,
 }
 
@@ -289,7 +291,8 @@ pub async fn update(
                ram = CASE WHEN $13 THEN $15 ELSE ram END,
                swap = CASE WHEN $13 THEN $16 ELSE swap END,
                disk = CASE WHEN $13 THEN $17 ELSE disk END,
-               auto_start = COALESCE($18, auto_start)
+               auto_start = COALESCE($18, auto_start),
+               pids = CASE WHEN $13 THEN $19 ELSE pids END
            WHERE id = $1"#,
         &id,
         changes.name,
@@ -315,6 +318,9 @@ pub async fn update(
             .and_then(|resources| resources.disk)
             .map(u64::cast_signed),
         changes.auto_start,
+        resources
+            .and_then(|resources| resources.pids)
+            .map(u32::cast_signed),
     )
     .execute(executor)
     .await?;

@@ -108,6 +108,7 @@ export default function AdminServerManagementPage() {
     cpu: data.cpu ?? null,
     ram: data.ram ?? null,
     swap: data.swap ?? null,
+    pids: data.pids ?? null,
     disk: data.disk ?? null,
     customDockerfile: data.custom_dockerfile ?? null,
     group: data.group ?? null,

@@ -222,8 +222,11 @@ export function DatabaseHostsTable({
               </TableRow>
             ) : (
               <>
-                {(registrations ?? []).map((registration) => (
-                  <TableRow key={registration.code} className="bg-muted/20">
+                {(registrations ?? []).map((registration, index) => (
+                  <TableRow
+                    key={registration.code ?? `registration-${index}`}
+                    className="bg-muted/20"
+                  >
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         <Tooltip>
@@ -290,10 +293,13 @@ export function DatabaseHostsTable({
                                   type="button"
                                   variant="ghost"
                                   size="icon"
+                                  disabled={!registration.code}
                                   loading={extending === registration.code}
-                                  onClick={() =>
-                                    void handleExtend(registration.code)
-                                  }
+                                  onClick={() => {
+                                    if (registration.code) {
+                                      void handleExtend(registration.code);
+                                    }
+                                  }}
                                 />
                               }
                             >

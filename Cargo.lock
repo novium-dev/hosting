@@ -1110,7 +1110,7 @@ dependencies = [
 [[package]]
 name = "daemon_common"
 version = "0.1.0"
-source = "git+https://github.com/novium-dev/daemon.git#374e88798d278880cebbbaf10173c903af6d13b2"
+source = "git+https://github.com/novium-dev/daemon.git?branch=fix%2Fsecurity-audit#48cb6cf38d25e8e6a8b3cf935490a7c4d63406d3"
 dependencies = [
  "axum",
  "base64 0.23.1",

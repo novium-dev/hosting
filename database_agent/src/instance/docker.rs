@@ -1,4 +1,5 @@
 use crate::config::AgentConfig;
+use crate::utils::restrict_permissions;
 use anyhow::Context as _;
 use bollard::Docker;
 use bollard::auth::DockerCredentials;
@@ -63,10 +64,13 @@ pub async fn connect(config: &AgentConfig) -> anyhow::Result<Docker> {
         .await
         .context("failed to query the docker version")?;
 
-    for directory in [&config.socket_dir, &config.data_dir] {
+    for directory in [&config.socket_dir, &config.data_dir, &config.backup_dir] {
         tokio::fs::create_dir_all(directory)
             .await
             .with_context(|| format!("failed to create {}", directory.display()))?;
+        if let Err(err) = restrict_permissions(directory, 0o700).await {
+            tracing::warn!("failed to restrict {}: {err}", directory.display());
+        }
     }
 
     Ok(docker)

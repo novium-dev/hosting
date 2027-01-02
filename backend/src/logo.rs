@@ -52,6 +52,14 @@ impl LogoFormat {
     }
 }
 
+fn is_stored_file_name(name: &str) -> bool {
+    !name.starts_with('.')
+        && !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+}
+
 impl LogoUpload {
     pub(crate) async fn store(
         &self,
@@ -118,10 +126,10 @@ impl S3Config {
         url: &str,
     ) -> Result<(), reqwest::Error> {
         let owned = format!("{}/", self.public_base());
-        let Some(key) = url
-            .strip_prefix(&owned)
-            .filter(|key| key.starts_with(&format!("{KEY_PREFIX}/{project_id}/")))
-        else {
+        let Some(key) = url.strip_prefix(&owned).filter(|key| {
+            key.strip_prefix(&format!("{KEY_PREFIX}/{project_id}/"))
+                .is_some_and(is_stored_file_name)
+        }) else {
             return Ok(());
         };
 

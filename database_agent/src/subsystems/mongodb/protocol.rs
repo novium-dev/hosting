@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
 pub const MAX_MESSAGE: usize = 48 * 1000 * 1000;
+const MAX_HANDSHAKE_MESSAGE: usize = 256 * 1024;
 pub const OP_REPLY: i32 = 1;
 pub const OP_QUERY: i32 = 2004;
 pub const OP_MSG: i32 = 2013;
@@ -73,7 +74,7 @@ pub async fn read_message<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<(i
     let _response_to = stream.read_i32_le().await?;
     let opcode = stream.read_i32_le().await?;
 
-    if !(HEADER_LENGTH..=MAX_MESSAGE).contains(&length) {
+    if !(HEADER_LENGTH..=MAX_HANDSHAKE_MESSAGE).contains(&length) {
         return Err(bad("implausible message length"));
     }
 

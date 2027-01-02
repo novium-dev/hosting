@@ -1,7 +1,7 @@
 use crate::Backend;
 use crate::auth::Authentication;
 use crate::auth::permissions::{AdminPermissions, ProjectPermissions};
-use crate::db::project::ProjectId;
+use crate::db::project::{self, ProjectId};
 use crate::db::route;
 use crate::db::route::domain::{self, NewProjectDomain, ProjectRouteDomain, RouteDomain};
 use crate::routes::acme::delegation_record;
@@ -247,8 +247,14 @@ pub(crate) impl ProjectDomainService for Backend {
             return Err(CreateProjectDomainError::RouteDomainClaimed);
         }
 
+        let mut tx = self.database.begin().await?;
+
+        if !project::lock(&mut *tx, project_id).await? {
+            return Err(CreateProjectDomainError::ProjectNotFound);
+        }
+
         if !auth.has((), AdminPermissions::LIMITS_BYPASS)
-            && domain::count_for_project(&*self.database, project_id).await? >= MAX_PROJECT_DOMAINS
+            && domain::count_for_project(&mut *tx, project_id).await? >= MAX_PROJECT_DOMAINS
         {
             return Err(CreateProjectDomainError::RouteDomainLimitExceeded);
         }
@@ -259,9 +265,11 @@ pub(crate) impl ProjectDomainService for Backend {
             created_by: auth.user_id(),
             verification_token: &generate_token(),
         }
-        .insert(&*self.database)
+        .insert(&mut *tx)
         .await?
         .ok_or(CreateProjectDomainError::RouteDomainExists)?;
+
+        tx.commit().await?;
 
         domain::find_for_project(&*self.database, project_id, id)
             .await?

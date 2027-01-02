@@ -199,6 +199,9 @@ export default function AdminDeployConfigsPage() {
                           {" · "}
                           {t("admin-infra:nodes.detailPage.swapLabel")}:{" "}
                           {formatMib(config.swap)}
+                          {" · "}
+                          {t("admin-infra:nodes.detailPage.pidsLabel")}:{" "}
+                          {config.pids}
                         </p>
                         <p>
                           {t("common:resources.disk")}:{" "}

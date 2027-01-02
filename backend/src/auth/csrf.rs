@@ -4,18 +4,13 @@ use axum::extract::{Extension, Request};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse as _, Response};
+use axum_extra::extract::cookie::CookieJar;
 use url::{Origin, Url};
 
 fn has_session_cookie(request: &Request) -> bool {
-    request
-        .headers()
-        .get(header::COOKIE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|cookie| {
-            cookie
-                .split(';')
-                .any(|pair| pair.trim().starts_with(&format!("{SESSION_COOKIE_NAME}=")))
-        })
+    CookieJar::from_headers(request.headers())
+        .get(SESSION_COOKIE_NAME)
+        .is_some()
 }
 
 fn matches_any_origin(allowed: &[Origin], candidate: &str) -> bool {

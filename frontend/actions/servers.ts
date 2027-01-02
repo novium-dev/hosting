@@ -20,6 +20,7 @@ const createServerSchema = z.object({
   ram: z.number().nullable(),
   disk: z.number().nullable(),
   swap: z.number().nullable(),
+  pids: z.number().int().positive().nullable(),
   backupLimit: z.number().nullable(),
   group: z.number().int().nullable(),
   ports: z.record(z.string(), z.number()),
@@ -63,6 +64,7 @@ export const createServerAction = authActionClient
           ram: parsedInput.ram,
           disk: parsedInput.disk,
           swap: parsedInput.swap,
+          pids: parsedInput.pids,
         },
       },
     });

@@ -6,6 +6,7 @@ use mysql_async::{Conn, Opts, OptsBuilder, Row, Value};
 use std::path::Path;
 
 const ADMIN_USER: &str = "root";
+pub const OWNER_USER: &str = "novium_owner";
 
 fn quote_ident(value: &str) -> String {
     format!("`{}`", value.replace('`', "``"))
@@ -51,6 +52,28 @@ impl MariadbConnection {
         let mut conn = self.conn().await?;
         conn.query_drop(sql).await?;
         conn.disconnect().await?;
+        Ok(())
+    }
+
+    pub async fn prepare_import(&self, database: &str, password: &str) -> anyhow::Result<()> {
+        let owner = format!("{}@'localhost'", quote_literal(OWNER_USER));
+        let password = quote_literal(password);
+        let mut conn = self.conn().await?;
+
+        conn.query_drop(format!(
+            "CREATE USER IF NOT EXISTS {owner} IDENTIFIED BY {password}"
+        ))
+        .await?;
+        conn.query_drop(format!("ALTER USER {owner} IDENTIFIED BY {password}"))
+            .await?;
+        conn.query_drop(format!(
+            "GRANT ALL PRIVILEGES ON {}.* TO {owner}",
+            quote_ident(database)
+        ))
+        .await?;
+
+        conn.disconnect().await?;
+
         Ok(())
     }
 

@@ -55,6 +55,7 @@ type FormState = {
   cpu: string;
   ram: string;
   swap: string;
+  pids: string;
   disk: string;
   backupLimit: string;
   internetAccess: boolean;
@@ -68,6 +69,7 @@ function initialForm(config: DeployConfig | null): FormState {
     cpu: config ? String(config.cpu) : "1",
     ram: config ? String(config.ram) : "1024",
     swap: config ? String(config.swap) : "0",
+    pids: config ? String(config.pids) : "4096",
     disk: config?.disk != null ? String(config.disk) : "",
     backupLimit:
       config?.backup_limit != null ? String(config.backup_limit) : "",
@@ -147,6 +149,7 @@ function DeployConfigForm({
     const cpu = Number(form.cpu.trim());
     const ram = parseInteger(form.ram, 1);
     const swap = parseInteger(form.swap, 0);
+    const pids = parseInteger(form.pids, 1);
     const disk = parseInteger(form.disk, 1);
     const backupLimit = parseInteger(form.backupLimit, 0);
 
@@ -159,6 +162,7 @@ function DeployConfigForm({
       cpu <= 0 ||
       ram == null ||
       swap == null ||
+      pids == null ||
       disk === undefined ||
       backupLimit === undefined
     ) {
@@ -178,6 +182,7 @@ function DeployConfigForm({
       cpu,
       ram,
       swap,
+      pids,
       disk,
       backup_limit: backupLimit,
       internet_access: form.internetAccess,
@@ -331,6 +336,11 @@ function DeployConfigForm({
           {numberField(
             "swap",
             t("admin-infra:nodes.groupsManager.swapLabel"),
+            "numeric",
+          )}
+          {numberField(
+            "pids",
+            t("admin-infra:nodes.groupsManager.pidsLabel"),
             "numeric",
           )}
           {numberField(

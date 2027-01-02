@@ -44,6 +44,7 @@ type ServerAdminSettingsProps = {
     cpu: number | null;
     ram: number | null;
     swap: number | null;
+    pids: number | null;
     disk: number | null;
     customDockerfile: string | null;
     group: GroupRef | null;
@@ -59,6 +60,7 @@ type FormState = {
   cpu: string;
   ram: string;
   swap: string;
+  pids: string;
   disk: string;
   customDockerfile: string;
   group: string;
@@ -90,6 +92,7 @@ function buildInitialForm(
     cpu: toInputValue(initial.cpu),
     ram: toInputValue(initial.ram),
     swap: toInputValue(initial.swap),
+    pids: toInputValue(initial.pids),
     disk: toInputValue(initial.disk),
     customDockerfile: initial.customDockerfile ?? "",
     group: initial.group ? String(initial.group.id) : NO_GROUP,
@@ -137,6 +140,7 @@ export function ServerAdminSettings({
     const cpu = parseNumberOrNull(form.cpu);
     const ram = parseNumberOrNull(form.ram);
     const swap = parseNumberOrNull(form.swap);
+    const pids = parseNumberOrNull(form.pids);
     const disk = parseNumberOrNull(form.disk);
 
     if (
@@ -144,6 +148,8 @@ export function ServerAdminSettings({
       (form.cpu.trim() && cpu === null) ||
       (form.ram.trim() && ram === null) ||
       (form.swap.trim() && swap === null) ||
+      (form.pids.trim() &&
+        (pids === null || !Number.isInteger(pids) || pids <= 0)) ||
       (form.disk.trim() && disk === null)
     ) {
       toast.error(t("admin-infra:servers.adminSettings.invalidNumbersError"));
@@ -194,6 +200,7 @@ export function ServerAdminSettings({
               cpu,
               ram,
               swap,
+              pids,
               disk,
             },
             ...(isFieldDirty("group") && {
@@ -447,6 +454,30 @@ export function ServerAdminSettings({
               value={form.swap}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, swap: event.target.value }))
+              }
+              placeholder={t(
+                "admin-infra:servers.adminSettings.unlimitedPlaceholder",
+              )}
+              inputMode="numeric"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Label htmlFor="limit-pids">
+                {t("admin-infra:servers.adminSettings.pidsLimitLabel")}
+              </Label>
+              {isFieldDirty("pids") ? (
+                <span className="text-xs font-medium text-amber-600">
+                  {t("admin-infra:servers.adminSettings.editedBadge")}
+                </span>
+              ) : null}
+            </div>
+            <Input
+              id="limit-pids"
+              value={form.pids}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, pids: event.target.value }))
               }
               placeholder={t(
                 "admin-infra:servers.adminSettings.unlimitedPlaceholder",

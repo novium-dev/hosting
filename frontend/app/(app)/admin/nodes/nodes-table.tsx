@@ -116,7 +116,7 @@ export function NodesTable({
     return pending.filter((registration) => {
       return (
         registration.name.toLowerCase().includes(normalizedQuery) ||
-        registration.code.toLowerCase().includes(normalizedQuery) ||
+        registration.code?.toLowerCase().includes(normalizedQuery) ||
         registration.default_host.toLowerCase().includes(normalizedQuery)
       );
     });
@@ -263,8 +263,11 @@ export function NodesTable({
               </TableRow>
             ) : (
               <>
-                {filteredRegistrations.map((registration) => (
-                  <TableRow key={registration.code} className="bg-muted/20">
+                {filteredRegistrations.map((registration, index) => (
+                  <TableRow
+                    key={registration.code ?? `registration-${index}`}
+                    className="bg-muted/20"
+                  >
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         <Tooltip>
@@ -311,11 +314,13 @@ export function NodesTable({
                               <Button
                                 size="icon"
                                 variant="outline"
-                                disabled={!canManage}
+                                disabled={!canManage || !registration.code}
                                 loading={extending === registration.code}
-                                onClick={() =>
-                                  void handleExtend(registration.code)
-                                }
+                                onClick={() => {
+                                  if (registration.code) {
+                                    void handleExtend(registration.code);
+                                  }
+                                }}
                               />
                             }
                           >

@@ -1,10 +1,28 @@
 pub mod data;
 
 use crate::config::AgentConfig;
+use crate::utils::restrict_permissions;
 use anyhow::Context as _;
 use core::str::FromStr as _;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use std::ffi::OsString;
+use std::io;
+use std::path::{Path, PathBuf};
+
+async fn restrict_store_files(database: &Path) {
+    for suffix in ["", "-wal", "-shm"] {
+        let mut name = OsString::from(database.as_os_str());
+        name.push(suffix);
+        let path = PathBuf::from(name);
+
+        match restrict_permissions(&path, 0o600).await {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => tracing::warn!("failed to restrict {}: {err}", path.display()),
+        }
+    }
+}
 
 pub struct Store {
     read: SqlitePool,
@@ -39,6 +57,8 @@ impl Store {
             .run(&write)
             .await
             .context("failed to migrate the store")?;
+
+        restrict_store_files(options.get_filename()).await;
 
         let read = SqlitePoolOptions::new()
             .max_connections(8)

@@ -102,6 +102,7 @@ pub(crate) struct ServerInfo {
     pub(crate) cpu: Option<f32>,
     pub(crate) ram: Option<u32>,
     pub(crate) swap: Option<u32>,
+    pub(crate) pids: Option<u32>,
     pub(crate) disk: Option<u64>,
     pub(crate) network: Option<ServerNetworkInfo>,
     pub(crate) features: HashSet<&'static str>,
@@ -338,6 +339,7 @@ pub(crate) impl ServerService for Backend {
             cpu: server.cpu,
             ram: server.ram,
             swap: server.swap,
+            pids: server.pids,
             disk: server.disk,
             network,
             stats,
@@ -519,6 +521,7 @@ pub(crate) impl ServerService for Backend {
                 cpu: resource.cpu,
                 ram: resource.ram,
                 swap: resource.swap,
+                pids: resource.pids,
                 disk: resource.disk,
             }),
         };

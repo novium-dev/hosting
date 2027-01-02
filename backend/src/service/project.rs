@@ -335,13 +335,14 @@ pub(crate) impl ProjectService for Backend {
             )?;
         }
 
-        let trusted = payload.url.len() <= LOGO_URL_MAX_LENGTH
-            && Url::parse(&payload.url).is_ok_and(|url| self.config.logos.is_trusted(&url));
-        if !trusted {
-            return Err(SetProjectLogoError::ProjectLogoUrlUntrusted);
-        }
+        let url = Url::parse(&payload.url)
+            .ok()
+            .filter(|url| {
+                url.as_str().len() <= LOGO_URL_MAX_LENGTH && self.config.logos.is_trusted(url)
+            })
+            .ok_or(SetProjectLogoError::ProjectLogoUrlUntrusted)?;
 
-        replace_logo(self, project_id, Some(&payload.url))
+        replace_logo(self, project_id, Some(url.as_str()))
             .await?
             .then_some(())
             .ok_or(SetProjectLogoError::ProjectNotFound)
@@ -477,7 +478,8 @@ pub(crate) impl ProjectService for Backend {
     ///
     /// # Permissions
     /// Requires [`ProjectPermissions::MEMBERS_MANAGE`]. Both the granted permissions
-    /// and the member's current ones may never exceed your own.
+    /// and the member's current ones may never exceed your own. If your own membership
+    /// expires, the grant must expire no later than yours.
     #[route("/{project_id}/users", method = PUT)]
     #[error(db::failure <- [sql:*], auth::{permission_denied, unreachable}, project::{not_found, expiry_invalid, owner_immutable}, user::not_found <- [sql:not_found])]
     async fn set_project_user(
@@ -509,6 +511,13 @@ pub(crate) impl ProjectService for Backend {
         let permissions = permissions.with_dependencies().project_scoped();
         let current = project::member_grant(&*self.database, project_id, user_id).await?;
         if !ceiling.contains(permissions) || !ceiling.contains(current) {
+            return Err(SetProjectUserError::AuthPermissionDenied);
+        }
+
+        if let Some(caller) = auth.user_id()
+            && let Some(limit) = project::member_expiry(&*self.database, project_id, caller).await?
+            && expires_at.is_none_or(|expires_at| expires_at > limit)
+        {
             return Err(SetProjectUserError::AuthPermissionDenied);
         }
 

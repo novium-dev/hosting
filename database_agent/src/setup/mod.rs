@@ -1,5 +1,6 @@
 use crate::config::{AgentConfig, ApiConfig, DockerConfig, StoreConfig, SubsystemConfig};
 use crate::service::middleware;
+use crate::utils::write_private;
 use anyhow::Context as _;
 use async_trait::async_trait;
 use core::net::SocketAddr;
@@ -61,16 +62,18 @@ pub async fn setup(data_dir: &Path, url: &str, code: &str, port: u16) -> anyhow:
         .await?;
     let key = pending.finish(&offer.root, signed)?;
 
-    tokio::fs::write(
-        data_dir.join(CONFIG_FILE),
-        toml::to_string(&config).context("failed to serialize the agent config")?,
+    write_private(
+        &data_dir.join(CONFIG_FILE),
+        toml::to_string(&config)
+            .context("failed to serialize the agent config")?
+            .as_bytes(),
     )
     .await
     .context("failed to write config.toml")?;
     tokio::fs::write(data_dir.join(ROOT_KEY_FILE), offer.root.dump(None, None))
         .await
         .context("failed to write the root key")?;
-    tokio::fs::write(data_dir.join(KEY_FILE), key.dump())
+    write_private(&data_dir.join(KEY_FILE), key.dump().as_ref())
         .await
         .context("failed to write the agent key")?;
 

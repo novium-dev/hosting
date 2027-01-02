@@ -55,7 +55,7 @@ pub(crate) struct CreateDatabaseHost {
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct DatabaseHostRegistrationInfo {
-    pub(crate) code: String,
+    pub(crate) code: Option<String>,
     pub(crate) display: String,
     pub(crate) groups: Vec<GroupRef>,
     pub(crate) base_url: Url,
@@ -201,7 +201,8 @@ pub(crate) impl DatabaseAdminService for Backend {
     /// Lists the database host registrations that are still waiting for an agent
     /// to set itself up.
     ///
-    /// Expired registrations are pruned and never returned.
+    /// Expired registrations are pruned and never returned. The setup code is
+    /// only included for callers holding [`AdminPermissions::DATABASE_HOSTS_MANAGE`].
     ///
     /// # Permissions
     /// Requires [`AdminPermissions::DATABASE_HOSTS_VIEW`].
@@ -215,6 +216,7 @@ pub(crate) impl DatabaseAdminService for Backend {
             (),
             AdminPermissions::DATABASE_HOSTS_VIEW,
         )?;
+        let reveal_code = auth.has((), AdminPermissions::DATABASE_HOSTS_MANAGE);
 
         let labels = group_labels(&*self.database).await?;
 
@@ -228,7 +230,7 @@ pub(crate) impl DatabaseAdminService for Backend {
                      registration,
                      expires_in,
                  }| DatabaseHostRegistrationInfo {
-                    code,
+                    code: reveal_code.then_some(code),
                     display: registration.display,
                     groups: group_refs(&labels, registration.groups),
                     base_url: registration.config.base_url,

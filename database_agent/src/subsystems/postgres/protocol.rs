@@ -15,8 +15,8 @@ pub const PROTOCOL_30: i32 = 0x0003_0000;
 pub const SSL_REQUEST: i32 = 80_877_103;
 pub const GSS_REQUEST: i32 = 80_877_104;
 
-const MAX_MESSAGE_LENGTH: i32 = 16 * 1024 * 1024;
-const MAX_STARTUP_LENGTH: i32 = 1 << 20;
+const MAX_MESSAGE_LENGTH: i32 = 256 * 1024;
+const MAX_STARTUP_LENGTH: i32 = 10_000;
 
 pub type Params = HashMap<String, String>;
 

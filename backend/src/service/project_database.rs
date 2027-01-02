@@ -288,7 +288,7 @@ pub(crate) impl ProjectDatabaseService for Backend {
             .chars()
             .take(database_agent_common::identifier::LABEL_MAX_LENGTH)
             .collect();
-        if !validate_database_name(&payload.name) || !validate_username(&username) {
+        if !validate_database_name(payload.kind, &payload.name) || !validate_username(&username) {
             return Err(CreateProjectDatabaseError::DatabaseNameInvalid);
         }
 

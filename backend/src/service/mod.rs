@@ -180,7 +180,7 @@ define_error!(deploy {
     config_not_found("The specified deploy config was not found" NOT_FOUND),
     name_invalid("Deploy config names must be 1-64 characters" BAD_REQUEST),
     name_taken("A deploy config with this name already exists" CONFLICT),
-    resources_invalid("Deploy configs need a positive cpu and memory limit, and a non-negative swap limit" BAD_REQUEST),
+    resources_invalid("Deploy configs need a positive cpu, memory and process limit, and a non-negative swap limit" BAD_REQUEST),
     no_capacity("No node in the group has enough free capacity and ports for this config" CONFLICT),
 });
 

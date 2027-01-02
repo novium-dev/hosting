@@ -2,7 +2,7 @@ mod resp;
 
 use crate::state::Agent;
 use crate::tls;
-use crate::utils::{accept_loop, constant_time_eq};
+use crate::utils::{Handshake, accept_loop, constant_time_eq};
 use core::net::SocketAddr;
 use core::str::FromStr as _;
 use database_agent_common::identifier::UserIdentifier;
@@ -21,9 +21,9 @@ pub async fn run(agent: Agent) -> anyhow::Result<()> {
     agent.subsystems.connections(KIND).mark_running();
     tracing::info!("redis listening on {bind}");
 
-    accept_loop(&listener, "redis", |tcp, peer| {
+    accept_loop(&listener, "redis", |tcp, peer, pending| {
         let agent = agent.clone();
-        async move { session(tcp, &agent, peer).await }
+        async move { session(tcp, &agent, peer, pending).await }
     })
     .await
 }
@@ -76,7 +76,12 @@ async fn identify<S: tokio::io::AsyncWrite + Unpin>(
     }
 }
 
-async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<()> {
+async fn session(
+    tcp: TcpStream,
+    agent: &Agent,
+    peer: SocketAddr,
+    pending: Handshake,
+) -> io::Result<()> {
     let mut stream = tls::open(agent.tls.as_deref(), tcp, KIND).await?;
     if agent.tls.as_ref().is_some_and(|tls| tls.required()) && !stream.is_tls() {
         tracing::debug!("[{peer}] rejected: tls is required");
@@ -140,6 +145,8 @@ async fn session(tcp: TcpStream, agent: &Agent, peer: SocketAddr) -> io::Result<
         Some(bytes) => backend.write_all(&bytes).await?,
         None => stream.write_all(b"+OK\r\n").await?,
     }
+
+    pending.finish();
 
     let guard = agent.subsystems.connections(KIND).connect(user_id, None);
     let (sent, received) = copy_bidirectional(&mut stream, &mut backend).await?;

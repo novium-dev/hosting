@@ -323,6 +323,21 @@ pub async fn member_grant(
     }))
 }
 
+pub async fn member_expiry(
+    executor: impl PgExecutor<'_>,
+    id: ProjectId,
+    user: i32,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    Ok(query_scalar!(
+        r#"SELECT expires_at FROM project_users WHERE project = $1 AND "user" = $2"#,
+        &id,
+        user
+    )
+    .fetch_optional(executor)
+    .await?
+    .flatten())
+}
+
 pub async fn set_member(
     executor: impl PgExecutor<'_>,
     id: ProjectId,
