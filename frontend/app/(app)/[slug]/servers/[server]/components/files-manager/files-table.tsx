@@ -152,9 +152,7 @@ export function FilesTable({
             const Icon = directory ? Folder : File;
 
             return (
-              <ContextMenu
-                key={entry.relative_path || `${entry.name}-${entry.mode}`}
-              >
+              <ContextMenu key={path}>
                 <ContextMenuTrigger
                   render={
                     <TableRow

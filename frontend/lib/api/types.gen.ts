@@ -257,6 +257,7 @@ export type DeployConfigPayload = {
     group: number;
     internet_access: boolean;
     name: string;
+    pids: number;
     ram: number;
     swap: number;
     template: string;
@@ -315,6 +316,7 @@ export type Grant = {
 
 export type GroupLimits = {
     cpu?: number | null;
+    pids?: number | null;
     ram?: number | null;
     swap?: number | null;
 };
@@ -888,6 +890,7 @@ export type ServerNetworkInfo = {
 export type ServerResourcePayload = {
     cpu?: number | null;
     disk?: number | null;
+    pids?: number | null;
     ram?: number | null;
     swap?: number | null;
 };
@@ -1510,6 +1513,7 @@ export type ServerInfoResponses = {
         network?: ServerNetworkInfo | null;
         node: LightNodeInfo;
         node_server_id?: number | null;
+        pids?: number | null;
         primary_port?: PrimaryPortInfo | null;
         project: NanoId;
         ram?: number | null;
@@ -2858,10 +2862,6 @@ export type ListFilesResponses = {
         mode: number;
         name: string;
         path?: string | null;
-        /**
-         * @deprecated
-         */
-        relative_path: string;
         size: number;
         uid: number;
     }>;
@@ -2988,10 +2988,6 @@ export type StatFileResponses = {
         mode: number;
         name: string;
         path?: string | null;
-        /**
-         * @deprecated
-         */
-        relative_path: string;
         size: number;
         uid: number;
     };
@@ -20916,6 +20912,7 @@ export type ListDeployConfigsResponses = {
         id: number;
         internet_access: boolean;
         name: string;
+        pids: number;
         ram: number;
         swap: number;
         template: string;
@@ -20951,12 +20948,12 @@ export type CreateDeployConfigErrors = {
         };
     };
     /**
-     * Deploy configs need a positive cpu and memory limit, and a non-negative swap limit
+     * Deploy configs need a positive cpu, memory and process limit, and a non-negative swap limit
      */
     '400‌': {
         error?: {
             id?: 'deploy/resources_invalid';
-            msg?: 'Deploy configs need a positive cpu and memory limit, and a non-negative swap limit';
+            msg?: 'Deploy configs need a positive cpu, memory and process limit, and a non-negative swap limit';
         };
     };
     /**
@@ -21177,12 +21174,12 @@ export type UpdateDeployConfigErrors = {
         };
     };
     /**
-     * Deploy configs need a positive cpu and memory limit, and a non-negative swap limit
+     * Deploy configs need a positive cpu, memory and process limit, and a non-negative swap limit
      */
     '400‍': {
         error?: {
             id?: 'deploy/resources_invalid';
-            msg?: 'Deploy configs need a positive cpu and memory limit, and a non-negative swap limit';
+            msg?: 'Deploy configs need a positive cpu, memory and process limit, and a non-negative swap limit';
         };
     };
     /**
